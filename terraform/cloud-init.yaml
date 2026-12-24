@@ -8,3 +8,5 @@ packages:
   - unattended-upgrades
 runcmd:
   - systemctl enable --now docker
+  - docker run -d --name cloudflared --restart unless-stopped --network host cloudflare/cloudflared:latest tunnel --no-autoupdate run --token ${tunnel_token}
+  - docker run -d --name hello --restart unless-stopped -p 127.0.0.1:8080:80 nginx:alpine

@@ -31,6 +31,17 @@ Settings > Environments > New environment `production`:
 | `ADMIN_SSH_CIDR` | optional, your IP as `x.x.x.x/32` |
 | `ALERT_EMAIL` | optional, enables a budget alert |
 
+| `CLOUDFLARE_API_TOKEN` | see below |
+| `CLOUDFLARE_ACCOUNT_ID` | account ID |
+| `CLOUDFLARE_ZONE_ID` | zone ID of your domain |
+| `DOMAIN` | e.g. `example.com` |
+
+The Cloudflare token needs **Account > Cloudflare Tunnel > Edit**, plus
+**Zone > DNS > Edit** and **Zone > Zone WAF > Edit**, limited to your domain.
+
+The WAF ruleset replaces the zone's custom rules. If you already have some,
+move them into `terraform/cloudflare.tf` first.
+
 Also protect `main` so changes go through pull requests.
 
 ## How it runs
@@ -43,4 +54,8 @@ Logs are public because the repo is.
 ## Notes
 
 - "Out of host capacity": re-run later, or change `availability_domain_index`.
-- Not yet set up: Cloudflare Tunnel, app deploys.
+- A test page is served at `https://lab.<your domain>`. Add hostnames with the
+  `sites` variable.
+- The tunnel token is stored in Terraform state and instance metadata. Keep the
+  state bucket private, and only run containers you trust.
+- Not yet set up: app deploys.

@@ -6,6 +6,10 @@ terraform {
       source  = "oracle/oci"
       version = ">= 6.0"
     }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.0"
+    }
   }
 
   # Bucket, namespace and region are passed in at init so they stay out of the repo.
@@ -20,3 +24,6 @@ provider "oci" {
   region              = var.region
   config_file_profile = "DEFAULT"
 }
+
+# Reads CLOUDFLARE_API_TOKEN from the environment.
+provider "cloudflare" {}

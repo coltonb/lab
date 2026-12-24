@@ -38,3 +38,23 @@ variable "alert_email" {
   type        = string
   default     = ""
 }
+
+variable "cloudflare_account_id" {
+  type = string
+}
+
+variable "cloudflare_zone_id" {
+  type = string
+}
+
+variable "domain" {
+  type = string
+}
+
+variable "sites" {
+  description = "Subdomain to local service on the VM."
+  type        = map(string)
+  default = {
+    lab = "http://localhost:8080"
+  }
+}

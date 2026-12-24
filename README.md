@@ -1,35 +1,61 @@
 # lab
 
-Small projects on an Oracle Cloud Always Free VM. Terraform in `terraform/` is
-applied with OCI Resource Manager. No secrets go in this repo.
+Small projects on an Oracle Cloud Always Free VM, managed from this repo.
 
-## One-time setup
+## One-time setup (OCI console)
 
-1. **SSH key:** run `ssh-keygen -t ed25519`.
-2. **Cloudflare token:** custom token with Account > Cloudflare Tunnel > Edit,
-   Zone > DNS > Edit and Zone > Zone WAF > Edit, limited to your domain.
-3. **GitHub token:** fine-grained, only this repo, Contents read-only.
-4. In the OCI console (in your home region), open **Resource Manager >
-   Configuration source providers** and add GitHub with that token.
-5. **Stacks > Create stack > Source code control system:** repo `lab`, branch
-   `main`, working directory `terraform`, Terraform 1.5.
-6. Fill in the variables: SSH public key, Cloudflare token, account ID, zone ID
-   and domain. Leave the rest at their defaults.
+1. Note your **home region**, **tenancy OCID** and **Object Storage namespace**.
+2. Create a **private** bucket for Terraform state and turn on **versioning**.
+3. Under your user, add an **API key**. Save the private key and fingerprint.
+4. Make an SSH key pair: `ssh-keygen -t ed25519`.
 
-The WAF ruleset replaces your domain's custom rules. Move any you already have
-into `terraform/cloudflare.tf` first.
+## GitHub setup
 
-## Changing things
+Settings > Environments > New environment `production`:
 
-Open a pull request, merge it, then run **Plan** on the stack. Read it, then
-run **Apply**.
+- Add yourself as a **required reviewer**.
+- Limit deployment branches to `main`.
+- Add these as **environment** secrets (not repository secrets):
 
-A test page is served at `https://lab.<your domain>`. Add hostnames with the
-`sites` variable.
+| Secret | Value |
+| --- | --- |
+| `OCI_REGION` | e.g. `us-ashburn-1` |
+| `OCI_TENANCY_OCID` | tenancy OCID |
+| `OCI_COMPARTMENT_OCID` | compartment OCID (tenancy OCID works) |
+| `OCI_USER_OCID` | user OCID |
+| `OCI_FINGERPRINT` | API key fingerprint |
+| `OCI_PRIVATE_KEY` | API private key, whole file |
+| `OCI_NAMESPACE` | Object Storage namespace |
+| `TF_STATE_BUCKET` | bucket name |
+| `SSH_PUBLIC_KEY` | contents of the `.pub` file |
+| `ADMIN_SSH_CIDR` | optional, your IP as `x.x.x.x/32` |
+| `ALERT_EMAIL` | optional, enables a budget alert |
+
+| `CLOUDFLARE_API_TOKEN` | see below |
+| `CLOUDFLARE_ACCOUNT_ID` | account ID |
+| `CLOUDFLARE_ZONE_ID` | zone ID of your domain |
+| `DOMAIN` | e.g. `example.com` |
+
+The Cloudflare token needs **Account > Cloudflare Tunnel > Edit**, plus
+**Zone > DNS > Edit** and **Zone > Zone WAF > Edit**, limited to your domain.
+
+The WAF ruleset replaces the zone's custom rules. If you already have some,
+move them into `terraform/cloudflare.tf` first.
+
+Also protect `main` so changes go through pull requests.
+
+## How it runs
+
+Pull requests are checked for formatting and validity, without credentials.
+Merging to `main` waits for your approval, then applies. There is no separate
+plan preview, so review the Terraform diff before approving.
+Logs are public because the repo is.
 
 ## Notes
 
-- "Out of host capacity": try again later, or change `availability_domain_index`.
-- The Cloudflare and tunnel tokens are in the stack's state, and the tunnel token
-  is in instance metadata. Only run containers you trust.
+- "Out of host capacity": re-run later, or change `availability_domain_index`.
+- A test page is served at `https://lab.<your domain>`. Add hostnames with the
+  `sites` variable.
+- The tunnel token is stored in Terraform state and instance metadata. Keep the
+  state bucket private, and only run containers you trust.
 - Not yet set up: app deploys.

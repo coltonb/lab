@@ -1,6 +1,5 @@
-# Runs in OCI Resource Manager, which supplies Oracle auth and stores state.
 terraform {
-  required_version = ">= 1.5"
+  required_version = ">= 1.12"
 
   required_providers {
     oci = {
@@ -12,12 +11,19 @@ terraform {
       version = "~> 5.0"
     }
   }
+
+  # Bucket, namespace and region are passed in at init so they stay out of the repo.
+  backend "oci" {
+    key                 = "lab/terraform.tfstate"
+    auth                = "APIKey"
+    config_file_profile = "DEFAULT"
+  }
 }
 
 provider "oci" {
-  region = var.region
+  region              = var.region
+  config_file_profile = "DEFAULT"
 }
 
-provider "cloudflare" {
-  api_token = var.cloudflare_api_token
-}
+# Reads CLOUDFLARE_API_TOKEN from the environment.
+provider "cloudflare" {}

@@ -1,1 +1,46 @@
 # lab
+
+Small projects on an Oracle Cloud Always Free VM, managed from this repo.
+
+## One-time setup (OCI console)
+
+1. Note your **home region**, **tenancy OCID** and **Object Storage namespace**.
+2. Create a **private** bucket for Terraform state and turn on **versioning**.
+3. Under your user, add an **API key**. Save the private key and fingerprint.
+4. Make an SSH key pair: `ssh-keygen -t ed25519`.
+
+## GitHub setup
+
+Settings > Environments > New environment `production`:
+
+- Add yourself as a **required reviewer**.
+- Limit deployment branches to `main`.
+- Add these as **environment** secrets (not repository secrets):
+
+| Secret | Value |
+| --- | --- |
+| `OCI_REGION` | e.g. `us-ashburn-1` |
+| `OCI_TENANCY_OCID` | tenancy OCID |
+| `OCI_COMPARTMENT_OCID` | compartment OCID (tenancy OCID works) |
+| `OCI_USER_OCID` | user OCID |
+| `OCI_FINGERPRINT` | API key fingerprint |
+| `OCI_PRIVATE_KEY` | API private key, whole file |
+| `OCI_NAMESPACE` | Object Storage namespace |
+| `TF_STATE_BUCKET` | bucket name |
+| `SSH_PUBLIC_KEY` | contents of the `.pub` file |
+| `ADMIN_SSH_CIDR` | optional, your IP as `x.x.x.x/32` |
+| `ALERT_EMAIL` | optional, enables a budget alert |
+
+Also protect `main` so changes go through pull requests.
+
+## How it runs
+
+Pull requests are checked for formatting and validity, without credentials.
+Merging to `main` waits for your approval, then applies. There is no separate
+plan preview, so review the Terraform diff before approving.
+Logs are public because the repo is.
+
+## Notes
+
+- "Out of host capacity": re-run later, or change `availability_domain_index`.
+- Not yet set up: Cloudflare Tunnel, app deploys.

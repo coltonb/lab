@@ -1,0 +1,74 @@
+name: terraform
+
+on:
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["terraform/**", ".github/workflows/terraform.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # No secrets here: this runs on pull requests.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  apply:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: terraform-apply
+    defaults:
+      run:
+        working-directory: terraform
+    env:
+      TF_VAR_region: ${{ secrets.OCI_REGION }}
+      TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+      TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+      TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+      TF_VAR_admin_ssh_cidr: ${{ secrets.ADMIN_SSH_CIDR }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Write OCI config
+        working-directory: .
+        env:
+          USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.oci
+          printf '%s\n' "$PRIVATE_KEY" > ~/.oci/key.pem
+          cat > ~/.oci/config <<CFG
+          [DEFAULT]
+          user=$USER_OCID
+          fingerprint=$FINGERPRINT
+          tenancy=$TF_VAR_tenancy_ocid
+          region=$TF_VAR_region
+          key_file=$HOME/.oci/key.pem
+          CFG
+      - name: Init
+        env:
+          BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
+        run: |
+          terraform init \
+            -backend-config="bucket=$BUCKET" \
+            -backend-config="namespace=$NAMESPACE" \
+            -backend-config="region=$TF_VAR_region"
+      - run: terraform apply -auto-approve -input=false

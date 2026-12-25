@@ -29,8 +29,6 @@ chmod 0400 "$token_file"
 install -m 0644 "$compose_source" /opt/lab/compose.yaml
 install -m 0644 "$unit_source" /etc/systemd/system/lab-compose.service
 
-# Stop the bootstrap containers; Compose now owns both services.
-docker rm -f cloudflared hello >/dev/null 2>&1 || true
 systemctl enable docker
 systemctl enable lab-compose.service
 systemctl daemon-reload

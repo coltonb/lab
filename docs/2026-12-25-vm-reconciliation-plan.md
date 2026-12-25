@@ -1,0 +1,181 @@
+# Reconciling hand-made state on the VMs: plan
+
+Status: nothing here is implemented. Tracked in
+[#27](https://github.com/coltonb/lab/issues/27) (the Discord token) and
+[#25](https://github.com/coltonb/lab/issues/25) (alerts and logs).
+
+The owner has no SSH, so anything left on a box by hand, or by an older version
+of this repo, has to be changed or removed by the box itself, from `main`, and
+the owner has to be able to see that it happened.
+
+## What is left over
+
+| State | Where | What is known | Action |
+| --- | --- | --- | --- |
+| `/etc/lab/adonis.env`, placed by hand | `lab` | Holds the token in use | Rotate, encrypt, remove ([below](#the-discord-token)) |
+| Containers from the first cloud-init (`cloudflared`, `hello`) | both | Each tunnel has one connector on the pinned version, so the old `cloudflared` looks gone. `hello` not checked | Confirm, then delete `is_legacy` and the token copy in `install.sh` |
+| Original tunnel tokens | both | Were on a command line and in instance metadata. Rotating them is documented as an SSH job; not known if it was done | Needs its own step; see [Open questions](#open-questions) |
+| SSH: Access apps, tunnel routes, public key on each box | Cloudflare, both | The Access apps exist | Owner decides whether to remove it |
+| Whatever the first cloud-init installed | both | Terraform ignores later cloud-init changes. The Compose version is unknown, and so is whether a reboot is pending | Report both in the status file |
+
+Settings made once by hand in OCI, GitHub and Cloudflare are bootstrap, not box
+state, and are not covered.
+
+Docs that still tell the owner to use SSH:
+
+- `deploy/README.md`: "Secrets", "Install", "Then rotate the tunnel tokens",
+  "Status and logs" and "Roll back".
+- `docs/2026-12-24-setup.md`: the "SSH" section and the key pair step.
+- `docs/2026-12-25-encrypted-secrets-plan.md`: confirming step 1 "on both
+  boxes", `systemctl start` when rotating, and keeping the tunnel token by hand
+  because it "lets you reach a box".
+
+Update each in the change that replaces what it describes.
+
+Two related problems:
+
+- **A replaced `lab` would not come up.** adonis has a required `env_file` that
+  only exists because someone made it. When it is missing, Compose refuses the
+  whole project, `hello` included (tried with Compose 5.8.1). Add
+  `required: false` in the first change below.
+- **A change that stops the poller cannot be fixed from git.** `bash -n` only
+  catches syntax errors, and the documented fix is SSH. The box would have to be
+  replaced, which `prevent_destroy` blocks until Terraform is changed. Test
+  poller changes end to end with stubs before merging, and see
+  [Open questions](#open-questions).
+
+## Tracking: check the box, not a counter
+
+Each cleanup is a small script that looks at the box, fixes what it finds, and is
+safe to run any number of times.
+
+```
+deploy/reconcile/all/2026-12-26-name.sh    both boxes
+deploy/reconcile/lab/2026-12-26-name.sh    one box
+```
+
+The poller runs every script for its box at **every** run, after applying, with a
+time limit, each on its own:
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done: nothing left to do, or just fixed |
+| 75 | Waiting: a precondition does not hold yet |
+| other | Failed; the run fails |
+
+Running every time, not only when a hash changes, is what lets a waiting step
+finish later. A new box finds nothing to do and reports done. Remove a script
+once every box it targets reports done; git keeps the history. A box that was
+off the whole time misses it, and replacing that box covers it.
+
+Reverting a commit does not undo what a step did. A step that deletes something
+must first check that the replacement works.
+
+### Why not track the last commit each box reached
+
+Record the commit, but only to report it. It should not decide what runs:
+
+- A replaced box has no record, so it would replay every step or skip all.
+- Parts and steps fail on their own, so one commit cannot say what succeeded.
+  The poller already keeps a tree hash per part for this.
+- A revert moves forward in history while moving the box back.
+
+Numbered migrations with a "done" list on each box have the first problem too,
+and the list can disagree with the box.
+
+## Seeing progress without SSH
+
+Each run writes `status.json`, and `hello` serves it from a read-only mount of
+`/var/lib/lab-deploy/public/`. The owner opens
+`https://lab.<domain>/status.json` or `https://lab-micro.<domain>/status.json`
+on the phone. It needs no new account, secret or Terraform change.
+
+```json
+{
+  "time": "2026-12-26T10:15:04Z",
+  "commit": "<sha fetched>",
+  "result": "failed",
+  "parts": { "agent": "ok", "tunnel": "ok", "apps": "failed" },
+  "key": "ok",
+  "unhealthy": ["lab-apps-adonis-1"],
+  "steps": { "2026-12-26-remove-adonis-env": "waiting" },
+  "compose": "2.40.3",
+  "reboot_required": false
+}
+```
+
+- **It is public.** Write only these fields, never log lines or error text.
+- A `time` more than about 30 minutes old means the box has stopped polling.
+- Write it on every exit, failures included, and rename it into place.
+- A compose file that does not load leaves the running `hello` alone. A box
+  whose `hello` never started serves nothing, which is itself the signal.
+- Bot Fight Mode challenges automated clients, so don't expect GitHub Actions or
+  an agent session to read it (not tested). Paste or screenshot it into a
+  session.
+
+This shows state when you look. It does not alert, and it has no logs. Both stay
+with #25. A push from the box fits better than polling it from outside, for
+example a dead-man's switch whose ping URL is a secret in git. It could send the
+same JSON.
+
+## Encrypting from a phone
+
+Add an **encrypt** workflow, so the value only ever goes into a GitHub secret:
+
+1. The owner adds the value in the phone browser as `VALUE`, a secret of a new
+   `encrypt` environment limited to `main`, with the owner as required reviewer.
+2. The workflow checks that `deploy/age.recipient` matches the variable
+   `AGE_RECIPIENT`, which the owner set in that environment. It checks that the
+   value is one line, pipes it into `age`, and prints the ciphertext in base64.
+3. The owner gives the run to Claude, which decodes the ciphertext into the
+   `.age` file in a pull request. The ciphertext is going to be public anyway.
+4. The owner deletes the `VALUE` secret.
+
+GitHub sees the plaintext. It already holds the OCI and Cloudflare credentials.
+An app on the phone that runs age 1.3 or later would avoid that, but which works
+depends on the phone and none was tried.
+
+## The Discord token
+
+In this order, one pull request per step:
+
+1. **Status and runner.** Add the status file, the `hello` mount, the reconcile
+   runner with no steps, and `required: false` on the current `env_file`.
+2. **Check from the phone.** Both boxes report `"key": "ok"`, and `lab` reports
+   Compose 2.40.3 or later, which `format: raw` needs. Stop here if not.
+3. **Tooling.** The encrypt workflow and the CI checks from the secrets plan.
+4. **Rotate.** Reset the token in Discord, encrypt it, then merge in one pull
+   request: the `.age` file, adonis reading `/etc/lab/env/adonis.env`, and the
+   step below. The bot is down from the reset until the deploy.
+5. **Retire.** Once `lab` reports the step done, delete it, and delete
+   `is_legacy` if the status shows both boxes healthy.
+
+The step, as `deploy/reconcile/lab/<date>-remove-adonis-env.sh`:
+
+- Done if `/etc/lab/adonis.env` does not exist.
+- Waiting unless the current `apps` tree applied, `/etc/lab/env/adonis.env` is
+  not empty, and the adonis container is `healthy`. The old token stops working
+  at the reset, so a healthy bot is using the new one.
+- Otherwise delete the old file.
+
+Roll forward after this. Reverting step 4 points adonis back at a file that is
+gone.
+
+## Not verified
+
+- Anything on the boxes, including that either has the key.
+- The status file, runner and encrypt workflow are designs, not code.
+
+## Open questions
+
+1. **Keep SSH at all?** If nobody holds the private key, it is only attack
+   surface. Removing the key from existing boxes would be a reconcile step, as
+   Terraform ignores metadata changes.
+2. **How should a new tunnel token reach an existing box?** It could be an
+   encrypted secret that a step writes to `/etc/cloudflared/token`, or the box
+   could read it from OCI Vault, filled by Terraform. A bad token cuts the
+   tunnel and with it the status file, but not polling.
+3. **How does a box recover from a broken poller?** One option is for the
+   installer to keep the previous copy, and a second small unit to restore it
+   after repeated failures. The other is to accept replacing the box, and make
+   sure that works.

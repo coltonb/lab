@@ -63,6 +63,17 @@ install -D -m 0755 "$repo_dir/deploy/lab-git-deploy.sh" /usr/local/sbin/lab-git-
 install -D -m 0644 "$repo_dir/deploy/lab-git-deploy.service" /etc/systemd/system/lab-git-deploy.service
 install -D -m 0644 "$repo_dir/deploy/lab-git-deploy.timer" /etc/systemd/system/lab-git-deploy.timer
 
+# Remove only legacy docker-run containers. Leave containers already owned by
+# this Compose project alone if the installer is run again.
+for name in cloudflared hello; do
+  if docker inspect "$name" >/dev/null 2>&1; then
+    compose_project="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$name")"
+    if [[ -z "$compose_project" || "$compose_project" == "<no value>" ]]; then
+      docker rm -f "$name" >/dev/null
+    fi
+  fi
+done
+
 systemctl enable --now docker
 systemctl daemon-reload
 # Enable retries before the first deployment so an initial failure is recoverable.

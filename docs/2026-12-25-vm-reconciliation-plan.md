@@ -15,7 +15,7 @@ the owner has to be able to see that it happened.
 | --- | --- | --- | --- |
 | `/etc/lab/adonis.env`, placed by hand | `lab` | Holds the token in use | Rotate, encrypt, remove ([below](#the-discord-token)) |
 | Containers from the first cloud-init (`cloudflared`, `hello`) | both | Each tunnel has one connector on the pinned version, so the old `cloudflared` looks gone. `hello` not checked | Confirm, then delete `is_legacy` and the token copy in `install.sh` |
-| Original tunnel tokens | both | Were on a command line and in instance metadata. Rotating them is documented as an SSH job; not known if it was done | Needs its own step; see [Open questions](#open-questions) |
+| Original tunnel tokens | both | Were on a command line and in instance metadata. Rotating them is documented as an SSH job; not known if it was done | Needs its own migration; see [Open questions](#open-questions) |
 | SSH: Access apps, tunnel routes, public key on each box | Cloudflare, both | The Access apps exist | Owner decides whether to remove it |
 | Whatever the first cloud-init installed | both | Terraform ignores later cloud-init changes. The Compose version is unknown, and so is whether a reboot is pending | Report both in the status file |
 
@@ -45,44 +45,61 @@ Two related problems:
   poller changes end to end with stubs before merging, and see
   [Open questions](#open-questions).
 
-## Tracking: check the box, not a counter
+## Tracking: migrations from a recorded commit
 
-Each cleanup is a small script that looks at the box, fixes what it finds, and is
-safe to run any number of times.
+Each cleanup is a migration: a script that changes a box once.
 
 ```
-deploy/reconcile/all/2026-12-26-name.sh    both boxes
-deploy/reconcile/lab/2026-12-26-name.sh    one box
+deploy/migrations/all/2026-12-26-name.sh    both boxes
+deploy/migrations/lab/2026-12-26-name.sh    one box
 ```
 
-The poller runs every script for its box at **every** run, after applying, with a
-time limit, each on its own:
+Each box keeps the commit it has migrated to in `/var/lib/lab-deploy/migrated`.
+After applying, the poller runs the scripts added between that commit and the
+fetched `main`, for its own box, in file name order, each with a time limit:
+
+```sh
+git diff --no-renames --diff-filter=A --name-only "$migrated" HEAD -- \
+  deploy/migrations/all "deploy/migrations/$host"
+```
+
+The checkout is shallow, so fetch `$migrated` by its sha if it is missing. The
+diff between two such commits was tried locally.
 
 | Exit status | Meaning |
 | --- | --- |
-| 0 | Done: nothing left to do, or just fixed |
+| 0 | Done |
 | 75 | Waiting: a precondition does not hold yet |
 | other | Failed; the run fails |
 
-Running every time, not only when a hash changes, is what lets a waiting step
-finish later. A new box finds nothing to do and reports done. Remove a script
-once every box it targets reports done; git keeps the history. A box that was
-off the whole time misses it, and replacing that box covers it.
+The run stops at the first script that does not exit 0. The record moves to the
+fetched commit only when all of them have, so the next run starts again from the
+first. So every script must be safe to re-run, and a waiting or failed one holds
+back those after it.
 
-Reverting a commit does not undo what a step did. A step that deletes something
-must first check that the replacement works.
+Where a box starts:
 
-### Why not track the last commit each box reached
+- **A new box** records the commit it was installed from, and so skips every
+  migration. `install.sh` writes it before the first deploy, only when not
+  updating and only on a box that has never deployed.
+- **The existing boxes** have no record and have deployed before. With no record
+  the poller runs every migration, by diffing from the empty tree. It must not
+  treat them as new.
 
-Record the commit, but only to report it. It should not decide what runs:
+This rests on one rule: the install and the normal deploy alone must leave a box
+in a good state. Anything a box needs cannot come only from a migration. Today
+`adonis.env` breaks the rule.
 
-- A replaced box has no record, so it would replay every step or skip all.
-- Parts and steps fail on their own, so one commit cannot say what succeeded.
-  The poller already keeps a tree hash per part for this.
-- A revert moves forward in history while moving the box back.
+A new file is a new migration, and so is a renamed one. Editing a script changes
+nothing on a box that has passed it, but does fix one that is still pending. A
+script can be deleted once both boxes have passed it; a box that was off the
+whole time misses it, and replacing that box covers it.
 
-Numbered migrations with a "done" list on each box have the first problem too,
-and the list can disagree with the box.
+Reverting a commit does not undo what a migration did. One that deletes
+something must first check that the replacement works.
+
+Migrations are for one-time changes. Anything that has to be held in place
+continuously belongs in the normal deploy.
 
 ## Seeing progress without SSH
 
@@ -99,7 +116,8 @@ on the phone. It needs no new account, secret or Terraform change.
   "parts": { "agent": "ok", "tunnel": "ok", "apps": "failed" },
   "key": "ok",
   "unhealthy": ["lab-apps-adonis-1"],
-  "steps": { "2026-12-26-remove-adonis-env": "waiting" },
+  "migrated": "<sha>",
+  "pending": { "2026-12-26-remove-adonis-env": "waiting" },
   "compose": "2.40.3",
   "reboot_required": false
 }
@@ -140,18 +158,19 @@ depends on the phone and none was tried.
 
 In this order, one pull request per step:
 
-1. **Status and runner.** Add the status file, the `hello` mount, the reconcile
-   runner with no steps, and `required: false` on the current `env_file`.
+1. **Status and runner.** Add the status file, the `hello` mount, the migration
+   runner with no migrations, the record in `install.sh`, and `required: false`
+   on the current `env_file`.
 2. **Check from the phone.** Both boxes report `"key": "ok"`, and `lab` reports
    Compose 2.40.3 or later, which `format: raw` needs. Stop here if not.
 3. **Tooling.** The encrypt workflow and the CI checks from the secrets plan.
 4. **Rotate.** Reset the token in Discord, encrypt it, then merge in one pull
    request: the `.age` file, adonis reading `/etc/lab/env/adonis.env`, and the
-   step below. The bot is down from the reset until the deploy.
-5. **Retire.** Once `lab` reports the step done, delete it, and delete
+   migration below. The bot is down from the reset until the deploy.
+5. **Retire.** Once `lab` has passed the migration, delete it, and delete
    `is_legacy` if the status shows both boxes healthy.
 
-The step, as `deploy/reconcile/lab/<date>-remove-adonis-env.sh`:
+The migration, as `deploy/migrations/lab/<date>-remove-adonis-env.sh`:
 
 - Done if `/etc/lab/adonis.env` does not exist.
 - Waiting unless the current `apps` tree applied, `/etc/lab/env/adonis.env` is
@@ -165,15 +184,15 @@ gone.
 ## Not verified
 
 - Anything on the boxes, including that either has the key.
-- The status file, runner and encrypt workflow are designs, not code.
+- The status file, migration runner and encrypt workflow are designs, not code.
 
 ## Open questions
 
 1. **Keep SSH at all?** If nobody holds the private key, it is only attack
-   surface. Removing the key from existing boxes would be a reconcile step, as
+   surface. Removing the key from existing boxes would be a migration, as
    Terraform ignores metadata changes.
 2. **How should a new tunnel token reach an existing box?** It could be an
-   encrypted secret that a step writes to `/etc/cloudflared/token`, or the box
+   encrypted secret that a migration writes to `/etc/cloudflared/token`, or the box
    could read it from OCI Vault, filled by Terraform. A bad token cuts the
    tunnel and with it the status file, but not polling.
 3. **How does a box recover from a broken poller?** One option is for the

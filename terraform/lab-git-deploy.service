@@ -1,9 +1,0 @@
-[Unit]
-Description=Pull and reconcile the lab configuration from Git
-Wants=network-online.target docker.service
-After=network-online.target docker.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/lab-git-deploy
-TimeoutStartSec=0

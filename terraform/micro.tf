@@ -74,12 +74,10 @@ resource "oci_core_instance" "micro" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    # Same startup as the Arm VM, plus swap because 1 GB is tight.
+    # Same bootstrap as the Arm VM, plus swap because 1 GB is tight.
     user_data = base64encode(join("\n", [
       templatefile("${path.module}/cloud-init.yaml", {
-        tunnel_token   = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
-        compose_config = file("${path.module}/compose.yaml")
-        systemd_unit   = file("${path.module}/lab-compose.service")
+        tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
       }),
       "swap:",
       "  filename: /swapfile",

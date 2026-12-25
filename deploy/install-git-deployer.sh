@@ -11,6 +11,7 @@ docker compose version >/dev/null
 token_file=/etc/cloudflared/token
 install -d -m 0755 /etc/cloudflared
 if [[ ! -s "$token_file" ]]; then
+  command -v python3 >/dev/null || { echo "python3 is required to migrate the legacy tunnel token." >&2; exit 1; }
   if ! docker inspect cloudflared >/dev/null 2>&1; then
     echo "Cloudflare tunnel token is missing and the legacy cloudflared container is unavailable." >&2
     echo "Provision $token_file before installing the deployer." >&2

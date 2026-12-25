@@ -35,7 +35,8 @@ resource "oci_core_instance" "lab" {
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
     user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
-      tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
+      tunnel_token  = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
+      compose_config = file("${path.module}/compose.yaml")
     }))
   }
 
@@ -63,14 +64,16 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "lab" {
 
   config = {
     ingress = concat(
-      [for name, service in var.sites : { hostname = "${name}.${var.domain}", service = service }],
+      [for name, service in local.hostnames : { hostname = "${name}.${var.domain}", service = service }],
       [{ service = "http_status:404" }]
     )
   }
+
+  depends_on = [cloudflare_zero_trust_access_application.ssh]
 }
 
 resource "cloudflare_dns_record" "site" {
-  for_each = var.sites
+  for_each = local.hostnames
 
   zone_id = var.cloudflare_zone_id
   name    = "${each.key}.${var.domain}"
@@ -78,4 +81,6 @@ resource "cloudflare_dns_record" "site" {
   content = "${cloudflare_zero_trust_tunnel_cloudflared.lab.id}.cfargotunnel.com"
   proxied = true
   ttl     = 1
+
+  depends_on = [cloudflare_zero_trust_access_application.ssh]
 }

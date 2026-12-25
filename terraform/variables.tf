@@ -58,3 +58,9 @@ variable "sites" {
     lab = "http://localhost:8080"
   }
 }
+
+variable "ssh_access_email" {
+  description = "Email allowed to reach ssh.<domain> through Cloudflare Access. Empty disables it."
+  type        = string
+  default     = ""
+}

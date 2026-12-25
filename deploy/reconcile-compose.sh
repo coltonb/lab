@@ -9,6 +9,7 @@ fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 compose_source="$repo_root/deploy/compose.yaml"
 unit_source="$repo_root/deploy/lab-compose.service"
+token_file=/etc/cloudflared/token
 
 if [[ ! -f "$compose_source" || ! -f "$unit_source" ]]; then
   echo "Run this script from a checkout of the lab repository." >&2
@@ -17,18 +18,14 @@ fi
 
 command -v docker >/dev/null || { echo "Docker is not installed." >&2; exit 1; }
 docker compose version >/dev/null
-install -d -m 0755 /etc/cloudflared /opt/lab
-
-# Preserve the token from the original cloudflared container on first reconciliation.
-if [[ ! -s /etc/cloudflared/token ]]; then
-  token="$(docker inspect --format '{{json .Config.Cmd}}' cloudflared |
-    python3 -c 'import json,sys; a=json.load(sys.stdin); i=a.index("--token"); print(a[i+1])')"
-  printf '%s' "$token" > /etc/cloudflared/token
-  unset token
+if [[ ! -s "$token_file" ]]; then
+  echo "Cloudflare tunnel token is missing: $token_file. Run deploy/install-git-deployer.sh to provision it." >&2
+  exit 1
 fi
 
-chown 65532:65532 /etc/cloudflared/token
-chmod 0400 /etc/cloudflared/token
+install -d -m 0755 /etc/cloudflared /opt/lab
+chown 65532:65532 "$token_file"
+chmod 0400 "$token_file"
 install -m 0644 "$compose_source" /opt/lab/compose.yaml
 install -m 0644 "$unit_source" /etc/systemd/system/lab-compose.service
 

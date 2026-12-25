@@ -18,6 +18,10 @@ from pathlib import Path
 AGENT = Path(__file__).resolve().parents[1] / "agent"
 MIGRATIONS = AGENT.parent / "migrations"
 
+# A git hook sets these to point at this repo, where the tests' commits must not go.
+for name in [name for name in os.environ if name.startswith("GIT_")]:
+    del os.environ[name]
+
 STUB_DOCKER = """#!/usr/bin/env bash
 case "$*" in
   "compose version --short") echo 2.40.3 ;;

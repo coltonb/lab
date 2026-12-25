@@ -1,8 +1,6 @@
 name: adonis
 
 on:
-  pull_request:
-    paths: ["apps/adonis/**", ".github/workflows/adonis.yml"]
   push:
     branches: [main]
     paths: ["apps/adonis/**", ".github/workflows/adonis.yml"]
@@ -12,18 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    if: github.event_name == 'pull_request'
-    # arm64, like the VM that runs it.
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker build apps/adonis
-
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
+    # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read

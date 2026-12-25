@@ -1,6 +1,4 @@
-data "oci_identity_availability_domains" "all" {
-  compartment_id = var.tenancy_ocid
-}
+# Always Free Arm VM (2 OCPU, 12 GB), with its tunnel and DNS records.
 
 data "oci_core_images" "ubuntu" {
   compartment_id           = var.compartment_ocid
@@ -46,4 +44,38 @@ resource "oci_core_instance" "lab" {
     # A newer Ubuntu image or an edited cloud-init must not replace the VM.
     ignore_changes = [source_details[0].source_id, metadata]
   }
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared" "lab" {
+  account_id = var.cloudflare_account_id
+  name       = "lab"
+  config_src = "cloudflare"
+}
+
+data "cloudflare_zero_trust_tunnel_cloudflared_token" "lab" {
+  account_id = var.cloudflare_account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.lab.id
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared_config" "lab" {
+  account_id = var.cloudflare_account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.lab.id
+
+  config = {
+    ingress = concat(
+      [for name, service in var.sites : { hostname = "${name}.${var.domain}", service = service }],
+      [{ service = "http_status:404" }]
+    )
+  }
+}
+
+resource "cloudflare_dns_record" "site" {
+  for_each = var.sites
+
+  zone_id = var.cloudflare_zone_id
+  name    = "${each.key}.${var.domain}"
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.lab.id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
 }

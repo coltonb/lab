@@ -74,6 +74,7 @@ jobs:
         run: |
           sudo bash deploy/agent/install.sh --update
           age --version
+          sudo age-keygen -y /etc/lab/age.key > /dev/null
 
   check-pr-title:
     runs-on: ubuntu-latest

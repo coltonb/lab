@@ -30,6 +30,33 @@ build attestation. aqua itself is pinned in `agent/install-aqua.sh` and lives in
 `/opt/lab/aqua`. If a download or check fails, `lab-deploy` shows as failed and
 retries; apps and the tunnel still deploy.
 
+## Secrets key
+
+Each box has its own age key in `/etc/lab/age.key`, made by the installer and
+never copied off. Its public half, to encrypt to:
+
+```sh
+sudo age-keygen -y /etc/lab/age.key
+```
+
+Nothing is encrypted to it yet. See
+[the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
+
+## Alerts
+
+A run fails if a part cannot be applied, or if a container is unhealthy or
+restarting. To be told, make one check per box at a dead-man's switch such as
+[healthchecks.io](https://healthchecks.io), expecting a ping every 15 minutes
+with an hour's grace, and put its URL on the box:
+
+```sh
+read -r URL   # paste the ping URL, then Enter
+printf '%s\n' "$URL" | sudo install -m 0600 /dev/stdin /etc/lab/heartbeat-url
+```
+
+A successful run pings the URL and a failed one pings `<URL>/fail`. A box that
+stops pinging altogether also alerts.
+
 ## Add an app
 
 Add a service to `hosts/<box>/compose.yaml` in a pull request.

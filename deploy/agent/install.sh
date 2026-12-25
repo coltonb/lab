@@ -10,6 +10,7 @@ host_file=${LAB_HOST_FILE:-/etc/lab/host}
 token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
 aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
 tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
+key_file=${LAB_KEY_FILE:-/etc/lab/age.key}
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -49,6 +50,17 @@ install_tools() (
   "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
 )
 
+# The key that this box decrypts its secrets with. It never leaves the box, and
+# an existing one is never replaced.
+create_key() {
+  [[ ! -s $key_file ]] || return 0
+  install -d -m 0755 "$(dirname "$key_file")"
+  rm -f "$key_file.new"
+  (umask 077 && "$tool_dir/age-keygen" -pq -o "$key_file.new")
+  chmod 0400 "$key_file.new"
+  mv "$key_file.new" "$key_file"
+}
+
 # Keep the token the box already has, or take it from the container that
 # cloud-init used to start. It only ever passes through a pipe into the file.
 install_token() {
@@ -76,6 +88,7 @@ if [[ ${1-} == --update ]]; then
   # Last, so that a failed download never holds back a fix to the poller. The
   # poller retries, and a new VM gets here from its first deploy.
   install_tools
+  create_key
   exit
 fi
 

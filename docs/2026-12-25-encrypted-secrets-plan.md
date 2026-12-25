@@ -1,6 +1,6 @@
 # Encrypted secrets in git: plan
 
-Status: proposed, not implemented. Nothing on the VMs or in CI has changed.
+Status: step 1 of the [rollout](#rollout) is implemented. No secret is encrypted yet.
 
 Secrets for `lab` and `lab-micro` move into this repo as
 [age](https://github.com/FiloSottile/age) ciphertext, encrypted to a

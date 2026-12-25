@@ -8,6 +8,6 @@ runs:
         AQUA_GITHUB_TOKEN: ${{ github.token }}
       run: |
         bash deploy/agent/install-aqua.sh "$RUNNER_TEMP/aqua"
-        "$RUNNER_TEMP/aqua/aqua" install --only-link
+        bash deploy/agent/retry.sh "$RUNNER_TEMP/aqua/aqua" install --only-link
         echo "$RUNNER_TEMP/aqua" >> "$GITHUB_PATH"
         echo "$("$RUNNER_TEMP/aqua/aqua" root-dir)/bin" >> "$GITHUB_PATH"

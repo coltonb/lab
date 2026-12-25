@@ -58,9 +58,10 @@ apply_tunnel() {
 
 # True if a key file holds the private half of deploy/age.recipient.
 have_key() {
-  local file=${1:-$key_file}
-  [[ -s $file ]] &&
-    [[ $(age-keygen -y "$file" 2>/dev/null) == "$(cat "$checkout/deploy/age.recipient" 2>/dev/null)" ]]
+  local file=${1:-$key_file} recipient=$checkout/deploy/age.recipient public
+  [[ -s $file && -s $recipient ]] &&
+    public=$(age-keygen -y "$file" 2>/dev/null) &&
+    [[ $public == "$(cat "$recipient")" ]]
 }
 
 # Fetch the age key that all boxes share from OCI Vault, if its public key is

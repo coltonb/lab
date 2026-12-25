@@ -1,9 +1,10 @@
 # Tools for development and CI. The VMs install only the imported ones.
 #
-# Install (Linux; on macOS, `brew install aqua`, then only the last command):
+# Install (Linux; on macOS, `brew install aqua`, then only the last two commands):
 #   bash deploy/agent/install-aqua.sh ~/.local/bin
 #   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$PATH"
 #   aqua install
+#   lefthook install  # once per clone, adds the git pre-commit hook
 # A sandbox limited to this repo on GitHub gets a 403 checking build
 # attestations. There, set AQUA_DISABLE_GITHUB_ARTIFACT_ATTESTATION=true. CI
 # checks them, and the committed checksums are still required.
@@ -22,3 +23,5 @@ packages:
   - import: deploy/agent/aqua.yaml
   - name: koalaman/shellcheck@v0.11.0
   - name: hashicorp/terraform@v1.17.3
+  - name: casey/just@1.60.0
+  - name: evilmartians/lefthook@v2.3.3

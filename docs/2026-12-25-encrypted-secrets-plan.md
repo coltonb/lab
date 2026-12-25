@@ -135,7 +135,8 @@ service, without which any of them could fetch it too.
 Rotating replaces the key, so the same pull request must carry the new public key
 and every secret encrypted again. Until it merges, a box that reboots fetches the
 previous version. Keep externally issued values in a password manager, or be
-ready to reissue them.
+ready to reissue them. A free secret keeps 20 versions, so old ones need
+deleting after about 19 rotations.
 
 ### Adding and rotating
 
@@ -290,8 +291,8 @@ LC_ALL=C awk '
   END     { exit !ok }' "$file"
 ```
 
-In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
-`adonis.yml` do not change.
+In the `deploy` job, extend `shellcheck` to the new scripts. `adonis.yml`
+does not change.
 
 ## Not verified
 

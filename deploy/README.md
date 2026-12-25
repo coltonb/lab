@@ -41,8 +41,9 @@ retries; apps and the tunnel still deploy.
 
 ## Secrets key
 
-All boxes share one age key. The private half is a secret in OCI Vault that only
-these VMs may read (`terraform/kms.tf`), and the public half is `age.recipient`.
+All boxes share one age key. The private half is a secret in OCI Vault that these
+VMs may read with their own identity (`terraform/kms.tf`), as can the OCI user
+that CI signs in as, and the public half is `age.recipient`.
 A box fetches the key into `/run/lab/age.key` when it needs it, so a replacement
 box needs nothing copied to it. Containers are blocked from the instance metadata
 service, which is what would let them read it too.
@@ -78,6 +79,8 @@ Add a service to `hosts/<box>/compose.yaml` in a pull request.
 - Give it a `healthcheck`. Without one, a crash-looping container can be
   recorded as a successful deploy.
 - Set `mem_limit`, and publish ports on `127.0.0.1` only.
+- Don't use `network_mode: host`. It gets past the metadata block, so the app
+  could read the secrets key.
 - Use published images. The deploy does not rebuild a `build:` service when its
   source changes.
 - Compose does not notice edits inside a mounted file. Change the service

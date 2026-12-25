@@ -41,6 +41,46 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz",
+      "checksum": "E106705404A9D8A6309378437503BC32D5E81C60AFB194996EA8079F0936DEBD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "0F87F3FAA0B6DE4316E75E599543D9011476299702015191AD085870466125CA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-x86_64-apple-darwin.tar.gz",
+      "checksum": "B6EB1EAC785F2CDE6257B5414848E45402151B491CA1FA18DB622C7C8554EB77",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/casey/just/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "C8F0C3C43A4AD4061857A491DCE23427F2828F24CFF2EBB6DD8D8024BA79A131",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/evilmartians/lefthook/v2.3.3/lefthook_2.3.3_Linux_aarch64.gz",
+      "checksum": "FE05B520E4F56B548D11C628D3B6D10728D2F685E9F14456EE0D0E5E2DE2B967",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/evilmartians/lefthook/v2.3.3/lefthook_2.3.3_Linux_x86_64.gz",
+      "checksum": "BEA48E8C288466C8CD8A4DFBDA120CCBAB011C69D1B567F799F9F439F1DF62F8",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/evilmartians/lefthook/v2.3.3/lefthook_2.3.3_MacOS_arm64.gz",
+      "checksum": "7263BD64B50C92107B132BCE734B365318AC87CDFA6D020B471795FD99C0BBFD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/evilmartians/lefthook/v2.3.3/lefthook_2.3.3_MacOS_x86_64.gz",
+      "checksum": "1396DEE8C16E67812CBDED4CCB32C93798FE22D0E067EE801AF2932F89B3FF3E",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/koalaman/shellcheck/v0.11.0/shellcheck-v0.11.0.darwin.aarch64.tar.xz",
       "checksum": "56AFFDD8DE5527894DCA6DC3D7E0A99A873B0F004D7AABC30AE407D3F48B0A79",
       "algorithm": "sha256"

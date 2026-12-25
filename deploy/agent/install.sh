@@ -51,7 +51,7 @@ install_tools() (
   install -d -m 0755 "$HOME"
   # Time limits, because apps and the tunnel deploy only after this returns.
   timeout 3m bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
-  timeout 3m "$aqua_root/bootstrap/aqua" install
+  bash "$src/retry.sh" timeout 3m "$aqua_root/bootstrap/aqua" install
   "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
   "$aqua_root/bootstrap/aqua" cp -o "$aqua_root/bootstrap" uv
   # The poller fetches the age key with the OCI CLI. A newer list of packages

@@ -44,10 +44,17 @@ find_secret() {
   }
 }
 
+# Set recipient to the public half of a key file, or fail.
+public_of() {
+  recipient=$(age-keygen -y "$1") || die "could not read the key"
+  [[ $recipient == age1pq1* ]] || die "that is not a post-quantum age key"
+}
+
 public_of_current() {
   oci secrets secret-bundle get --secret-id "$secret" --stage CURRENT \
-    --query 'data."secret-bundle-content".content' --raw-output | base64 -d > "$tmp/current"
-  age-keygen -y "$tmp/current"
+    --query 'data."secret-bundle-content".content' --raw-output | base64 -d > "$tmp/current" ||
+    die "could not read the current key"
+  public_of "$tmp/current"
 }
 
 # Make a key, and set content to it in base64.
@@ -57,7 +64,6 @@ generate() {
 }
 
 publish() {
-  local recipient=$1
   {
     echo "Commit this line as \`deploy/age.recipient\`:"
     echo
@@ -71,7 +77,8 @@ case $action in
   show)
     find_secret
     [[ -n $secret ]] || die "there is no key yet; run create"
-    publish "$(public_of_current)"
+    public_of_current
+    publish
     ;;
   create)
     find_secret
@@ -81,19 +88,22 @@ case $action in
       "$compartment" "$vault" "$master" "$name" "$content" > "$tmp/request.json"
     oci vault secret create-base64 --from-json "file://$tmp/request.json" \
       --wait-for-state ACTIVE > /dev/null
-    publish "$(age-keygen -y "$tmp/identity")"
+    public_of "$tmp/identity"
+    publish
     ;;
   rotate)
     find_secret
     [[ -n $secret ]] || die "there is no key yet; run create"
     # Boxes can fall back one version only, so never get two ahead of main.
-    [[ $(public_of_current) == "$(cat "$repo/deploy/age.recipient" 2>/dev/null)" ]] ||
+    public_of_current
+    [[ -s $repo/deploy/age.recipient && $recipient == "$(cat "$repo/deploy/age.recipient")" ]] ||
       die "deploy/age.recipient is not the current key; run show and commit it first"
     generate
     printf '{"secretId": "%s", "secretContentContent": "%s"}\n' "$secret" "$content" > "$tmp/request.json"
     oci vault secret update-base64 --force --from-json "file://$tmp/request.json" \
       --wait-for-state ACTIVE > /dev/null
-    publish "$(age-keygen -y "$tmp/identity")"
+    public_of "$tmp/identity"
+    publish
     echo "Every secret must now be encrypted again, in the same pull request."
     ;;
   *) die "unknown action: $action" ;;

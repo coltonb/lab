@@ -15,4 +15,4 @@ pull them from `main` without that approval.
 | `apps/` | Source for our own apps, one self-contained directory each ([adonis](apps/adonis/README.md)) |
 | `deploy/` | [What runs on each VM](deploy/README.md), pulled from `main` |
 | `.github/workflows/` | Checks on pull requests, apply from `main` |
-| `docs/` | [Setup and operation](docs/2026-12-24-setup.md) |
+| `docs/` | [Setup and operation](docs/2026-12-24-setup.md), [plan for encrypted secrets](docs/2026-12-25-encrypted-secrets-plan.md) |

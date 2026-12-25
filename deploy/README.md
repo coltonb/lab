@@ -56,20 +56,11 @@ public key together with every secret encrypted again.
 Nothing is encrypted to it yet. See
 [the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
 
-## Alerts
+## Failed runs
 
 A run fails if a part cannot be applied, or if a container is unhealthy or
-restarting. To be told, make one check per box at a dead-man's switch such as
-[healthchecks.io](https://healthchecks.io), expecting a ping every 15 minutes
-with an hour's grace, and put its URL on the box:
-
-```sh
-read -r URL   # paste the ping URL, then Enter
-printf '%s\n' "$URL" | sudo install -m 0600 /dev/stdin /etc/lab/heartbeat-url
-```
-
-A successful run pings the URL and a failed one pings `<URL>/fail`. A box that
-stops pinging altogether also alerts.
+restarting. Nothing sends an alert yet
+([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Add an app
 

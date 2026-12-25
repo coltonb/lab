@@ -23,7 +23,6 @@ metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
 # The OCI command line, to fetch the key with this box's identity.
 oci=${LAB_OCI:-/opt/lab/oci-cli/bin/oci}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
-heartbeat_file=${LAB_HEARTBEAT_FILE:-/etc/lab/heartbeat-url}
 
 # Recorded next to each tree hash. Raise it to have every part applied again
 # after this script changes: the run that installs a new version still carries
@@ -206,29 +205,12 @@ check_health() {
   return "$failed"
 }
 
-# Tell an outside monitor how the run went, if this box has a URL for one.
-# <url> means success and <url>/fail failure, as on healthchecks.io.
-ping_heartbeat() {
-  local url
-  [[ -s $heartbeat_file ]] || return 0
-  url=$(<"$heartbeat_file")
-  [[ $1 == ok ]] || url=$url/fail
-  # On stdin, so that the URL is not on a command line.
-  printf 'url = "%s"\n' "$url" |
-    curl --fail --silent --show-error --max-time 10 --retry 3 --output /dev/null --config - ||
-    echo "WARNING: could not reach the heartbeat URL." >&2
-}
-
 main() {
   exec 9>"$lock"
   if ! flock -n 9; then
     echo "Another run is in progress."
     return 0
   fi
-
-  # Any way out of this run, other than reaching the end cleanly, is a failure.
-  outcome=fail
-  trap 'ping_heartbeat "$outcome"' EXIT
 
   host=$(<"$host_file")
   if [[ ! $host =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
@@ -253,7 +235,6 @@ main() {
   apply tunnel deploy/tunnel || failed=1
   apply apps "deploy/hosts/$host" || failed=1
   check_health || failed=1
-  [[ $failed -ne 0 ]] || outcome=ok
   return "$failed"
 }
 

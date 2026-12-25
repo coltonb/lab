@@ -183,7 +183,6 @@ ran the new code. So:
   `format=2`.
 - Run the **age key** workflow with `create`, commit `deploy/age.recipient`, and
   confirm both boxes have `/run/lab/age.key`.
-- Set up alerting and check that a forced failure reaches you.
 
 **Step 2: ciphertext.**
 
@@ -196,19 +195,12 @@ ran the new code. So:
 
 `lab-micro` has no app secrets today, so it can wait for a real one.
 
-## Alerting
+## Failed runs
 
-A failed run shows only in `systemctl status` and the journal. Use an outside
-dead-man's switch, one check per box, for example healthchecks.io:
-
-- Each run pings the check when it succeeds and its `/fail` URL when it does not.
-- No ping for an hour also alerts, which covers a box that is down, a stopped
-  timer and a poller too broken to report.
-- Each run also fails if any container in `lab-apps` or `lab-tunnel` is
-  unhealthy. Otherwise a secret revoked later goes unnoticed, because an
-  unchanged part is not re-applied.
-- Keep the ping URL in `/etc/lab/heartbeat-url`, placed by hand, so that alerts
-  do not depend on decryption working.
+Each run fails if any container in `lab-apps` or `lab-tunnel` is unhealthy or
+restarting. Otherwise a secret revoked later goes unnoticed, because an unchanged
+part is not re-applied. Sending that somewhere is part of observability
+([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Catching plaintext
 
@@ -237,7 +229,7 @@ what lets you reach a box to fix this scheme.
    directory, and remember any failure. Still run `compose up`, then return
    non-zero if anything failed. `set -e` is off in this function, so check every
    step.
-4. In `main`, check container health, then ping the heartbeat URL or its `/fail`.
+4. In `main`, check container health.
 5. Add overrides such as `LAB_KEY_FILE` and `LAB_ENV_DIR` for testing.
 
 `deploy/agent/install.sh` also changes: install the metadata block.
@@ -303,13 +295,11 @@ does not change.
   attestation instead.
 - Anything against real OCI: the policy, the tags, the workflow and fetching the
   key.
-- healthchecks.io behaviour, and Discord's token reset.
+- Discord's token reset.
 
 ## Open questions
 
 1. **Is the OCI command line light enough?** It takes about 390 MB of disk, and
    `lab-micro` has 1 GB of memory.
-2. **Which alerting service,** and where should alerts go: email, Discord or a
-   phone?
-3. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
+2. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
    `-pq`.

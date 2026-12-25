@@ -25,7 +25,7 @@ Each VM checks the public `main` branch on a 15-minute calendar cadence, with
 up to five minutes of randomized delay to avoid synchronized requests. It also
 checks shortly after boot. The timer is persistent, so a missed calendar run
 is caught after the VM returns. This is a normal Git fetch over HTTPS, not a
-GitHub API polling loop; the two VMs together make at most eight scheduled
+GitHub API polling loop; the two VMs together average about eight scheduled
 checks per hour, plus boot/retry checks.
 
 When a new commit is found, the VM checks out that exact commit and runs

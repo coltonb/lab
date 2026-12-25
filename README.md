@@ -10,6 +10,6 @@ GitHub Actions applies them.
 
 | Path | Contents |
 | --- | --- |
-| `terraform/` | Oracle VM and network, Cloudflare tunnel, DNS and WAF rule |
+| `terraform/` | `arm.tf` and `micro.tf` (one per VM, with its tunnel), plus shared network, WAF and budget |
 | `.github/workflows/` | Checks on pull requests, apply from `main` |
 | `docs/` | [Setup and operation](docs/2026-12-24-setup.md) |

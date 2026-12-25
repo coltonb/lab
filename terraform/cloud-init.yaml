@@ -23,22 +23,7 @@ write_files:
     owner: root:root
     permissions: "0644"
     content: |
-      [Unit]
-      Description=Lab Docker Compose stack
-      Requires=docker.service
-      After=docker.service
-
-      [Service]
-      Type=oneshot
-      RemainAfterExit=yes
-      WorkingDirectory=/opt/lab
-      ExecStartPre=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml pull
-      ExecStart=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml up --detach --remove-orphans
-      ExecStop=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml down
-      TimeoutStartSec=0
-
-      [Install]
-      WantedBy=multi-user.target
+      ${indent(6, systemd_unit)}
 
 runcmd:
   - systemctl enable --now docker

@@ -5,6 +5,7 @@ packages:
   - docker.io
   - docker-compose-v2
   - git
+  - python3
   - unattended-upgrades
 
 # Bootstrap the tunnel so the VM is reachable; then install the pull deployer.
@@ -17,8 +18,8 @@ write_files:
 
 runcmd:
   - systemctl enable --now docker
-  - docker run -d --name cloudflared --restart unless-stopped --network host --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new-privileges -v /etc/cloudflared:/etc/cloudflared:ro cloudflare/cloudflared:2026.12.2 tunnel --no-autoupdate run --token-file /etc/cloudflared/token
-  - docker run -d --name hello --restart unless-stopped -p 127.0.0.1:8080:80 nginx:1.31.11-alpine
+  - docker run -d --name cloudflared --restart unless-stopped --network host --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new-privileges -v /etc/cloudflared:/etc/cloudflared:ro docker.io/cloudflare/cloudflared@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 tunnel --no-autoupdate run --token-file /etc/cloudflared/token
+  - docker run -d --name hello --restart unless-stopped -p 127.0.0.1:8080:80 docker.io/library/nginx@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
   - install -d -m 0755 /opt/lab
   - git clone --no-checkout --depth=1 https://github.com/coltonb/lab.git /opt/lab/repo
-  - bash /opt/lab/repo/terraform/install-git-deployer.sh
+  - bash /opt/lab/repo/deploy/install-git-deployer.sh

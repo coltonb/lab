@@ -19,5 +19,6 @@ runcmd:
   - systemctl enable --now docker
   - docker run -d --name cloudflared --restart unless-stopped --network host --user 65532:65532 --read-only --cap-drop ALL --security-opt no-new-privileges -v /etc/cloudflared:/etc/cloudflared:ro cloudflare/cloudflared:2026.12.2 tunnel --no-autoupdate run --token-file /etc/cloudflared/token
   - docker run -d --name hello --restart unless-stopped -p 127.0.0.1:8080:80 nginx:1.31.11-alpine
+  - install -d -m 0755 /opt/lab
   - git clone --no-checkout --depth=1 https://github.com/coltonb/lab.git /opt/lab/repo
   - bash /opt/lab/repo/terraform/install-git-deployer.sh

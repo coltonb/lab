@@ -30,7 +30,6 @@ Settings > Environments > New environment `production`:
 | `SSH_PUBLIC_KEY` | contents of the `.pub` file |
 | `ADMIN_SSH_CIDR` | optional, your IP as `x.x.x.x/32` |
 | `ALERT_EMAIL` | optional, enables a budget alert |
-
 | `CLOUDFLARE_API_TOKEN` | see below |
 | `CLOUDFLARE_ACCOUNT_ID` | account ID |
 | `CLOUDFLARE_ZONE_ID` | zone ID of your domain |

@@ -20,35 +20,18 @@ jobs:
           persist-credentials: false
       - run: docker build apps/adonis
 
-  validate-terraform:
-    # No secrets here: this runs on pull requests.
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: terraform
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/aqua
-      - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false -input=false -lockfile=readonly
-      - run: terraform validate
-
-  lint-deploy:
+  # Everything `just check` covers, over the whole repo. Add new checks to the
+  # justfile rather than here. No secrets: this runs on pull requests.
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/aqua
-      - run: shellcheck deploy/agent/*.sh .github/scripts/*.sh
-      - name: Check compose files
-        # Env files exist only on the boxes, so don't read them.
-        run: |
-          for file in deploy/tunnel/compose.yaml deploy/hosts/*/compose.yaml; do
-            docker compose -f "$file" config --quiet --no-env-resolution
-          done
+      - run: just check
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
 
   # Installs every tool from scratch, so that its checksum and build attestation
   # are checked here even where an agent session cannot check the attestation.
@@ -93,7 +76,7 @@ jobs:
   required:
     # Without this a failed job would skip this one, which GitHub counts as passing.
     if: always()
-    needs: [build-adonis, validate-terraform, lint-deploy, verify-tool-installs, check-pr-title]
+    needs: [build-adonis, check, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

@@ -17,7 +17,7 @@ git -C "$repo_dir" checkout --quiet --detach FETCH_HEAD
 install -D -m 0755 "$repo_dir/terraform/lab-git-deploy.sh" /usr/local/sbin/lab-git-deploy
 install -D -m 0644 "$repo_dir/terraform/lab-git-deploy.service" /etc/systemd/system/lab-git-deploy.service
 install -D -m 0644 "$repo_dir/terraform/lab-git-deploy.timer" /etc/systemd/system/lab-git-deploy.timer
-systemctl enable docker
+systemctl enable --now docker
 systemctl daemon-reload
 /usr/local/sbin/lab-git-deploy
 systemctl enable --now lab-git-deploy.timer

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One-time migration for VMs created before the Compose/systemd bootstrap.
+# Reconcile a VM with the Compose and systemd configuration checked into Git.
+# Run from a checkout on the VM after SSH access is available.
 set -euo pipefail
 
 if [[ ${EUID} -ne 0 ]]; then
@@ -15,10 +16,11 @@ if [[ ! -f "$compose_source" || ! -f "$unit_source" ]]; then
   exit 1
 fi
 
+command -v docker >/dev/null || { echo "Docker is not installed." >&2; exit 1; }
+docker compose version >/dev/null
 install -d -m 0755 /etc/cloudflared /opt/lab
 
-# Older cloud-init passed the token as a Docker command argument. Preserve it
-# before removing the old container. Newer hosts already have the token file.
+# Preserve the token from the original cloudflared container on first migration.
 if [[ ! -s /etc/cloudflared/token ]]; then
   token="$(docker inspect --format '{{json .Config.Cmd}}' cloudflared |
     python3 -c 'import json,sys; a=json.load(sys.stdin); i=a.index("--token"); print(a[i+1])')"
@@ -31,7 +33,9 @@ chmod 0400 /etc/cloudflared/token
 install -m 0644 "$compose_source" /opt/lab/compose.yaml
 install -m 0644 "$unit_source" /etc/systemd/system/lab-compose.service
 
-# Replace the ad-hoc containers with the Compose-managed equivalents.
+# Stop the bootstrap containers; Compose now owns both services.
 docker rm -f cloudflared hello >/dev/null 2>&1 || true
+systemctl enable docker
+systemctl enable lab-compose.service
 systemctl daemon-reload
-systemctl enable --now lab-compose.service
+systemctl restart lab-compose.service

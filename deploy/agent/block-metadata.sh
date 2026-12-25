@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keep containers away from the instance metadata service. Whoever can reach it
-# can act as this box, and so unwrap the age key in deploy/age.key.kms.
+# can act as this box, and so read the age key from OCI Vault.
 # Only port 80: the same address is also the DNS server.
 set -euo pipefail
 

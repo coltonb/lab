@@ -41,14 +41,18 @@ retries; apps and the tunnel still deploy.
 
 ## Secrets key
 
-All boxes share one age key. It is in the repo as `age.key.kms`, wrapped by a
-KMS key that only these VMs may use (`terraform/kms.tf`), with its public half
-in `age.recipient`. A box unwraps it into `/run/lab/age.key` when it needs it, so
-a replacement box needs nothing copied to it. Containers are blocked from the
-instance metadata service, which is what would let them unwrap it too.
+All boxes share one age key. The private half is a secret in OCI Vault that only
+these VMs may read (`terraform/kms.tf`), and the public half is `age.recipient`.
+A box fetches the key into `/run/lab/age.key` when it needs it, so a replacement
+box needs nothing copied to it. Containers are blocked from the instance metadata
+service, which is what would let them read it too.
 
-To make the key, once Terraform has created the KMS key, follow the comment at
-the top of `new-key.sh`. Nothing is encrypted to it yet. See
+The **age key** workflow manages it, after approval as for Terraform. Run `create`
+once Terraform is applied, then commit the public key it prints as
+`age.recipient`. `show` prints it again. `rotate` makes a new key; merge its
+public key together with every secret encrypted again.
+
+Nothing is encrypted to it yet. See
 [the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
 
 ## Alerts

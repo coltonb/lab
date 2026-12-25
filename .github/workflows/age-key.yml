@@ -1,0 +1,46 @@
+name: age key
+run-name: age key (${{ inputs.action }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: show prints the public key; rotate means re-encrypting every secret
+        type: choice
+        options: [show, create, rotate]
+        default: show
+
+permissions:
+  contents: read
+
+jobs:
+  age-key:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Waits for approval, and is where the OCI credentials are.
+    environment: production
+    concurrency: age-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/aqua
+      - name: Install age and the OCI CLI
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          age-keygen --version
+          bash deploy/agent/install-oci-cli.sh "$RUNNER_TEMP/oci-cli"
+          echo "$RUNNER_TEMP/oci-cli/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/oci-config
+        with:
+          user: ${{ secrets.OCI_USER_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          private-key: ${{ secrets.OCI_PRIVATE_KEY }}
+          tenancy: ${{ secrets.OCI_TENANCY_OCID }}
+          region: ${{ secrets.OCI_REGION }}
+      - name: Run
+        env:
+          ACTION: ${{ inputs.action }}
+          COMPARTMENT_OCID: ${{ secrets.OCI_COMPARTMENT_OCID }}
+        run: .github/scripts/age-key.sh "$ACTION"

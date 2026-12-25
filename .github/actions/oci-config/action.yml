@@ -1,0 +1,30 @@
+name: oci config
+description: Sign the OCI CLI and Terraform in with an API key.
+inputs:
+  user: {required: true}
+  fingerprint: {required: true}
+  private-key: {required: true}
+  tenancy: {required: true}
+  region: {required: true}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        USER_OCID: ${{ inputs.user }}
+        FINGERPRINT: ${{ inputs.fingerprint }}
+        PRIVATE_KEY: ${{ inputs.private-key }}
+        TENANCY_OCID: ${{ inputs.tenancy }}
+        REGION: ${{ inputs.region }}
+      run: |
+        umask 077
+        mkdir -p ~/.oci
+        printf '%s\n' "$PRIVATE_KEY" > ~/.oci/key.pem
+        cat > ~/.oci/config <<CFG
+        [DEFAULT]
+        user=$USER_OCID
+        fingerprint=$FINGERPRINT
+        tenancy=$TENANCY_OCID
+        region=$REGION
+        key_file=$HOME/.oci/key.pem
+        CFG

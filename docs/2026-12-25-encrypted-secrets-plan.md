@@ -40,7 +40,8 @@ opened.
 you encrypt your next secret to someone else's key. The encrypt script must
 compare it with a hash you keep outside the repo, and refuse if they differ.
 
-Whoever controls the OCI tenancy can unwrap the key.
+Whoever controls the OCI tenancy can read the key, and so can the workflow that
+makes it, which runs with the CI key after approval.
 
 ## Design
 
@@ -67,9 +68,8 @@ The VMs cannot use apt for this. aqua installs it, pinned in
 
 ```
 deploy/age.recipient                                   public key, for all boxes
-deploy/age.key.kms                                     private key, wrapped by KMS
 deploy/hosts/lab/secrets/adonis/DISCORD_TOKEN.age      one value, binary age
-/run/lab/age.key                                       unwrapped on the box, in memory
+/run/lab/age.key                                       private key, fetched, in memory
 /etc/lab/env/adonis.env                                assembled on the box, root 0600
 ```
 
@@ -119,20 +119,23 @@ replaces the running container, which then fails its healthcheck; nothing rolls
 it back. In a test with an unhealthy app beside a healthy one, `up --wait` still
 applied the healthy one's change and exited 1.
 
-### The key and KMS
+### The key and OCI Vault
 
-One age key serves every box, so that each is a replaceable node. An OCI KMS key
-(AES-256, software-protected, free) wraps it, and the wrapped copy is committed.
-Terraform creates the KMS key and lets the VMs use it by their instance
-identity. `deploy/new-key.sh`, run once in OCI Cloud Shell, makes the age key.
+One age key serves every box, so that each is a replaceable node. The private key
+is a secret in OCI Vault, encrypted by a software-protected key, both free.
+Terraform creates the vault and lets the VMs read that one secret by their
+instance identity. The **age key** workflow creates and rotates it in the
+`production` environment, so each run waits for approval. The key passes through
+that runner, never through Terraform state, the repo or the log.
 
-A box that lacks the key unwraps it, so a replacement needs no manual step. It
+A box that lacks the key fetches it, so a replacement needs no manual step. It
 holds the key in memory only. Containers are blocked from the instance metadata
-service, without which any of them could unwrap the public copy.
+service, without which any of them could fetch it too.
 
-Losing the KMS key means making a new age key and re-encrypting every secret, so
-Terraform refuses to destroy it. Keep externally issued values in a password
-manager, or be ready to reissue them.
+Rotating replaces the key, so the same pull request must carry the new public key
+and every secret encrypted again. Until it merges, a box that reboots fetches the
+previous version. Keep externally issued values in a password manager, or be
+ready to reissue them.
 
 ### Adding and rotating
 
@@ -177,8 +180,8 @@ ran the new code. So:
 - Merge and approve the Terraform apply. Confirm on both boxes: `age --version`,
   `docker compose version` is new enough, and `/var/lib/lab-deploy/apps` ends in
   `format=2`.
-- Make the key with `deploy/new-key.sh`, merge it, and confirm both boxes have
-  `/run/lab/age.key`.
+- Run the **age key** workflow with `create`, commit `deploy/age.recipient`, and
+  confirm both boxes have `/run/lab/age.key`.
 - Set up alerting and check that a forced failure reaches you.
 
 **Step 2: ciphertext.**
@@ -297,7 +300,8 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
 - The poller tests used stub `docker` and `systemctl` commands.
 - Release checksums against Sigsum proofs. CI checks the GitHub build
   attestation instead.
-- Anything against real OCI: the policy, the tags and unwrapping the key.
+- Anything against real OCI: the policy, the tags, the workflow and fetching the
+  key.
 - healthchecks.io behaviour, and Discord's token reset.
 
 ## Open questions

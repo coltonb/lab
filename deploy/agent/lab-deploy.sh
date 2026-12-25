@@ -16,11 +16,11 @@ state=${LAB_STATE_DIR:-/var/lib/lab-deploy}
 host_file=${LAB_HOST_FILE:-/etc/lab/host}
 lock=${LAB_LOCK:-/run/lock/lab-deploy.lock}
 wait_timeout=${LAB_WAIT_TIMEOUT:-180}
-# In memory only: the box unwraps it again after a reboot.
+# In memory only: the box fetches it again after a reboot.
 key_file=${LAB_KEY_FILE:-/run/lab/age.key}
 block_metadata=${LAB_BLOCK_METADATA:-/usr/local/sbin/lab-block-metadata}
 metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
-# The OCI command line, to unwrap the key with this box's identity.
+# The OCI command line, to fetch the key with this box's identity.
 oci=${LAB_OCI:-/opt/lab/oci-cli/bin/oci}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
 heartbeat_file=${LAB_HEARTBEAT_FILE:-/etc/lab/heartbeat-url}
@@ -56,36 +56,40 @@ apply_tunnel() {
   fi
 }
 
-# True if this box holds the private half of deploy/age.recipient.
+# True if a key file holds the private half of deploy/age.recipient.
 have_key() {
-  [[ -s $key_file ]] &&
-    [[ $(age-keygen -y "$key_file" 2>/dev/null) == "$(cat "$checkout/deploy/age.recipient" 2>/dev/null)" ]]
+  local file=${1:-$key_file}
+  [[ -s $file ]] &&
+    [[ $(age-keygen -y "$file" 2>/dev/null) == "$(cat "$checkout/deploy/age.recipient" 2>/dev/null)" ]]
 }
 
-# Unwrap the age key that all boxes share, if one is committed and this box does
-# not have it yet. OCI allows this to the VMs' own identities.
+# Fetch the age key that all boxes share from OCI Vault, if its public key is
+# committed and this box does not have it. The VMs' own identities may read it.
 ensure_key() {
-  local wrapped=$checkout/deploy/age.key.kms tags key_id endpoint tmp
-  [[ -f $wrapped ]] || return 0
+  local tags vault_id stage tmp
+  [[ -f $checkout/deploy/age.recipient ]] || return 0
   ! have_key || return 0
-  # Terraform puts the KMS key and its endpoint in the VM's tags.
+  # Terraform puts the vault's ID in the VM's tags.
   tags=$(curl --fail --silent --show-error --max-time 10 \
     --header 'Authorization: Bearer Oracle' "$metadata_url/instance/") || return 1
-  read -r key_id endpoint < <(python3 -I -c 'import json, sys
-tags = json.load(sys.stdin)["freeformTags"]
-print(tags["lab-kms-key"], tags["lab-kms-endpoint"])' <<<"$tags") || return 1
+  vault_id=$(python3 -I -c 'import json, sys
+print(json.load(sys.stdin)["freeformTags"]["lab-vault"])' <<<"$tags") || return 1
   install -d -m 0700 "$(dirname "$key_file")" || return 1
   tmp=$(mktemp "$key_file.XXXXXX") || return 1
-  # The CLI wants a home directory, and the poller has none.
-  if HOME=${key_file%/*} timeout -k 10 120 "$oci" --auth instance_principal \
-    --endpoint "$endpoint" kms crypto decrypt --key-id "$key_id" \
-    --ciphertext "$(<"$wrapped")" --query data.plaintext --raw-output |
-    base64 -d > "$tmp" && chmod 0400 "$tmp" && mv -f "$tmp" "$key_file" && have_key; then
-    echo "Unwrapped the age key."
-    return 0
-  fi
-  rm -f "$tmp" "$key_file"
-  echo "ERROR: could not unwrap deploy/age.key.kms." >&2
+  # PREVIOUS covers a rotation whose new public key is not merged yet.
+  for stage in CURRENT PREVIOUS; do
+    # The CLI wants a home directory, and the poller has none.
+    if HOME=${key_file%/*} timeout -k 10 120 "$oci" --auth instance_principal \
+      secrets secret-bundle get-secret-bundle-by-name --secret-name lab-age-key \
+      --vault-id "$vault_id" --stage "$stage" \
+      --query 'data."secret-bundle-content".content' --raw-output |
+      base64 -d > "$tmp" && have_key "$tmp" && chmod 0400 "$tmp" && mv -f "$tmp" "$key_file"; then
+      echo "Fetched the age key."
+      return 0
+    fi
+  done
+  rm -f "$tmp"
+  echo "ERROR: could not fetch the key for deploy/age.recipient." >&2
   return 1
 }
 
@@ -242,7 +246,7 @@ main() {
   if bash "$block_metadata"; then
     ensure_key || failed=1
   else
-    echo "ERROR: could not block the metadata service; not unwrapping the key." >&2
+    echo "ERROR: could not block the metadata service; not fetching the key." >&2
     failed=1
   fi
   apply tunnel deploy/tunnel || failed=1

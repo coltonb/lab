@@ -22,7 +22,7 @@ systemd files with a repeatable reconciliation script.
   image tags, restricted container privileges, and bounded nginx resources.
 - Keep cloud-init focused on first-boot prerequisites and temporary tunnel
   bootstrap. It no longer embeds the Compose project or systemd unit.
-- Use `terraform/migrate-compose.sh` as a repeatable reconciliation command
+- Use `terraform/reconcile-compose.sh` as a repeatable reconciliation command
   to install the checked-in Compose/systemd configuration and converge
   services. Deployments are deliberately initiated by an operator over the
   existing Cloudflare Access SSH path; GitHub receives no VM SSH credential.

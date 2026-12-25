@@ -2,7 +2,10 @@ name: ci
 
 # Every check for pull requests. No path filters: the ruleset requires
 # `required`, so it has to report on every pull request.
-on: pull_request
+on:
+  pull_request:
+    # `edited` so that fixing a pull request title runs the check again.
+    types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
@@ -48,11 +51,25 @@ jobs:
             docker compose -f "$file" config --quiet --no-env-resolution
           done
 
+  conventional-commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check PR title and commit subjects
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: .github/scripts/check-conventional-commits.sh "$BASE_SHA" "$HEAD_SHA" "$PR_TITLE"
+
   # The only required status check. List every job above in `needs`.
   required:
     # Without this a failed job would skip this one, which GitHub counts as passing.
     if: always()
-    needs: [adonis, terraform, deploy]
+    needs: [adonis, terraform, deploy, conventional-commits]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

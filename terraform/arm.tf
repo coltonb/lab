@@ -35,6 +35,7 @@ resource "oci_core_instance" "lab" {
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
     user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
+      host         = "lab"
       tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
     }))
   }

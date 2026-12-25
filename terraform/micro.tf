@@ -77,6 +77,7 @@ resource "oci_core_instance" "micro" {
     # Same startup as the Arm VM, plus swap because 1 GB is tight.
     user_data = base64encode(join("\n", [
       templatefile("${path.module}/cloud-init.yaml", {
+        host         = "lab-micro"
         tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
       }),
       "swap:",

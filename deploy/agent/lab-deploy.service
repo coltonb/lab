@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply this box's configuration from main
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lab-deploy
+TimeoutStartSec=30min

@@ -1,0 +1,13 @@
+name: aqua
+description: Put the tools in aqua.yaml on PATH. Each is downloaded on first use.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        AQUA_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        bash deploy/agent/install-aqua.sh "$RUNNER_TEMP/aqua"
+        "$RUNNER_TEMP/aqua/aqua" install --only-link
+        echo "$RUNNER_TEMP/aqua" >> "$GITHUB_PATH"
+        echo "$("$RUNNER_TEMP/aqua/aqua" root-dir)/bin" >> "$GITHUB_PATH"

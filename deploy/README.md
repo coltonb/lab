@@ -22,6 +22,14 @@ The poller runs as root. **Anyone who can merge to `main` gets root on both
 VMs**, and changes under `deploy/` do **not** wait for the `production`
 approval that Terraform does.
 
+## Tools
+
+The installer puts the tools in `agent/aqua.yaml` in `/usr/local/bin`, checked
+against `agent/aqua-checksums.json` and, where a release has one, its GitHub
+build attestation. aqua itself is pinned in `agent/install-aqua.sh` and lives in
+`/opt/lab/aqua`. If a download or check fails, `lab-deploy` shows as failed and
+retries; apps and the tunnel still deploy.
+
 ## Add an app
 
 Add a service to `hosts/<box>/compose.yaml` in a pull request.

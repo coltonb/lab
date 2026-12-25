@@ -1,0 +1,19 @@
+{
+  "checksums": [
+    {
+      "id": "github_release/github.com/FiloSottile/age/v1.4.0/age-v1.4.0-linux-amd64.tar.gz",
+      "checksum": "63D2F666EFD5456EFF86C956449ECB322F2B6EB6C5A5AF4714EBB318650867CD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/FiloSottile/age/v1.4.0/age-v1.4.0-linux-arm64.tar.gz",
+      "checksum": "2D6F8A8C3EB30F365103993601A71FCE71E57EECCF6A4C43C42192F899EAB436",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "registries/github_content/github.com/aquaproj/aqua-registry/v4.610.0/registry.yaml",
+      "checksum": "3BC9BF3A95178037F6DE3FC935A76184B68EF3CF96FB91F49F360F44B4E1E958",
+      "algorithm": "sha256"
+    }
+  ]
+}

@@ -19,10 +19,12 @@ jobs:
       run:
         working-directory: terraform
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false
+      - run: terraform init -backend=false -input=false
       - run: terraform validate
 
   apply:
@@ -35,6 +37,7 @@ jobs:
       run:
         working-directory: terraform
     env:
+      TF_IN_AUTOMATION: "true"
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
@@ -47,8 +50,10 @@ jobs:
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
       TF_VAR_availability_domain_index: ${{ vars.AD_INDEX || '0' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
       - name: Write OCI config
         working-directory: .
         env:
@@ -58,7 +63,7 @@ jobs:
         run: |
           umask 077
           mkdir -p ~/.oci
-          printf '%s\n' "$PRIVATE_KEY" > ~/.oci/key.pem
+          printf '%s\\n' "$PRIVATE_KEY" > ~/.oci/key.pem
           cat > ~/.oci/config <<CFG
           [DEFAULT]
           user=$USER_OCID
@@ -72,8 +77,13 @@ jobs:
           BUCKET: ${{ secrets.TF_STATE_BUCKET }}
           NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
         run: |
-          terraform init \
-            -backend-config="bucket=$BUCKET" \
-            -backend-config="namespace=$NAMESPACE" \
+          terraform init -input=false \\
+            -backend-config="bucket=$BUCKET" \\
+            -backend-config="namespace=$NAMESPACE" \\
             -backend-config="region=$TF_VAR_region"
-      - run: terraform apply -auto-approve -input=false
+      # Plan once and apply that exact plan. The plan file stays on the ephemeral
+      # runner because it can contain sensitive values.
+      - name: Plan
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+      - name: Apply
+        run: terraform apply -input=false -lock-timeout=5m tfplan

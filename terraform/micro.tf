@@ -75,7 +75,7 @@ resource "oci_core_instance" "micro" {
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
     # Same startup as the Arm VM, plus swap because 1 GB is tight.
-    user_data = base64encode(join("\n", [
+    user_data = base64encode(join("\\n", [
       templatefile("${path.module}/cloud-init.yaml", {
         tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
       }),
@@ -87,6 +87,12 @@ resource "oci_core_instance" "micro" {
   }
 
   lifecycle {
-    ignore_changes = [source_details[0].source_id, metadata]
+    prevent_destroy = true
+    ignore_changes  = [source_details[0].source_id, metadata]
+
+    precondition {
+      condition     = length(local.micro_ads) > 0
+      error_message = "VM.Standard.E2.1.Micro is not available in any availability domain in this region."
+    }
   }
 }

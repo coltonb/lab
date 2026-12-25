@@ -17,13 +17,16 @@ variable "ssh_public_key" {
 }
 
 variable "admin_ssh_cidr" {
-  description = "CIDR allowed to SSH in, e.g. 203.0.113.4/32. Empty means no inbound ports."
+  description = "IPv4 CIDR allowed to SSH in, e.g. 203.0.113.4/32. Empty means no inbound ports."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.admin_ssh_cidr == "" || (can(cidrhost(var.admin_ssh_cidr, 0)) && !endswith(var.admin_ssh_cidr, "/0"))
-    error_message = "Use a specific CIDR, not one open to the whole internet."
+    condition = var.admin_ssh_cidr == "" || (
+      can(cidrnetmask(var.admin_ssh_cidr)) &&
+      try(tonumber(split("/", var.admin_ssh_cidr)[1]), -1) >= 16
+    )
+    error_message = "Use a valid IPv4 CIDR no broader than /16; prefer your current public IP as /32."
   }
 }
 

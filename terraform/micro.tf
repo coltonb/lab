@@ -78,7 +78,8 @@ resource "oci_core_instance" "micro" {
     user_data = base64encode(join("\n", [
       templatefile("${path.module}/cloud-init.yaml", {
         tunnel_token   = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
-        compose_config = file("${path.module}/compose.yaml")
+        compose_config  = file("${path.module}/compose.yaml")
+        systemd_unit   = file("${path.module}/lab-compose.service")
       }),
       "swap:",
       "  filename: /swapfile",

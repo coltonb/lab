@@ -40,7 +40,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "micro" {
 
   config = {
     ingress = [
-      { hostname = "micro.${var.domain}", service = "http://localhost:8080" },
+      { hostname = "lab-micro.${var.domain}", service = "http://localhost:8080" },
       { service = "http_status:404" },
     ]
   }
@@ -48,7 +48,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "micro" {
 
 resource "cloudflare_dns_record" "micro" {
   zone_id = var.cloudflare_zone_id
-  name    = "micro.${var.domain}"
+  name    = "lab-micro.${var.domain}"
   type    = "CNAME"
   content = "${cloudflare_zero_trust_tunnel_cloudflared.micro.id}.cfargotunnel.com"
   proxied = true

@@ -15,7 +15,7 @@ what runs inside an already-provisioned VM.
   systemd configuration. It requires the tunnel token to have been provisioned
   already; it does not recover or migrate secrets.
 - `install-git-deployer.sh`: one-time bootstrap for a VM, including migration
-  of the tunnel token from the legacy bootstrap container when necessary.
+  of the tunnel token and cleanup of legacy standalone containers when needed.
 - `lab-git-deploy.sh`: fetches public `main`, applies a changed revision,
   and records the commit only after reconciliation succeeds.
 - `lab-git-deploy.service` and `lab-git-deploy.timer`: systemd oneshot and
@@ -39,9 +39,10 @@ refreshes itself from the checked-out revision.
 ## Fresh VMs
 
 Cloud-init installs Docker, Compose, and Git, writes the tunnel token directly
-to `/etc/cloudflared/token`, starts temporary bootstrap containers so the
-tunnel is available, clones this public repository, and runs
-`install-git-deployer.sh`. No GitHub credential is required on the VM.
+to `/etc/cloudflared/token`, clones this public repository, and runs
+`install-git-deployer.sh`. It does not start containers itself. The installer
+sets up the pull deployer, and the reconciler starts the services from
+`compose.yaml`. No GitHub credential is required on the VM.
 
 ## Existing VMs: one-time migration
 
@@ -56,7 +57,10 @@ If the token file is already present, the installer preserves it. Otherwise,
 it extracts the token from the legacy `cloudflared` container and writes it
 once with owner UID/GID 65532 and mode 0400. If neither source is available,
 installation stops with an actionable error; provision the token before
-retrying. The ongoing reconciler never attempts this migration.
+retrying. The installer also removes old standalone `cloudflared` and
+`hello` containers so Compose can take ownership. It skips containers already
+managed by Compose, making a repeat installer run safe. The ongoing reconciler
+never attempts token migration or removes containers directly.
 
 The installer enables the periodic deployment timer before its first deploy,
 so a failed initial reconciliation is retried automatically.

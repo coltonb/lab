@@ -16,7 +16,6 @@ variable "ssh_public_key" {
   type = string
 }
 
-
 variable "availability_domain_index" {
   description = "Change this (0, 1, 2) if you hit 'out of host capacity' in a multi-AD region."
   type        = number

@@ -57,7 +57,7 @@ resource "cloudflare_dns_record" "micro" {
 
 resource "oci_core_instance" "micro" {
   compartment_id      = var.compartment_ocid
-  availability_domain = local.micro_ads[0]
+  availability_domain = try(local.micro_ads[0], null) # the precondition explains an empty list
   display_name        = "lab-micro"
   shape               = local.micro_shape
 
@@ -87,6 +87,13 @@ resource "oci_core_instance" "micro" {
   }
 
   lifecycle {
+    prevent_destroy = true
+    # A newer Ubuntu image or an edited cloud-init must not replace the VM.
     ignore_changes = [source_details[0].source_id, metadata]
+
+    precondition {
+      condition     = length(local.micro_ads) > 0
+      error_message = "No availability domain in this region offers ${local.micro_shape}."
+    }
   }
 }

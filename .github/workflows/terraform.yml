@@ -76,11 +76,7 @@ jobs:
         env:
           BUCKET: ${{ secrets.TF_STATE_BUCKET }}
           NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
-        run: |
-          terraform init -input=false \\
-            -backend-config="bucket=$BUCKET" \\
-            -backend-config="namespace=$NAMESPACE" \\
-            -backend-config="region=$TF_VAR_region"
+        run: terraform init -input=false -backend-config="bucket=$BUCKET" -backend-config="namespace=$NAMESPACE" -backend-config="region=$TF_VAR_region"
       # Plan once and apply that exact plan. The plan file stays on the ephemeral
       # runner because it can contain sensitive values.
       - name: Plan

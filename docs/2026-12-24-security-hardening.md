@@ -13,7 +13,7 @@ WAF rules.
 - Generate one Terraform plan and apply that exact plan, avoiding a second
   calculation between plan and apply. The saved plan remains on the ephemeral
   runner because Terraform plans can contain sensitive values.
-- Store the Cloudflare tunnel token in a root-owned `0600` file and mount it
+- Store the Cloudflare tunnel token in a UID 65532-owned `0400` file and mount it
   read-only into cloudflared. This removes the token from Docker's command-line
   arguments and container configuration.
 - Use versioned cloudflared and nginx image tags rather than `latest`.

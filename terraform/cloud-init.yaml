@@ -7,15 +7,40 @@ packages:
   - git
   - unattended-upgrades
 
-# Keep the tunnel token out of Docker's command-line arguments and container
-# metadata. The token still exists in Terraform state and OCI instance metadata.
+# The token remains in Terraform state and OCI instance metadata, but is not
+# exposed in Docker's command line or container configuration.
 write_files:
   - path: /etc/cloudflared/token
     owner: '65532:65532'
     permissions: "0400"
     content: ${tunnel_token}
+  - path: /opt/lab/compose.yaml
+    owner: root:root
+    permissions: "0644"
+    content: |
+      ${indent(6, compose_config)}
+  - path: /etc/systemd/system/lab-compose.service
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Lab Docker Compose stack
+      Requires=docker.service
+      After=docker.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      WorkingDirectory=/opt/lab
+      ExecStartPre=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml pull
+      ExecStart=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml up --detach --remove-orphans
+      ExecStop=/usr/bin/docker compose --project-name lab --file /opt/lab/compose.yaml down
+      TimeoutStartSec=0
+
+      [Install]
+      WantedBy=multi-user.target
 
 runcmd:
   - systemctl enable --now docker
-  - docker run -d --name cloudflared --restart unless-stopped --network host --cap-drop ALL --security-opt no-new-privileges -v /etc/cloudflared:/etc/cloudflared:ro cloudflare/cloudflared:2026.12.2 tunnel --no-autoupdate run --token-file /etc/cloudflared/token
-  - docker run -d --name hello --restart unless-stopped --pids-limit 128 --memory 256m --cpus 1.0 --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges --read-only --tmpfs /var/cache/nginx --tmpfs /var/run --tmpfs /tmp -p 127.0.0.1:8080:80 nginx:1.31.11-alpine
+  - systemctl daemon-reload
+  - systemctl enable --now lab-compose.service

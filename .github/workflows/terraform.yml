@@ -26,6 +26,8 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      - name: Check shell scripts
+        run: bash -n migrate-compose.sh
 
   apply:
     needs: check
@@ -63,7 +65,7 @@ jobs:
         run: |
           umask 077
           mkdir -p ~/.oci
-          printf '%s\n' "$PRIVATE_KEY" > ~/.oci/key.pem
+          printf '%s\\n' "$PRIVATE_KEY" > ~/.oci/key.pem
           cat > ~/.oci/config <<CFG
           [DEFAULT]
           user=$USER_OCID

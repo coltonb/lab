@@ -83,7 +83,7 @@ only once all have, so **every script must be safe to run again**.
 
 ## Status
 
-Each run writes `status.json`, which `hello` serves at
+Each run writes `status.json`, which `nginx` serves at
 `https://lab.<domain>/status/status.json` and
 `https://lab-micro.<domain>/status/status.json`. **It is public.**
 

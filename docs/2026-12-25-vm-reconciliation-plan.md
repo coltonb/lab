@@ -38,7 +38,7 @@ Two related problems:
 
 - **A replaced `lab` would not come up** while adonis's `env_file` was required,
   as the file only exists because someone made it. When it is missing, Compose
-  refuses the whole project, `hello` included (tried with Compose 5.8.1). Step 1
+  refuses the whole project, the web server included (tried with Compose 5.8.1). Step 1
   makes it optional.
 - **A change that stops the poller cannot be fixed from git.** `bash -n` only
   catches syntax errors, and the documented fix is SSH. The box would have to be
@@ -104,7 +104,7 @@ continuously belongs in the normal deploy.
 
 ## Seeing progress without SSH
 
-Each run writes `status.json`, and `hello` serves it from a read-only mount of
+Each run writes `status.json`, and `nginx` (until now the `hello` service) serves it from a read-only mount of
 `/var/lib/lab-deploy/public/`. The owner opens
 `https://lab.<domain>/status/status.json` or
 `https://lab-micro.<domain>/status/status.json`
@@ -128,8 +128,8 @@ on the phone. It needs no new account, secret or Terraform change.
 - **It is public.** Write only these fields, never log lines or error text.
 - A `time` more than about 30 minutes old means the box has stopped polling.
 - Write it on every exit, failures included, and rename it into place.
-- A compose file that does not load leaves the running `hello` alone. A box
-  whose `hello` never started serves nothing, which is itself the signal.
+- A compose file that does not load leaves the running `nginx` alone. A box
+  whose `nginx` never started serves nothing, which is itself the signal.
 - Bot Fight Mode challenges automated clients, so don't expect GitHub Actions or
   an agent session to read it (not tested). Paste or screenshot it into a
   session.
@@ -160,7 +160,7 @@ depends on the phone and none was tried.
 
 In this order, one pull request per step:
 
-1. **Status and runner.** Add the status file, the `hello` mount, the migration
+1. **Status and runner.** Add the status file, the `nginx` mount, the migration
    runner with no migrations, the record in `install.sh`, and `required: false`
    on the current `env_file`.
 2. **Check from the phone.** Both boxes report `"key": "ok"`, and `lab` reports

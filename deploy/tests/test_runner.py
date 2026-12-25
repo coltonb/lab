@@ -25,7 +25,7 @@ for name in [name for name in os.environ if name.startswith("GIT_")]:
 STUB_DOCKER = """#!/usr/bin/env bash
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
-  *"config --services") echo hello ;;
+  *"config --services") echo nginx ;;
   "inspect "*) exit 1 ;;
 esac
 """

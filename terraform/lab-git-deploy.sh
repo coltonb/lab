@@ -17,6 +17,8 @@ applied=""
 [[ "$target" != "$applied" ]] || exit 0
 echo "Deploying lab revision $target"
 git -C "$repo_dir" checkout --quiet --detach "$target"
+# Refresh this stable entrypoint so future revisions can update the deployer itself.
+install -m 0755 "$repo_dir/terraform/lab-git-deploy.sh" /usr/local/sbin/lab-git-deploy
 bash "$repo_dir/terraform/reconcile-compose.sh"
 install -d -m 0755 "$state_dir"
 printf '%s\n' "$target" > "$marker.tmp"

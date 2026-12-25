@@ -1,8 +1,8 @@
 # Security hardening
 
-This change hardens the infrastructure bootstrap and deployment workflow.
-It removes direct inbound SSH; the Cloudflare Access SSH route is supplied by
-PR #2 and must be deployed/configured before relying on remote SSH access.
+This change hardens the Terraform deployment workflow, removes direct inbound
+SSH, and moves VM service lifecycle from ad-hoc `docker run` commands to
+Docker Compose managed by systemd.
 
 ## Changes
 
@@ -13,17 +13,18 @@ PR #2 and must be deployed/configured before relying on remote SSH access.
 - Generate one Terraform plan and apply that exact plan, avoiding a second
   calculation between plan and apply. The saved plan remains on the ephemeral
   runner because Terraform plans can contain sensitive values.
-- Store the Cloudflare tunnel token in a UID 65532-owned `0400` file and mount it
-  read-only into cloudflared. This removes the token from Docker's command-line
+- Configure SSH through a Cloudflare Tunnel hostname protected by a
+  Cloudflare Access policy restricted to `SSH_ACCESS_EMAIL`. Remove direct
+  inbound SSH and the admin source-CIDR variable. Keep VM-side SSH public-key
+  authentication.
+- Store the tunnel token in a UID 65532-owned `0400` file and mount it
+  read-only into cloudflared. This removes it from Docker command-line
   arguments and container configuration.
-- Use versioned cloudflared and nginx image tags rather than `latest`.
-- Run the nginx container read-only, with bounded memory/CPU/PIDs and only the
-  capability needed to bind its container port. Drop all capabilities from
-  cloudflared and enable no-new-privileges for both.
+- Define cloudflared and nginx in `terraform/compose.yaml`, with versioned
+  image tags, restricted container privileges, and bounded nginx resources.
+- Use a systemd unit to pull the pinned images and start/stop the Compose
+  project at boot and on deliberate restarts.
 - Protect the AMD micro VM from Terraform destruction, matching the Arm VM.
-- Remove direct inbound SSH and the admin source-CIDR variable. SSH is intended
-  to use the Cloudflare Access tunnel from PR #2; the VM's SSH public-key
-  authentication remains enabled.
 - Fail with a useful precondition message if the AMD micro shape is unavailable
   in every availability domain.
 
@@ -34,12 +35,13 @@ PR #2 and must be deployed/configured before relying on remote SSH access.
   bucket private, enable versioning, and restrict read access. Anyone with
   the token can run that tunnel; rotate it if you suspect exposure.
 - Existing instances have `ignore_changes = [metadata]`. Terraform will not
-  update their user data, and this PR does not restart or replace either VM.
-  The new cloud-init behavior applies only to a newly created instance.
+  update their user data, and this PR does not automatically migrate their
+  running containers to Compose. Follow the documented in-place migration
+  steps; do not replace VMs just to apply cloud-init changes.
 - Version tags reduce accidental floating updates but are not immutable.
   For stronger supply-chain pinning, resolve and review multi-architecture
   image digests, then update them deliberately.
-- Cloudflare Tunnel does not provide visitor authentication. Any hostname
+- Cloudflare Tunnel does not authenticate ordinary web visitors. Any hostname
   intended to be private needs a Cloudflare Access application/policy (or
   equivalent authentication) configured separately.
 - The current zone WAF resource manages the zone's custom ruleset. Review

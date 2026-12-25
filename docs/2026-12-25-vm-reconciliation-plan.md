@@ -1,6 +1,7 @@
 # Reconciling hand-made state on the VMs: plan
 
-Status: nothing here is implemented. Tracked in
+Status: [step 1](#the-discord-token) is implemented: the status file and the
+migration runner. No migration exists yet. Tracked in
 [#29](https://github.com/coltonb/lab/issues/29), with the Discord token in
 [#27](https://github.com/coltonb/lab/issues/27) and alerts and logs in
 [#25](https://github.com/coltonb/lab/issues/25).
@@ -35,10 +36,10 @@ Update each in the change that replaces what it describes.
 
 Two related problems:
 
-- **A replaced `lab` would not come up.** adonis has a required `env_file` that
-  only exists because someone made it. When it is missing, Compose refuses the
-  whole project, `hello` included (tried with Compose 5.8.1). Add
-  `required: false` in the first change below.
+- **A replaced `lab` would not come up** while adonis's `env_file` was required,
+  as the file only exists because someone made it. When it is missing, Compose
+  refuses the whole project, `hello` included (tried with Compose 5.8.1). Step 1
+  makes it optional.
 - **A change that stops the poller cannot be fixed from git.** `bash -n` only
   catches syntax errors, and the documented fix is SSH. The box would have to be
   replaced, which `prevent_destroy` blocks until Terraform is changed. Test
@@ -105,7 +106,8 @@ continuously belongs in the normal deploy.
 
 Each run writes `status.json`, and `hello` serves it from a read-only mount of
 `/var/lib/lab-deploy/public/`. The owner opens
-`https://lab.<domain>/status.json` or `https://lab-micro.<domain>/status.json`
+`https://lab.<domain>/status/status.json` or
+`https://lab-micro.<domain>/status/status.json`
 on the phone. It needs no new account, secret or Terraform change.
 
 ```json
@@ -184,7 +186,9 @@ gone.
 ## Not verified
 
 - Anything on the boxes, including that either has the key.
-- The status file, migration runner and encrypt workflow are designs, not code.
+- The status file and migration runner were tested with real git, bash and uv
+  and a stand-in for docker, not under systemd or on a box.
+- The encrypt workflow is a design, not code.
 
 ## Open questions
 

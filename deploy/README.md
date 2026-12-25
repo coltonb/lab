@@ -6,6 +6,7 @@ and applies only what belongs to it. Nothing connects in to deploy.
 | Path | Applied to | Compose project |
 | --- | --- | --- |
 | `agent/` | both: the poller and its systemd units | none |
+| `migrations/` | one-time changes, for both or one | none |
 | `tunnel/` | both: `cloudflared` | `lab-tunnel` |
 | `hosts/lab/` | the Arm VM | `lab-apps` |
 | `hosts/lab-micro/` | the AMD micro VM | `lab-apps` |
@@ -56,10 +57,55 @@ public key together with every secret encrypted again.
 Nothing is encrypted to it yet. See
 [the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
 
+## Migrations
+
+A migration is a bash script that changes a box once, for state that applying the
+parts does not reach, such as a file left by hand.
+
+```
+migrations/all/2026-12-26-name.sh    both boxes
+migrations/lab/2026-12-26-name.sh    one box
+```
+
+After applying, `agent/runner.py` runs the scripts added since the commit in
+`/var/lib/lab-deploy/migrated`, in file name order, each for at most 5 minutes.
+Exit 0 means done, 75 means waiting for a precondition, and anything else fails
+the run. It stops at the first script that does not exit 0, and moves the record
+only once all have, so **every script must be safe to run again**.
+
+- Scripts run as root from the checkout, with `LAB_HOST` set.
+- A new box records the commit it was installed from and skips the older ones.
+  So **the install and the normal deploy alone must leave a box working**.
+- Editing a script only affects boxes that have not passed it. Renaming one runs
+  it again.
+- Reverting a commit does not undo a migration. Check that a replacement works
+  before deleting anything.
+
+## Status
+
+Each run writes `status.json`, which `hello` serves at
+`https://lab.<domain>/status/status.json` and
+`https://lab-micro.<domain>/status/status.json`. **It is public.**
+
+| Field | Meaning |
+| --- | --- |
+| `time` | when the last run ended; over 30 minutes old means the box stopped polling |
+| `commit` | what is checked out |
+| `result` | `ok` or `failed`, for the whole run |
+| `parts` | `ok` if that part of the checked out commit is applied |
+| `key` | the secrets key: `ok`, `missing`, or `unused` if none is committed |
+| `unhealthy` | containers that are unhealthy or restarting |
+| `migrated` | the recorded commit; `null` until every migration has succeeded |
+| `pending` | migrations still to run: `waiting`, `failed` or `queued` |
+| `compose` | Docker Compose version |
+| `reboot_required` | Ubuntu has an update that needs a reboot |
+
+Bot Fight Mode may challenge scripts that fetch it, so open it in a browser.
+
 ## Failed runs
 
-A run fails if a part cannot be applied, or if a container is unhealthy or
-restarting. Nothing sends an alert yet
+A run fails if a part cannot be applied, a migration fails, or a container is
+unhealthy or restarting. Nothing sends an alert yet
 ([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Add an app
@@ -126,6 +172,8 @@ sudo docker restart lab-tunnel-cloudflared-1
 ```
 
 ## Status and logs
+
+See [Status](#status) first. Logs are still only on the box:
 
 ```sh
 systemctl status lab-deploy            # "failed" if the last run failed

@@ -23,6 +23,9 @@ metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
 # The OCI command line, to fetch the key with this box's identity.
 oci=${LAB_OCI:-/opt/lab/oci-cli/bin/oci}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
+# uv runs runner.py, for migrations and the status file.
+uv=${LAB_UV:-/opt/lab/aqua/bootstrap/uv}
+uv_cache=${LAB_UV_CACHE:-/opt/lab/aqua/uv-cache}
 
 # Recorded next to each tree hash. Raise it to have every part applied again
 # after this script changes: the run that installs a new version still carries
@@ -205,6 +208,26 @@ check_health() {
   return "$failed"
 }
 
+# runner <command> [args...]: deploy/agent/runner.py from the checkout. It is
+# not installed, so that a mistake in it cannot stop the next poll.
+runner() {
+  LAB_REPO_URL=$repo_url LAB_CHECKOUT=$checkout LAB_STATE_DIR=$state LAB_HOST_FILE=$host_file \
+    UV_CACHE_DIR=$uv_cache UV_PYTHON_DOWNLOADS=never UV_NO_CONFIG=1 \
+    "$uv" run --quiet --offline --no-project --python /usr/bin/python3 \
+    --script "$checkout/deploy/agent/runner.py" "$@"
+}
+
+# Write the public status file, however the run ended.
+report() {
+  local result=$? key=unused
+  if [[ -f $checkout/deploy/age.recipient ]]; then
+    key=missing
+    ! have_key || key=ok
+  fi
+  LAB_STATUS_KEY=$key runner status "$result" ||
+    echo "ERROR: could not write the status file." >&2
+}
+
 main() {
   exec 9>"$lock"
   if ! flock -n 9; then
@@ -218,7 +241,8 @@ main() {
     return 1
   fi
 
-  mkdir -p "$state" "$checkout"
+  mkdir -p "$state/public" "$checkout"
+  trap report EXIT
   [[ -d $checkout/.git ]] || git init --quiet "$checkout"
   git -C "$checkout" fetch --quiet --depth=1 "$repo_url" main
   git -C "$checkout" checkout --quiet --force --detach FETCH_HEAD
@@ -234,6 +258,9 @@ main() {
   fi
   apply tunnel deploy/tunnel || failed=1
   apply apps "deploy/hosts/$host" || failed=1
+  # After applying, so that a migration can check that what replaces the old
+  # state is in place.
+  runner migrate || failed=1
   check_health || failed=1
   return "$failed"
 }

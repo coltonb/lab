@@ -25,3 +25,4 @@ packages:
   - name: hashicorp/terraform@v1.17.3
   - name: casey/just@1.60.0
   - name: evilmartians/lefthook@v2.3.3
+  - name: astral-sh/ruff@0.17.8

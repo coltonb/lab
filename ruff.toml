@@ -1,0 +1,3 @@
+# Python runs on the VMs: deploy/agent/runner.py.
+line-length = 100
+target-version = "py312"

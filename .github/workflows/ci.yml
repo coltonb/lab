@@ -42,7 +42,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/aqua
-      - run: shellcheck deploy/agent/*.sh .github/scripts/*.sh
+      - name: Check shell scripts
+        run: |
+          shopt -s nullglob
+          shellcheck deploy/agent/*.sh deploy/migrations/*/*.sh .github/scripts/*.sh
+      - run: ruff check
+      - run: ruff format --check
+      # Python 3.12 is what the VMs have.
+      - run: uv run --script deploy/tests/test_runner.py
       - name: Check compose files
         # Env files exist only on the boxes, so don't read them.
         run: |

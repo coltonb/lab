@@ -10,6 +10,7 @@ host_file=${LAB_HOST_FILE:-/etc/lab/host}
 token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
 aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
 tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
+state=${LAB_STATE_DIR:-/var/lib/lab-deploy}
 oci_venv=${LAB_OCI_VENV:-/opt/lab/oci-cli}
 python=${LAB_PYTHON:-/usr/bin/python3}
 
@@ -60,6 +61,18 @@ install_tools() (
     bash "$src/install-oci-cli.sh" "$oci_venv"
 )
 
+# A box that has never deployed starts from this commit, so it runs none of the
+# migrations that are already there. See lab-deploy.sh and runner.py.
+record_migrated() {
+  local part commit
+  for part in migrated agent tunnel apps; do
+    [[ ! -e $state/$part ]] || return 0
+  done
+  commit=$(git -C "$src" rev-parse HEAD) || die "cannot tell which commit is being installed"
+  install -d -m 0755 "$state"
+  echo "$commit" > "$state/migrated"
+}
+
 # Keep the token the box already has, or take it from the container that
 # cloud-init used to start. It only ever passes through a pipe into the file.
 install_token() {
@@ -103,6 +116,8 @@ systemctl enable --now docker
 install_token
 install -d -m 0755 "$(dirname "$host_file")"
 echo "$host" > "$host_file"
+# Before the first deploy, which runs migrations.
+record_migrated
 install_files
 systemctl enable lab-deploy.timer
 systemctl restart lab-deploy.timer

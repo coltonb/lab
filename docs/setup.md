@@ -52,7 +52,8 @@ Logs are public because the repo is.
 
 ## Notes
 
-- "Out of host capacity": re-run later, or change `availability_domain_index`.
+- "Out of host capacity": re-run later, or set the `AD_INDEX` variable (not
+  secret) on the `production` environment to `1` or `2` and run again.
 - A test page is served at `https://lab.<your domain>`. Add hostnames with the
   `sites` variable.
 - The tunnel token is stored in Terraform state and instance metadata. Keep the

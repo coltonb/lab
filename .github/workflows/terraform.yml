@@ -27,7 +27,7 @@ jobs:
       - run: terraform init -backend=false -input=false
       - run: terraform validate
       - name: Check shell scripts
-        run: bash -n migrate-compose.sh
+        run: bash -n reconcile-compose.sh
 
   apply:
     needs: check

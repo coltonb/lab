@@ -1,8 +1,8 @@
 # Security hardening
 
-This change hardens the infrastructure bootstrap and deployment workflow
-without intentionally changing the live VMs, DNS records, tunnel routes, or
-WAF rules.
+This change hardens the infrastructure bootstrap and deployment workflow.
+It removes direct inbound SSH; the Cloudflare Access SSH route is supplied by
+PR #2 and must be deployed/configured before relying on remote SSH access.
 
 ## Changes
 
@@ -21,8 +21,9 @@ WAF rules.
   capability needed to bind its container port. Drop all capabilities from
   cloudflared and enable no-new-privileges for both.
 - Protect the AMD micro VM from Terraform destruction, matching the Arm VM.
-- Reject broad SSH CIDRs; when SSH is enabled, the configured IPv4 network
-  must be /16 or narrower. Prefer a /32 for a single admin IP.
+- Remove direct inbound SSH and the admin source-CIDR variable. SSH is intended
+  to use the Cloudflare Access tunnel from PR #2; the VM's SSH public-key
+  authentication remains enabled.
 - Fail with a useful precondition message if the AMD micro shape is unavailable
   in every availability domain.
 

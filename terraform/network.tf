@@ -33,19 +33,6 @@ resource "oci_core_security_list" "lab" {
     protocol    = "all"
   }
 
-  dynamic "ingress_security_rules" {
-    for_each = var.admin_ssh_cidr == "" ? [] : [var.admin_ssh_cidr]
-
-    content {
-      source   = ingress_security_rules.value
-      protocol = "6"
-
-      tcp_options {
-        min = 22
-        max = 22
-      }
-    }
-  }
 }
 
 resource "oci_core_subnet" "public" {

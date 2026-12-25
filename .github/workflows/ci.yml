@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  adonis:
+  build-adonis:
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     steps:
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - run: docker build apps/adonis
 
-  terraform:
+  validate-terraform:
     # No secrets here: this runs on pull requests.
     runs-on: ubuntu-latest
     defaults:
@@ -35,7 +35,7 @@ jobs:
       - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate
 
-  deploy:
+  lint-deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,7 +52,7 @@ jobs:
 
   # Installs every tool from scratch, so that its checksum and build attestation
   # are checked here even where an agent session cannot check the attestation.
-  tools:
+  verify-tool-installs:
     strategy:
       matrix:
         # x86 like lab-micro, arm64 like lab.
@@ -75,7 +75,7 @@ jobs:
           sudo bash deploy/agent/install.sh --update
           age --version
 
-  conventional-commits:
+  check-pr-title:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +90,7 @@ jobs:
   required:
     # Without this a failed job would skip this one, which GitHub counts as passing.
     if: always()
-    needs: [adonis, terraform, deploy, tools, conventional-commits]
+    needs: [build-adonis, validate-terraform, lint-deploy, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

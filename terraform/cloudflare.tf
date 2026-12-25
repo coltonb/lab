@@ -5,6 +5,7 @@
 resource "cloudflare_bot_management" "fight_mode" {
   zone_id    = var.cloudflare_zone_id
   fight_mode = true
+  enable_js  = true
 }
 
 resource "cloudflare_ruleset" "waf" {

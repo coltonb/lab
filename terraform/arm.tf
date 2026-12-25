@@ -37,6 +37,7 @@ resource "oci_core_instance" "lab" {
     user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
       tunnel_token  = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
       compose_config = file("${path.module}/compose.yaml")
+      systemd_unit  = file("${path.module}/lab-compose.service")
     }))
   }
 

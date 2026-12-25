@@ -35,9 +35,9 @@ resource "oci_core_instance" "lab" {
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
     user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
-      tunnel_token  = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
+      tunnel_token   = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
       compose_config = file("${path.module}/compose.yaml")
-      systemd_unit  = file("${path.module}/lab-compose.service")
+      systemd_unit   = file("${path.module}/lab-compose.service")
     }))
   }
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically check main for lab configuration changes
+
+[Timer]
+OnBootSec=2min
+OnCalendar=*:0/15
+RandomizedDelaySec=5min
+Persistent=true
+Unit=lab-git-deploy.service
+
+[Install]
+WantedBy=timers.target

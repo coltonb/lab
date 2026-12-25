@@ -22,5 +22,6 @@ with `--no-verify`. If `just` isn't installed, install the tools first.
 - Keep this file terse.
 - The repo and CI logs are public.
 - Merging `deploy/` runs it as root on the VMs, without approval.
-- VMs are replaceable. Add no per-box manual steps.
+- VMs are replaceable and the owner has no SSH. Deploy, migrate and roll back
+  through git only.
 - Finish a feature or leave it out, and file an issue.

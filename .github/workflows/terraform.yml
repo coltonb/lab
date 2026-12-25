@@ -66,6 +66,33 @@ jobs:
           region=$TF_VAR_region
           key_file=$HOME/.oci/key.pem
           CFG
+      - name: Check OCI credentials
+        working-directory: .
+        env:
+          USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+        run: |
+          # Reports which value is wrong. Never prints the values.
+          fail=0
+          check() {
+            if [[ "$2" =~ $3 ]]; then echo "ok: $1"; else echo "::error::$1 $4"; fail=1; fi
+          }
+          check OCI_USER_OCID "$USER_OCID" '^ocid1\.user\.[a-z0-9._-]+$' "is not a user OCID, or has stray spaces"
+          check OCI_TENANCY_OCID "$TF_VAR_tenancy_ocid" '^ocid1\.tenancy\.[a-z0-9._-]+$' "is not a tenancy OCID, or has stray spaces"
+          check OCI_REGION "$TF_VAR_region" '^[a-z]+-[a-z]+-[0-9]+$' "should look like us-ashburn-1"
+          check OCI_FINGERPRINT "$FINGERPRINT" '^([0-9a-f]{2}:){15}[0-9a-f]{2}$' "should be 16 hex pairs separated by colons"
+          if openssl pkey -in ~/.oci/key.pem -passin pass: -pubout -outform DER -out "$RUNNER_TEMP/pub.der" 2>/dev/null; then
+            echo "ok: OCI_PRIVATE_KEY is readable"
+            actual=$(openssl md5 -c < "$RUNNER_TEMP/pub.der" | awk '{print $NF}')
+            if [ "$actual" = "$FINGERPRINT" ]; then
+              echo "ok: private key matches fingerprint"
+            else
+              echo "::error::OCI_PRIVATE_KEY and OCI_FINGERPRINT are not from the same key"; fail=1
+            fi
+          else
+            echo "::error::OCI_PRIVATE_KEY is not a readable private key without a passphrase"; fail=1
+          fi
+          exit $fail
       - name: Init
         env:
           BUCKET: ${{ secrets.TF_STATE_BUCKET }}

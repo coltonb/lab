@@ -27,8 +27,40 @@ approval that Terraform does.
 The installer puts the tools in `agent/aqua.yaml` in `/usr/local/bin`, checked
 against `agent/aqua-checksums.json` and, where a release has one, its GitHub
 build attestation. aqua itself is pinned in `agent/install-aqua.sh` and lives in
-`/opt/lab/aqua`. If a download or check fails, `lab-deploy` shows as failed and
+`/opt/lab/aqua`. The OCI CLI is a Python package, so uv installs it in
+`/opt/lab/oci-cli` from `agent/oci-cli/requirements.txt`, which has a hash for
+every package. To change its version, edit `requirements.in` and run, in that
+directory:
+
+```sh
+uv pip compile --generate-hashes --universal --python-version 3.12 requirements.in -o requirements.txt
+```
+
+If a download or check fails, `lab-deploy` shows as failed and
 retries; apps and the tunnel still deploy.
+
+## Secrets key
+
+All boxes share one age key. The private half is a secret in OCI Vault that these
+VMs may read with their own identity (`terraform/kms.tf`), as can the OCI user
+that CI signs in as, and the public half is `age.recipient`.
+A box fetches the key into `/run/lab/age.key` when it needs it, so a replacement
+box needs nothing copied to it. Containers are blocked from the instance metadata
+service, which is what would let them read it too.
+
+The **age key** workflow manages it, after approval as for Terraform. Run `create`
+once Terraform is applied, then commit the public key it prints as
+`age.recipient`. `show` prints it again. `rotate` makes a new key; merge its
+public key together with every secret encrypted again.
+
+Nothing is encrypted to it yet. See
+[the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
+
+## Failed runs
+
+A run fails if a part cannot be applied, or if a container is unhealthy or
+restarting. Nothing sends an alert yet
+([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Add an app
 
@@ -38,6 +70,8 @@ Add a service to `hosts/<box>/compose.yaml` in a pull request.
 - Give it a `healthcheck`. Without one, a crash-looping container can be
   recorded as a successful deploy.
 - Set `mem_limit`, and publish ports on `127.0.0.1` only.
+- Don't use `network_mode: host`. It gets past the metadata block, so the app
+  could read the secrets key.
 - Use published images. The deploy does not rebuild a `build:` service when its
   source changes.
 - Compose does not notice edits inside a mounted file. Change the service

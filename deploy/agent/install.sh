@@ -10,6 +10,8 @@ host_file=${LAB_HOST_FILE:-/etc/lab/host}
 token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
 aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
 tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
+oci_venv=${LAB_OCI_VENV:-/opt/lab/oci-cli}
+python=${LAB_PYTHON:-/usr/bin/python3}
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -30,7 +32,11 @@ install_files() {
   put 0755 "$src/lab-deploy.sh" "$bin_dir/lab-deploy"
   put 0644 "$src/lab-deploy.service" "$unit_dir/lab-deploy.service"
   put 0644 "$src/lab-deploy.timer" "$unit_dir/lab-deploy.timer"
+  put 0755 "$src/block-metadata.sh" "$bin_dir/lab-block-metadata"
+  put 0644 "$src/lab-metadata.service" "$unit_dir/lab-metadata.service"
   systemctl daemon-reload
+  systemctl enable --quiet lab-metadata.service
+  systemctl restart lab-metadata.service
 }
 
 # Install the tools in aqua.yaml, checked against aqua-checksums.json and, where
@@ -45,8 +51,13 @@ install_tools() (
   install -d -m 0755 "$HOME"
   # Time limits, because apps and the tunnel deploy only after this returns.
   timeout 3m bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
-  timeout 3m "$aqua_root/bootstrap/aqua" install
+  bash "$src/retry.sh" timeout 3m "$aqua_root/bootstrap/aqua" install
   "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
+  "$aqua_root/bootstrap/aqua" cp -o "$aqua_root/bootstrap" uv
+  # The poller fetches the age key with the OCI CLI. A newer list of packages
+  # changes deploy/agent, which brings us here.
+  UV=$aqua_root/bootstrap/uv UV_CACHE_DIR=$aqua_root/uv-cache LAB_PYTHON=$python \
+    bash "$src/install-oci-cli.sh" "$oci_venv"
 )
 
 # Keep the token the box already has, or take it from the container that

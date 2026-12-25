@@ -8,3 +8,4 @@ registries:
     ref: v4.610.0
 packages:
   - name: FiloSottile/age@v1.4.0
+  - name: astral-sh/uv@0.14.0

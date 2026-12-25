@@ -1,0 +1,15 @@
+[Unit]
+Description=Block containers from the instance metadata service
+# Before Docker, which starts containers before it says it is ready. After the
+# firewall that Oracle's images restore at boot, which would drop the rules.
+After=netfilter-persistent.service
+Before=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lab-block-metadata
+
+[Install]
+WantedBy=docker.service

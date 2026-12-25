@@ -15,3 +15,12 @@ and update them.
 Before every commit, run `just check-changed` and fix what it reports. It checks
 the areas touched by your uncommitted and new files. Don't skip the git hook
 with `--no-verify`. If `just` isn't installed, install the tools first.
+
+## Principles
+
+- Spend no money. Use free tiers only.
+- Keep this file terse.
+- The repo and CI logs are public.
+- Merging `deploy/` runs it as root on the VMs, without approval.
+- VMs are replaceable. Add no per-box manual steps.
+- Finish a feature or leave it out, and file an issue.

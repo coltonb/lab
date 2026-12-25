@@ -42,7 +42,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/aqua
-      - run: shellcheck deploy/agent/*.sh
+      - run: shellcheck deploy/agent/*.sh .github/scripts/*.sh
       - name: Check compose files
         # Env files exist only on the boxes, so don't read them.
         run: |
@@ -54,6 +54,8 @@ jobs:
   # are checked here even where an agent session cannot check the attestation.
   verify-tool-installs:
     strategy:
+      # A failed download on one should not cancel the other.
+      fail-fast: false
       matrix:
         # x86 like lab-micro, arm64 like lab.
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -74,6 +76,7 @@ jobs:
         run: |
           sudo bash deploy/agent/install.sh --update
           age --version
+          /opt/lab/oci-cli/bin/oci --version
 
   check-pr-title:
     runs-on: ubuntu-latest

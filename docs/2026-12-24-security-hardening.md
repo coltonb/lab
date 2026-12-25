@@ -18,14 +18,18 @@ Git repository.
   authentication.
 - Store the tunnel token in a UID 65532-owned \`0400\` file and mount it
   read-only into cloudflared.
-- Define cloudflared and nginx in \`terraform/compose.yaml\`, with versioned
-  image tags, restricted container privileges, and bounded nginx resources.
+- Put VM runtime configuration and deployment scripts in \`deploy/\`, separate
+  from Terraform provisioning. The directory has a README describing its
+  contents, bootstrap, reconciliation, and trust boundary.
+- Pin cloudflared and nginx to reviewed multi-platform OCI index digests. The
+  same immutable index reference selects ARM64 or AMD64 child manifests.
 - Keep cloud-init focused on first-boot prerequisites and temporary tunnel
   bootstrap; fresh VMs then clone the public repo and install the pull deployer.
 - Install a root-owned systemd oneshot service and timer on each VM. The stable
-  deploy script fetches \`main\`, checks out the exact commit, invokes the
-  Compose reconciler, and records success only after reconciliation. Failures
-  retry on the next timer run.
+  deploy script fetches \`main\` on a 15-minute calendar cadence with up to five
+  minutes of jitter, checks out the exact commit, invokes the Compose
+  reconciler, and records success only after reconciliation. Failures retry
+  on the next scheduled check.
 - Keep GitHub Actions out of the VM access path: no SSH private key, GitHub
   deploy key, inbound deployment endpoint, or self-hosted runner is required.
 - Protect the AMD micro VM from Terraform destruction, matching the Arm VM.
@@ -45,13 +49,7 @@ Git repository.
   because Terraform renders it into cloud-init user data. Keep the state
   bucket private, enable versioning, and restrict read access. Anyone with
   the token can run that tunnel; rotate it if you suspect exposure.
-- Version tags reduce accidental floating updates but are not immutable.
-  Resolve and review multi-architecture image digests, then update them
-  deliberately.
 - The HTTP hostnames routed through Cloudflare Tunnel are intentionally public.
   Cloudflare Tunnel provides connectivity, not visitor authentication.
-- The current zone WAF resource manages the zone's custom ruleset. Review
-  existing dashboard-managed rules before applying changes to that ruleset.
-- The budget alert is notification-only, not a hard spending limit.
 - A saved Terraform plan can contain sensitive values. Do not publish it as a
   build artifact or commit it.

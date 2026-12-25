@@ -13,6 +13,7 @@ Standard library only, so that nothing is downloaded on the box.
 """
 
 import json
+import logging
 import os
 import re
 import signal
@@ -34,21 +35,25 @@ REPO_URL = os.environ.get("LAB_REPO_URL", "https://github.com/coltonb/lab.git")
 REBOOT_REQUIRED = Path(os.environ.get("LAB_REBOOT_REQUIRED", "/var/run/reboot-required"))
 TIMEOUT = float(os.environ.get("LAB_MIGRATION_TIMEOUT", "300"))
 
+log = logging.getLogger("runner")
 
-def git(*args):
+
+def git(*args: str) -> str:
+    """Run git in the checkout and return its output."""
     return subprocess.run(
         ["git", "-C", CHECKOUT, *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
-def read(path):
+def read(path: Path) -> str:
+    """Return a file's text without surrounding space, or "" if there is none."""
     try:
         return path.read_text().strip()
     except FileNotFoundError:
         return ""
 
 
-def write(path, text):
+def write(path: Path, text: str) -> None:
     """Replace a file by rename, readable by all."""
     path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_name(path.name + ".new")
@@ -57,12 +62,13 @@ def write(path, text):
     new.replace(path)
 
 
-def host():
+def host() -> str:
+    """Return this box's name."""
     return read(HOST_FILE)
 
 
-def starting_point():
-    """The commit this box has migrated to, fetched if the checkout lacks it."""
+def starting_point() -> str:
+    """Find the commit this box has migrated to, fetching it if the checkout lacks it."""
     recorded = read(STATE / "migrated")
     if not SHA.fullmatch(recorded):
         # A box that deployed before there were migrations: run them all, by
@@ -75,8 +81,8 @@ def starting_point():
     return recorded
 
 
-def pending():
-    """Scripts added since the recorded commit, in the order to run them."""
+def pending() -> list[Path]:
+    """List the scripts added since the recorded commit, in the order to run them."""
     added = git(
         "diff",
         "--no-renames",
@@ -92,7 +98,7 @@ def pending():
     return sorted(scripts, key=lambda path: (path.name, str(path)))
 
 
-def run_script(path):
+def run_script(path: Path) -> int:
     """Run one migration and return its exit status."""
     env = os.environ | {"LAB_HOST": host()}
     # Its own process group, so that a time limit stops everything it started.
@@ -100,13 +106,13 @@ def run_script(path):
     try:
         return process.wait(timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        print(f"ERROR: {path.name} ran for more than {TIMEOUT:g}s.", file=sys.stderr)
+        log.exception("%s ran for more than %gs.", path.name, TIMEOUT)
         os.killpg(process.pid, signal.SIGKILL)
         process.wait()
         return 1
 
 
-def migrate():
+def migrate() -> int:
     """Run what is pending, stopping at the first script that does not succeed.
 
     The record moves to HEAD only once all of them have, so every script must be
@@ -118,17 +124,17 @@ def migrate():
     for index, path in enumerate(scripts):
         name = path.stem
         if not NAME.fullmatch(path.name):
-            print(f"ERROR: bad migration file name: {path}", file=sys.stderr)
+            log.error("Bad migration file name: %s", path)
             status = 1
         else:
-            print(f"Migrating: {path}", flush=True)
+            log.info("Migrating: %s", path)
             status = run_script(path)
         if status == 0:
             continue
         failed = status != WAITING
         left[name] = "failed" if failed else "waiting"
         left.update({later.stem: "queued" for later in scripts[index + 1 :]})
-        print(f"Migration {name} {left[name]}; will retry at the next run.", flush=True)
+        log.warning("Migration %s %s; will retry at the next run.", name, left[name])
         break
     write(STATE / "pending.json", json.dumps(left))
     if not left:
@@ -136,8 +142,8 @@ def migrate():
     return 1 if failed else 0
 
 
-def output(*command):
-    """A command's output, or None if it fails. The status must still be written."""
+def output(*command: str) -> str | None:
+    """Return a command's output, or None if it fails: the status must still be written."""
     try:
         return subprocess.run(
             command, check=True, capture_output=True, text=True, timeout=30
@@ -146,15 +152,16 @@ def output(*command):
         return None
 
 
-def part_state(part):
-    """ "ok" if the poller recorded the tree that is checked out."""
+def part_state(part: str) -> str:
+    """Return "ok" if the poller recorded the tree that is checked out."""
     path = f"deploy/hosts/{host()}" if part == "apps" else f"deploy/{part}"
     tree = output("git", "-C", str(CHECKOUT), "rev-parse", "--verify", f"HEAD:{path}")
     record = read(STATE / part).split()
-    return "ok" if tree and record[:1] == [tree] else "failed"
+    return "ok" if tree is not None and record[:1] == [tree] else "failed"
 
 
-def unhealthy():
+def unhealthy() -> list[str] | None:
+    """List unhealthy or restarting containers, or None if docker cannot say."""
     names = set()
     for project in ("lab-tunnel", "lab-apps"):
         for condition in ("health=unhealthy", "status=restarting"):
@@ -174,7 +181,7 @@ def unhealthy():
     return sorted(names)
 
 
-def status(exit_status):
+def status(exit_status: int) -> int:
     """Write the public status file.
 
     Anyone can read it, so it holds only these fields: no log lines or errors.
@@ -199,14 +206,17 @@ def status(exit_status):
     return 0
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
+    """Run the command given on the command line and return the exit status."""
+    logging.basicConfig(format="%(levelname)s: %(message)s", level=logging.INFO)
     match argv:
         case ["migrate"]:
             return migrate()
         case ["status", exit_status]:
             return status(int(exit_status))
-    print("usage: runner.py migrate | status <exit status>", file=sys.stderr)
-    return 2
+        case _:
+            log.error("usage: runner.py migrate | status <exit status>")
+            return 2
 
 
 if __name__ == "__main__":

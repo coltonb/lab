@@ -2,7 +2,9 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Tests for runner.py and how the poller calls it: uv run --script <this file>
+"""Tests for runner.py and how the poller calls it.
+
+Run them with: uv run --script <this file>
 
 Uses real git and bash on a throwaway repo, with a stand-in for docker.
 """
@@ -14,6 +16,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast, override
 
 AGENT = Path(__file__).resolve().parents[1] / "agent"
 MIGRATIONS = AGENT.parent / "migrations"
@@ -26,18 +29,22 @@ STUB_DOCKER = """#!/usr/bin/env bash
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
-  "inspect "*) exit 1 ;;
 esac
 """
 
 
 class Box(unittest.TestCase):
-    def setUp(self):
+    """The poller on a box whose checkout, state and tools are in a temp directory."""
+
+    @override
+    def setUp(self) -> None:
+        """Make a repo to poll and point the poller at it."""
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.origin = self.tmp / "origin"
         self.state = self.tmp / "state"
         self.log = self.tmp / "log"
+        self.poller = AGENT / "lab-deploy.sh"
         (self.tmp / "bin").mkdir()
         self.executable(self.tmp / "bin" / "docker", STUB_DOCKER)
         self.executable(self.tmp / "bin" / "systemctl", "#!/bin/sh\n")
@@ -53,6 +60,9 @@ class Box(unittest.TestCase):
         self.add("deploy/hosts/lab/compose.yaml", "services: {}\n")
         self.first = self.commit()
 
+        uv = shutil.which("uv")
+        if uv is None:
+            self.fail("uv is not on PATH")
         self.env = os.environ | {
             "PATH": f"{self.tmp / 'bin'}:{os.environ['PATH']}",
             "LAB_REPO_URL": f"file://{self.origin}",
@@ -63,17 +73,19 @@ class Box(unittest.TestCase):
             "LAB_KEY_FILE": str(self.tmp / "key"),
             "LAB_ENV_DIR": str(self.tmp / "env"),
             "LAB_BLOCK_METADATA": "/dev/null",
-            "LAB_UV": shutil.which("uv"),
+            "LAB_UV": uv,
             "LAB_UV_CACHE": str(self.tmp / "uv-cache"),
             "LAB_REBOOT_REQUIRED": str(self.tmp / "reboot-required"),
             "LOG": str(self.log),
         }
 
-    def executable(self, path, text):
+    def executable(self, path: Path, text: str) -> None:
+        """Write a script."""
         path.write_text(text)
         path.chmod(0o755)
 
-    def git(self, *args):
+    def git(self, *args: str) -> str:
+        """Run git in the repo being polled."""
         identity = ["-c", "user.name=test", "-c", "user.email=test@example.com"]
         return subprocess.run(
             ["git", "-C", self.origin, *identity, *args],
@@ -82,34 +94,41 @@ class Box(unittest.TestCase):
             text=True,
         ).stdout.strip()
 
-    def add(self, path, text):
+    def add(self, path: str, text: str) -> None:
+        """Write a file in the repo being polled."""
         file = self.origin / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
-    def commit(self):
+    def commit(self) -> str:
+        """Commit everything and return the sha."""
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message=change")
         return self.git("rev-parse", "HEAD")
 
-    def migration(self, name, body="", box="lab"):
+    def migration(self, name: str, body: str = "", box: str = "lab") -> None:
+        """Add a migration that logs its name, then runs body."""
         self.add(f"deploy/migrations/{box}/{name}.sh", f'echo {name} >> "$LOG"\n{body}\n')
 
-    def poll(self, expect=0):
+    def poll(self, expect: int = 0) -> dict[str, object]:
+        """Run the poller and return the status it wrote."""
         done = subprocess.run(
-            ["bash", AGENT / "lab-deploy.sh"],
+            ["bash", self.poller],
             env=self.env,
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(done.returncode, expect, done.stdout + done.stderr)
-        return json.loads((self.state / "public/status.json").read_text())
+        report = (self.state / "public/status.json").read_text()
+        return cast("dict[str, object]", json.loads(report))
 
-    def ran(self):
+    def ran(self) -> list[str]:
+        """List the migrations that have run, in order."""
         return self.log.read_text().split() if self.log.exists() else []
 
-    def test_existing_box_runs_all_once_in_name_order(self):
+    def test_existing_box_runs_all_once_in_name_order(self) -> None:
+        """A box with no record runs each script for it once."""
         self.migration("2026-01-02-second")
         self.migration("2026-01-01-first", box="all")
         self.migration("2026-01-03-other-box", box="lab-micro")
@@ -120,7 +139,8 @@ class Box(unittest.TestCase):
         self.assertEqual(report["migrated"], head)
         self.assertEqual(report["pending"], {})
 
-    def test_new_box_skips_what_was_there(self):
+    def test_new_box_skips_what_was_there(self) -> None:
+        """A recorded commit leaves out the scripts it already had."""
         self.migration("2026-01-01-old")
         installed = self.commit()
         self.state.mkdir()
@@ -130,7 +150,8 @@ class Box(unittest.TestCase):
         self.poll()
         self.assertEqual(self.ran(), ["2026-01-02-new"])
 
-    def test_recorded_commit_is_fetched_by_a_shallow_checkout(self):
+    def test_recorded_commit_is_fetched_by_a_shallow_checkout(self) -> None:
+        """The recorded commit need not be in the checkout."""
         self.state.mkdir()
         (self.state / "migrated").write_text(self.first + "\n")
         self.migration("2026-01-01-one")
@@ -138,7 +159,8 @@ class Box(unittest.TestCase):
         self.poll()
         self.assertEqual(self.ran(), ["2026-01-01-one"])
 
-    def test_waiting_holds_back_the_rest_without_failing_the_run(self):
+    def test_waiting_holds_back_the_rest_without_failing_the_run(self) -> None:
+        """A waiting script is retried before any later one runs."""
         self.migration("2026-01-01-wait", f'[[ -e "{self.tmp}/ready" ]] || exit 75')
         self.migration("2026-01-02-after")
         head = self.commit()
@@ -152,7 +174,8 @@ class Box(unittest.TestCase):
         self.assertEqual(self.poll()["migrated"], head)
         self.assertEqual(self.ran(), ["2026-01-01-wait"] * 2 + ["2026-01-02-after"])
 
-    def test_failure_fails_the_run_and_is_retried(self):
+    def test_failure_fails_the_run_and_is_retried(self) -> None:
+        """A failed script runs again, and a fix to it takes effect."""
         self.migration("2026-01-01-broken", "exit 3")
         self.commit()
         report = self.poll(expect=1)
@@ -162,19 +185,34 @@ class Box(unittest.TestCase):
         self.commit()
         self.assertEqual(self.poll()["pending"], {})
 
-    def test_time_limit(self):
+    def test_time_limit(self) -> None:
+        """A script that hangs is killed."""
         self.env["LAB_MIGRATION_TIMEOUT"] = "1"
         self.migration("2026-01-01-slow", "sleep 60")
         self.commit()
         self.assertEqual(self.poll(expect=1)["pending"], {"2026-01-01-slow": "failed"})
 
-    def test_bad_name_is_not_skipped(self):
+    def test_bad_name_is_not_skipped(self) -> None:
+        """A misnamed script fails the run."""
         self.migration("undated")
         self.commit()
         self.assertEqual(self.poll(expect=1)["pending"], {"undated": "failed"})
         self.assertEqual(self.ran(), [])
 
-    def test_status(self):
+    def test_changed_poller_applies_every_part_again(self) -> None:
+        """The run that installs a new poller carries on with the old code."""
+        self.poll()
+        records = [self.state / part for part in ("agent", "tunnel", "apps")]
+        old = [record.read_text() for record in records]
+        poller = self.tmp / "lab-deploy"
+        poller.write_text((AGENT / "lab-deploy.sh").read_text() + "# changed\n")
+        self.poller = poller
+        self.poll()
+        for record, before in zip(records, old, strict=True):
+            self.assertNotEqual(record.read_text(), before)
+
+    def test_status(self) -> None:
+        """The status file reports the box, readable by all."""
         report = self.poll()
         self.assertEqual(report["result"], "ok")
         self.assertEqual(report["parts"], {"agent": "ok", "tunnel": "ok", "apps": "ok"})
@@ -184,19 +222,21 @@ class Box(unittest.TestCase):
         self.assertFalse(report["reboot_required"])
         self.assertEqual((self.state / "public/status.json").stat().st_mode & 0o777, 0o644)
 
-    def test_status_is_written_when_the_fetch_fails(self):
+    def test_status_is_written_when_the_fetch_fails(self) -> None:
+        """A run that stops early still reports."""
         self.poll()
         self.env["LAB_REPO_URL"] = f"file://{self.tmp}/gone"
-        done = subprocess.run(
-            ["bash", AGENT / "lab-deploy.sh"], env=self.env, capture_output=True, check=False
-        )
+        done = subprocess.run(["bash", self.poller], env=self.env, capture_output=True, check=False)
         self.assertNotEqual(done.returncode, 0)
         report = json.loads((self.state / "public/status.json").read_text())
         self.assertEqual(report["result"], "failed")
 
 
 class Repo(unittest.TestCase):
-    def test_migrations_are_named_and_placed_as_the_runner_expects(self):
+    """What is committed in this repo."""
+
+    def test_migrations_are_named_and_placed_as_the_runner_expects(self) -> None:
+        """The runner would not run a script anywhere else."""
         for script in MIGRATIONS.rglob("*.sh"):
             self.assertIn(script.parent.name, ("all", "lab", "lab-micro"), script)
             self.assertRegex(script.name, r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.sh$")

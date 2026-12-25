@@ -12,7 +12,8 @@ and applies only what belongs to it. Nothing connects in to deploy.
 | `hosts/lab-micro/` | the AMD micro VM | `lab-apps` |
 
 The box's name is in `/etc/lab/host`. The poller (`agent/lab-deploy.sh`) keeps a
-git tree hash for each of its three parts in `/var/lib/lab-deploy/`. A part is
+git tree hash for each of its three parts in `/var/lib/lab-deploy/`, with a hash
+of the poller, so that a new poller applies every part again. A part is
 applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
@@ -141,35 +142,8 @@ merging. Editing it later does not trigger a deploy; see "Apply again" below.
 
 ## Install
 
-New VMs run the installer from cloud-init. VMs that already exist need it once,
-after this is on `main`. Do `lab-micro` first and check its site before `lab`.
-Over SSH:
-
-```sh
-git clone https://github.com/coltonb/lab.git
-sudo bash lab/deploy/agent/install.sh lab-micro   # on the other box: lab
-```
-
-The installer copies the tunnel token from the old `cloudflared` container to
-`/etc/cloudflared/token`, then starts the first deploy under systemd, which
-carries on if your SSH session drops. The new tunnel starts next to the old one,
-and the old one is removed only once the new one is connected. If it never
-connects, the old one stays. The old `hello` container holds port 8080, so it is
-removed just before the new one starts, and its site is briefly down.
-
-Running the installer again is safe. It refuses to change a box's name.
-
-### Then rotate the tunnel tokens
-
-The old token was on a command line and is still in instance metadata. For each
-tunnel, rotate the token in the Cloudflare dashboard, then on its box:
-
-```sh
-read -rs TOKEN   # paste the new token, then Enter
-printf %s "$TOKEN" | sudo install -o 65532 -g 65532 -m 0400 /dev/stdin /etc/cloudflared/token
-unset TOKEN
-sudo docker restart lab-tunnel-cloudflared-1
-```
+cloud-init runs the installer (`agent/install.sh`) on a new VM. Nothing else
+needs to.
 
 ## Status and logs
 
@@ -198,5 +172,6 @@ Revert the commit on `main`. The boxes pick it up at the next run. This also
 works when a bad change took a tunnel down, because the boxes pull directly from
 GitHub.
 
-The exception is a change to `agent/` that stops the poller itself from working.
-Revert it, then on each box update the clone and run the installer again.
+The exception is a change to `agent/` that stops the poller itself from working:
+nothing is left to pull the revert, so the box has to be replaced
+([#29](https://github.com/coltonb/lab/issues/29)).

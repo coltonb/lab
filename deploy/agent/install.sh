@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Set up pull deploys on this box: sudo bash deploy/agent/install.sh <host>
-# Safe to re-run. The poller calls it with --update when deploy/agent changes.
+# Set up pull deploys on this box: bash deploy/agent/install.sh <host>
+# cloud-init runs it as root on a new box. Safe to re-run. The poller calls it with --update when deploy/agent changes.
 set -euo pipefail
 
 # Overridable for testing.
@@ -73,20 +73,9 @@ record_migrated() {
   echo "$commit" > "$state/migrated"
 }
 
-# Keep the token the box already has, or take it from the container that
-# cloud-init used to start. It only ever passes through a pipe into the file.
-install_token() {
-  install -d -m 0755 "$(dirname "$token_file")"
-  if [[ ! -s $token_file ]]; then
-    (
-      umask 077
-      docker inspect --type container --format '{{range .Config.Cmd}}{{println .}}{{end}}' cloudflared |
-        awk 'found && !done { printf "%s", $0; done = 1 } $0 == "--token" { found = 1 }' \
-          > "$token_file.new"
-    ) || die "no token in $token_file and no legacy cloudflared container"
-    [[ -s $token_file.new ]] || die "the legacy cloudflared container has no --token argument"
-    mv -f "$token_file.new" "$token_file"
-  fi
+# cloud-init writes the tunnel token; give it to cloudflared alone.
+protect_token() {
+  [[ -s $token_file ]] || die "no tunnel token in $token_file"
   # The user that the cloudflared image runs as.
   chown 65532:65532 "$token_file"
   chmod 0400 "$token_file"
@@ -113,7 +102,7 @@ command -v git >/dev/null || die "git is not installed"
 docker compose version >/dev/null || die "docker compose is not installed"
 systemctl enable --now docker
 
-install_token
+protect_token
 install -d -m 0755 "$(dirname "$host_file")"
 echo "$host" > "$host_file"
 # Before the first deploy, which runs migrations.
@@ -122,8 +111,8 @@ install_files
 systemctl enable lab-deploy.timer
 systemctl restart lab-deploy.timer
 
-# systemd runs the first deploy, so it finishes even if this SSH session drops.
-echo "Installed. Deploying now; it is safe to disconnect."
+# Under systemd, like every later run.
+echo "Installed. Deploying now."
 systemctl start lab-deploy.service ||
   die "the first deploy failed; see journalctl -u lab-deploy (the timer will retry)"
 echo "Deployed."

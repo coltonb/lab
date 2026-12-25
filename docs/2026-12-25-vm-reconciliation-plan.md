@@ -12,10 +12,12 @@ the owner has to be able to see that it happened.
 
 ## What is left over
 
+The boxes are otherwise taken to match `main`, so the code that moved them off
+the first cloud-init is gone rather than turned into migrations.
+
 | State | Where | What is known | Action |
 | --- | --- | --- | --- |
 | `/etc/lab/adonis.env`, placed by hand | `lab` | Holds the token in use | Rotate, encrypt, remove ([below](#the-discord-token)) |
-| Containers from the first cloud-init (`cloudflared`, `hello`) | both | Each tunnel has one connector on the pinned version, so the old `cloudflared` looks gone. `hello` not checked | Confirm, then delete `is_legacy` and the token copy in `install.sh` |
 | Original tunnel tokens | both | Were on a command line and in instance metadata. Rotating them is documented as an SSH job; not known if it was done | Needs its own migration; see [Open questions](#open-questions) |
 | SSH: Access apps, tunnel routes, public key on each box | Cloudflare, both | The Access apps exist | Owner decides whether to remove it |
 | Whatever the first cloud-init installed | both | Terraform ignores later cloud-init changes. The Compose version is unknown, and so is whether a reboot is pending | Report both in the status file |
@@ -169,8 +171,7 @@ In this order, one pull request per step:
 4. **Rotate.** Reset the token in Discord, encrypt it, then merge in one pull
    request: the `.age` file, adonis reading `/etc/lab/env/adonis.env`, and the
    migration below. The bot is down from the reset until the deploy.
-5. **Retire.** Once `lab` has passed the migration, delete it, and delete
-   `is_legacy` if the status shows both boxes healthy.
+5. **Retire.** Once `lab` has passed the migration, delete it.
 
 The migration, as `deploy/migrations/lab/<date>-remove-adonis-env.sh`:
 

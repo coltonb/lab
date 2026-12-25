@@ -20,7 +20,7 @@ check *files:
       file=${file#./}
       # The tests run the poller, so changes to it count too.
       case $file in
-        *.py | ruff.toml | deploy/agent/lab-deploy.sh | deploy/migrations/*) runner=1 ;;
+        *.py | ruff.toml | ty.toml | deploy/agent/lab-deploy.sh | deploy/migrations/*) runner=1 ;;
       esac
       case $file in
         apps/adonis/*.md) ;;
@@ -51,6 +51,7 @@ check *files:
     if [[ $runner ]]; then
       run ruff check
       run ruff format --check
+      run ty check
       run uv run --quiet --script deploy/tests/test_runner.py
     fi
     if [[ $compose ]]; then

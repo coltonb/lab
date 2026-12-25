@@ -27,19 +27,6 @@ env_dir=${LAB_ENV_DIR:-/etc/lab/env}
 uv=${LAB_UV:-/opt/lab/aqua/bootstrap/uv}
 uv_cache=${LAB_UV_CACHE:-/opt/lab/aqua/uv-cache}
 
-# Recorded next to each tree hash. Raise it to have every part applied again
-# after this script changes: the run that installs a new version still carries
-# on with the old code.
-format=2
-
-# True for a container that cloud-init once started with plain `docker run`.
-is_legacy() {
-  local project
-  project=$(docker inspect --type container \
-    --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$1" 2>/dev/null) || return 1
-  [[ -z $project ]]
-}
-
 # `set -e` is off inside these (they run on the left of `||`), so each step
 # that can fail returns explicitly.
 compose_up() {
@@ -51,11 +38,7 @@ apply_agent() {
 }
 
 apply_tunnel() {
-  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml" || return
-  # Only now that the new tunnel is healthy, remove the old one.
-  if is_legacy cloudflared; then
-    docker rm -f cloudflared || return
-  fi
+  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml"
 }
 
 # True if a key file holds the private half of deploy/age.recipient.
@@ -162,11 +145,6 @@ compose_apps() {
     docker compose -p lab-apps -f "$file" down --remove-orphans
     return
   fi
-  # The old hello holds port 8080. Pull first to keep the gap short.
-  if is_legacy hello; then
-    docker compose -p lab-apps -f "$file" pull --quiet || return
-    docker rm -f hello || return
-  fi
   compose_up lab-apps "$file"
 }
 
@@ -178,7 +156,7 @@ apply() {
     echo "ERROR: $path is not on main; leaving $part as it is." >&2
     return 1
   fi
-  [[ $(cat "$record" 2>/dev/null) != "$tree format=$format" ]] || return 0
+  [[ $(cat "$record" 2>/dev/null) != "$tree poller=$poller" ]] || return 0
   echo "Applying $part: $path at $tree"
   # Forget the old hash first: after a half-applied change, reverting it on
   # main must count as a change.
@@ -187,7 +165,7 @@ apply() {
     echo "ERROR: applying $part failed; will retry at the next run." >&2
     return 1
   fi
-  echo "$tree format=$format" > "$record"
+  echo "$tree poller=$poller" > "$record"
   echo "Applied $part."
 }
 
@@ -240,6 +218,11 @@ main() {
     echo "ERROR: invalid host name in $host_file" >&2
     return 1
   fi
+
+  # Recorded next to each tree hash, so that a new version of this script
+  # applies every part again: the run that installs it carries on with the old
+  # code. Read now, before that run replaces the file.
+  poller=$(git hash-object "$0")
 
   mkdir -p "$state/public" "$checkout"
   trap report EXIT

@@ -1,6 +1,8 @@
 # Encrypted secrets in git: plan
 
 Status: step 1 of the [rollout](#rollout) is implemented. No secret is encrypted yet.
+The poller has since dropped the `format=2` number described below: it records
+a hash of itself instead.
 
 Secrets for `lab` and `lab-micro` move into this repo as
 [age](https://github.com/FiloSottile/age) ciphertext, encrypted to a

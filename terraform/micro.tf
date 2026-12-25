@@ -39,11 +39,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "micro" {
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.micro.id
 
   config = {
-    ingress = [
-      { hostname = "lab-micro.${var.domain}", service = "http://localhost:8080" },
-      { service = "http_status:404" },
-    ]
+    ingress = concat(
+      [{ hostname = "lab-micro.${var.domain}", service = "http://localhost:8080" }],
+      [for host in [local.ssh_micro_host] : { hostname = host, service = "ssh://localhost:22" } if local.ssh_enabled],
+      [{ service = "http_status:404" }]
+    )
   }
+
+  depends_on = [cloudflare_zero_trust_access_application.ssh]
 }
 
 resource "cloudflare_dns_record" "micro" {
@@ -53,6 +56,19 @@ resource "cloudflare_dns_record" "micro" {
   content = "${cloudflare_zero_trust_tunnel_cloudflared.micro.id}.cfargotunnel.com"
   proxied = true
   ttl     = 1
+}
+
+resource "cloudflare_dns_record" "ssh_micro" {
+  count = local.ssh_enabled ? 1 : 0
+
+  zone_id = var.cloudflare_zone_id
+  name    = local.ssh_micro_host
+  type    = "CNAME"
+  content = "${cloudflare_zero_trust_tunnel_cloudflared.micro.id}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+
+  depends_on = [cloudflare_zero_trust_access_application.ssh]
 }
 
 resource "oci_core_instance" "micro" {

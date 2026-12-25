@@ -27,6 +27,12 @@ variable "admin_ssh_cidr" {
   }
 }
 
+variable "ssh_access_email" {
+  description = "Email allowed to SSH in through Cloudflare Access. Empty disables SSH hostnames."
+  type        = string
+  default     = ""
+}
+
 variable "availability_domain_index" {
   description = "Change this (0, 1, 2) if you hit 'out of host capacity' in a multi-AD region."
   type        = number

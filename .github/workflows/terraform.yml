@@ -19,10 +19,14 @@ jobs:
       run:
         working-directory: terraform
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.17.3"
       - run: terraform fmt -check -recursive
-      - run: terraform init -backend=false
+      - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate
 
   apply:
@@ -48,8 +52,12 @@ jobs:
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
       TF_VAR_availability_domain_index: ${{ vars.AD_INDEX || '0' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: "1.17.3"
       - name: Write OCI config
         working-directory: .
         env:
@@ -73,8 +81,10 @@ jobs:
           BUCKET: ${{ secrets.TF_STATE_BUCKET }}
           NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
         run: |
-          terraform init \
+          terraform init -input=false -lockfile=readonly \
             -backend-config="bucket=$BUCKET" \
             -backend-config="namespace=$NAMESPACE" \
             -backend-config="region=$TF_VAR_region"
-      - run: terraform apply -auto-approve -input=false
+      - run: terraform plan -input=false -out=tfplan
+      # The plan file holds secrets: never upload it as an artifact.
+      - run: terraform apply -input=false tfplan

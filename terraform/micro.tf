@@ -103,6 +103,8 @@ resource "oci_core_instance" "micro" {
   }
 
   lifecycle {
+    prevent_destroy = true
+    # A newer Ubuntu image or an edited cloud-init must not replace the VM.
     ignore_changes = [source_details[0].source_id, metadata]
   }
 }

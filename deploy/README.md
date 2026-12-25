@@ -27,7 +27,16 @@ approval that Terraform does.
 The installer puts the tools in `agent/aqua.yaml` in `/usr/local/bin`, checked
 against `agent/aqua-checksums.json` and, where a release has one, its GitHub
 build attestation. aqua itself is pinned in `agent/install-aqua.sh` and lives in
-`/opt/lab/aqua`. If a download or check fails, `lab-deploy` shows as failed and
+`/opt/lab/aqua`. The OCI CLI is a Python package, so uv installs it in
+`/opt/lab/oci-cli` from `agent/oci-cli/requirements.txt`, which has a hash for
+every package. To change its version, edit `requirements.in` and run, in that
+directory:
+
+```sh
+uv pip compile --generate-hashes --universal --python-version 3.12 requirements.in -o requirements.txt
+```
+
+If a download or check fails, `lab-deploy` shows as failed and
 retries; apps and the tunnel still deploy.
 
 ## Secrets key

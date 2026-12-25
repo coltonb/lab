@@ -21,7 +21,7 @@ key_file=${LAB_KEY_FILE:-/run/lab/age.key}
 block_metadata=${LAB_BLOCK_METADATA:-/usr/local/sbin/lab-block-metadata}
 metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
 # The OCI command line, to unwrap the key with this box's identity.
-oci_image=${LAB_OCI_IMAGE:-ghcr.io/oracle/oci-cli@sha256:5ad53f08cbad4a1ea3656b522added41b2db9c9e1ad4cb5aca6823cb30f9c813}
+oci=${LAB_OCI:-/opt/lab/oci-cli/bin/oci}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
 heartbeat_file=${LAB_HEARTBEAT_FILE:-/etc/lab/heartbeat-url}
 
@@ -75,12 +75,11 @@ ensure_key() {
 tags = json.load(sys.stdin)["freeformTags"]
 print(tags["lab-kms-key"], tags["lab-kms-endpoint"])' <<<"$tags") || return 1
   install -d -m 0700 "$(dirname "$key_file")" || return 1
-  timeout 10m docker pull --quiet "$oci_image" >/dev/null || return 1
   tmp=$(mktemp "$key_file.XXXXXX") || return 1
-  # The time limit is inside the container, which would outlive a stopped client.
-  if docker run --rm --network host --memory 256m --entrypoint timeout "$oci_image" -k 10 120 \
-    oci --auth instance_principal --endpoint "$endpoint" kms crypto decrypt \
-    --key-id "$key_id" --ciphertext "$(<"$wrapped")" --query data.plaintext --raw-output |
+  # The CLI wants a home directory, and the poller has none.
+  if HOME=${key_file%/*} timeout -k 10 120 "$oci" --auth instance_principal \
+    --endpoint "$endpoint" kms crypto decrypt --key-id "$key_id" \
+    --ciphertext "$(<"$wrapped")" --query data.plaintext --raw-output |
     base64 -d > "$tmp" && chmod 0400 "$tmp" && mv -f "$tmp" "$key_file" && have_key; then
     echo "Unwrapped the age key."
     return 0

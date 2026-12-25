@@ -10,6 +10,8 @@ host_file=${LAB_HOST_FILE:-/etc/lab/host}
 token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
 aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
 tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
+oci_venv=${LAB_OCI_VENV:-/opt/lab/oci-cli}
+python=${LAB_PYTHON:-/usr/bin/python3}
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -51,7 +53,23 @@ install_tools() (
   timeout 3m bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
   timeout 3m "$aqua_root/bootstrap/aqua" install
   "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
+  "$aqua_root/bootstrap/aqua" cp -o "$aqua_root/bootstrap" uv
+  install_oci
 )
+
+# The OCI command line, which the poller unwraps the age key with. It is a
+# Python package, so uv installs it, and everything it needs, from a list with
+# a hash for each. A newer list changes deploy/agent, which brings us here.
+install_oci() {
+  export UV_CACHE_DIR=$aqua_root/uv-cache UV_NO_CONFIG=1 UV_PYTHON_DOWNLOADS=never
+  local uv=$aqua_root/bootstrap/uv
+  # Missing, or left broken by an Ubuntu upgrade of Python.
+  "$oci_venv/bin/python" -c '' 2>/dev/null ||
+    "$uv" venv --quiet --clear --python "$python" "$oci_venv"
+  timeout 5m "$uv" pip sync --quiet --python "$oci_venv/bin/python" \
+    --require-hashes --only-binary :all: \
+    "$src/oci-cli/requirements.txt"
+}
 
 # Keep the token the box already has, or take it from the container that
 # cloud-init used to start. It only ever passes through a pipe into the file.

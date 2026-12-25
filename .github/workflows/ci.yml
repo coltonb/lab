@@ -74,6 +74,7 @@ jobs:
         run: |
           sudo bash deploy/agent/install.sh --update
           age --version
+          /opt/lab/oci-cli/bin/oci --version
 
   check-pr-title:
     runs-on: ubuntu-latest

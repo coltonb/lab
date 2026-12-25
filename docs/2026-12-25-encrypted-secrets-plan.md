@@ -302,7 +302,7 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
 
 ## Open questions
 
-1. **Is the OCI command line light enough?** Its image is 1.2 GB, and
+1. **Is the OCI command line light enough?** It takes about 390 MB of disk, and
    `lab-micro` has 1 GB of memory.
 2. **Which alerting service,** and where should alerts go: email, Discord or a
    phone?

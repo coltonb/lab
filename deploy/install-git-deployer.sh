@@ -1,10 +1,52 @@
 #!/usr/bin/env bash
-# One-time VM bootstrap for automatic pull-based deployment.
+# One-time VM bootstrap and legacy-token migration for automatic pull deployment.
 set -euo pipefail
 if [[ ${EUID} -ne 0 ]]; then exec sudo -- "$0" "$@"; fi
 command -v git >/dev/null || { echo "Install git first." >&2; exit 1; }
 command -v docker >/dev/null || { echo "Install Docker first." >&2; exit 1; }
 docker compose version >/dev/null
+
+# Provision the token once. Fresh VMs receive it from cloud-init; legacy VMs
+# recover it from the original bootstrap container before that container is removed.
+token_file=/etc/cloudflared/token
+install -d -m 0755 /etc/cloudflared
+if [[ ! -s "$token_file" ]]; then
+  if ! docker inspect cloudflared >/dev/null 2>&1; then
+    echo "Cloudflare tunnel token is missing and the legacy cloudflared container is unavailable." >&2
+    echo "Provision $token_file before installing the deployer." >&2
+    exit 1
+  fi
+
+  if ! token="$(docker inspect --format '{{json .Config.Cmd}}' cloudflared |
+    python3 -c 'import json,sys
+args=json.load(sys.stdin)
+try:
+    index=args.index("--token")
+    token=args[index+1]
+except (ValueError, IndexError):
+    sys.exit("legacy cloudflared command has no --token value")
+if not token:
+    sys.exit("legacy cloudflared --token value is empty")
+print(token, end="")')"; then
+    echo "Could not recover the Cloudflare tunnel token from the legacy container." >&2
+    exit 1
+  fi
+  if [[ -z "$token" ]]; then
+    echo "Recovered Cloudflare tunnel token is empty." >&2
+    exit 1
+  fi
+
+  token_tmp="$(mktemp /etc/cloudflared/token.XXXXXX)"
+  trap 'rm -f "$token_tmp"; unset token' EXIT
+  printf '%s' "$token" > "$token_tmp"
+  chown 65532:65532 "$token_tmp"
+  chmod 0400 "$token_tmp"
+  mv "$token_tmp" "$token_file"
+  unset token
+  trap - EXIT
+fi
+chown 65532:65532 "$token_file"
+chmod 0400 "$token_file"
 
 repo_dir=/opt/lab/repo
 install -d -m 0755 /opt/lab
@@ -22,5 +64,6 @@ install -D -m 0644 "$repo_dir/deploy/lab-git-deploy.timer" /etc/systemd/system/l
 
 systemctl enable --now docker
 systemctl daemon-reload
-/usr/local/sbin/lab-git-deploy
+# Enable retries before the first deployment so an initial failure is recoverable.
 systemctl enable --now lab-git-deploy.timer
+/usr/local/sbin/lab-git-deploy

@@ -27,7 +27,15 @@ jobs:
       - run: terraform init -backend=false -input=false
       - run: terraform validate
       - name: Check shell scripts
-        run: bash -n reconcile-compose.sh
+        run: |
+          bash -n reconcile-compose.sh
+          bash -n install-git-deployer.sh
+          bash -n lab-git-deploy.sh
+      - name: Check systemd units
+        run: |
+          for unit in lab-compose.service lab-git-deploy.service lab-git-deploy.timer; do
+            systemd-analyze verify "$unit"
+          done
 
   apply:
     needs: check
@@ -40,17 +48,17 @@ jobs:
         working-directory: terraform
     env:
       TF_IN_AUTOMATION: "true"
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
-      TF_VAR_domain: ${{ secrets.DOMAIN }}
-      TF_VAR_region: ${{ secrets.OCI_REGION }}
-      TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
-      TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
-      TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
-      TF_VAR_ssh_access_email: ${{ secrets.SSH_ACCESS_EMAIL }}
-      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
-      TF_VAR_availability_domain_index: ${{ vars.AD_INDEX || '0' }}
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_cloudflare_zone_id: \${{ secrets.CLOUDFLARE_ZONE_ID }}
+      TF_VAR_domain: \${{ secrets.DOMAIN }}
+      TF_VAR_region: \${{ secrets.OCI_REGION }}
+      TF_VAR_tenancy_ocid: \${{ secrets.OCI_TENANCY_OCID }}
+      TF_VAR_compartment_ocid: \${{ secrets.OCI_COMPARTMENT_OCID }}
+      TF_VAR_ssh_public_key: \${{ secrets.SSH_PUBLIC_KEY }}
+      TF_VAR_ssh_access_email: \${{ secrets.SSH_ACCESS_EMAIL }}
+      TF_VAR_alert_email: \${{ secrets.ALERT_EMAIL }}
+      TF_VAR_availability_domain_index: \${{ vars.AD_INDEX || '0' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -59,9 +67,9 @@ jobs:
       - name: Write OCI config
         working-directory: .
         env:
-          USER_OCID: ${{ secrets.OCI_USER_OCID }}
-          FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-          PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          USER_OCID: \${{ secrets.OCI_USER_OCID }}
+          FINGERPRINT: \${{ secrets.OCI_FINGERPRINT }}
+          PRIVATE_KEY: \${{ secrets.OCI_PRIVATE_KEY }}
         run: |
           umask 077
           mkdir -p ~/.oci
@@ -76,8 +84,8 @@ jobs:
           CFG
       - name: Init
         env:
-          BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-          NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
+          BUCKET: \${{ secrets.TF_STATE_BUCKET }}
+          NAMESPACE: \${{ secrets.OCI_NAMESPACE }}
         run: terraform init -input=false -backend-config="bucket=$BUCKET" -backend-config="namespace=$NAMESPACE" -backend-config="region=$TF_VAR_region"
       # Plan once and apply that exact plan. The plan file stays on the ephemeral
       # runner because it can contain sensitive values.

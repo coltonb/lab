@@ -12,4 +12,4 @@ GitHub Actions applies them.
 | --- | --- |
 | `terraform/` | Oracle VM and network, Cloudflare tunnel, DNS and WAF rule |
 | `.github/workflows/` | Checks on pull requests, apply from `main` |
-| `docs/` | [Setup and operation](docs/setup.md) |
+| `docs/` | [Setup and operation](docs/2026-12-24-setup.md) |

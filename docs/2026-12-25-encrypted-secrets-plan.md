@@ -17,11 +17,10 @@ so the ciphertext has to resist being copied now and decrypted later.
 - **Random secrets can be generated straight into `age`** without being printed.
   If Claude runs that command, not seeing the value is a habit, not a guarantee:
   it passes through Claude's machine.
-- **The guarantee is only as strong as review of `main`.** Claude writes code
-  that runs with these secrets, and root on a box can read its private key. The
-  ruleset requires a pull request with **0 approvals** and auto-merge is
-  allowed, so any credential with write access can merge. See
-  [open questions](#open-questions).
+- **Write access controls the VMs, and this is accepted.** A pull request needs
+  0 approvals, so any credential with write access can merge, and root on a box
+  can read its private key. "Claude cannot read secrets" therefore rests on
+  what Claude does, not on anything that stops it.
 - **Public forever:** variable names, app names, value lengths (ciphertext size
   grows byte for byte) and when each was rotated.
 - **No proof of origin.** The recipient is public, so anyone can make a valid
@@ -315,16 +314,12 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
 
 ## Open questions
 
-1. **Who can merge?** Should `main` require your approval, or should Claude's
-   access be unable to merge? GitHub does not let you approve your own pull
-   request, so this depends on whose identity Claude pushes as. Without one of
-   these, "Claude cannot read secrets" rests on Claude not merging.
-2. **A recovery key?** A second, offline recipient would let you recover values
+1. **A recovery key?** A second, offline recipient would let you recover values
    after a rebuild, but would be one more key that opens all history. This plan
    has none.
-3. **Which alerting service,** and where should alerts go: email, Discord or a
+2. **Which alerting service,** and where should alerts go: email, Discord or a
    phone?
-4. **age updates.** Dependabot will not see the pinned binary. Is updating it by
+3. **age updates.** Dependabot will not see the pinned binary. Is updating it by
    hand, like Terraform, acceptable?
-5. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
+4. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
    `-pq`.

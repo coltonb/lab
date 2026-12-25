@@ -63,7 +63,7 @@ jobs:
         run: |
           umask 077
           mkdir -p ~/.oci
-          printf '%s\n' "$PRIVATE_KEY" > ~/.oci/key.pem
+          printf '%s\\n' "$PRIVATE_KEY" > ~/.oci/key.pem
           cat > ~/.oci/config <<CFG
           [DEFAULT]
           user=$USER_OCID

@@ -22,3 +22,16 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # Source in apps/adonis. No ports: it only connects out to Discord.
+  adonis:
+    image: ghcr.io/coltonb/adonis:655c05b8485aff72a32d186122a4e4af4d0e1ae0@sha256:32424079844b0b70dbf9cd14af5f8558bcd98edbb87b3fc5a6317c595d3b1714
+    env_file: /etc/lab/adonis.env
+    restart: unless-stopped
+    read_only: true
+    # For the healthcheck's heartbeat file.
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m

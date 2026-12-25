@@ -1,8 +1,9 @@
 # Reconciling hand-made state on the VMs: plan
 
 Status: nothing here is implemented. Tracked in
-[#27](https://github.com/coltonb/lab/issues/27) (the Discord token) and
-[#25](https://github.com/coltonb/lab/issues/25) (alerts and logs).
+[#29](https://github.com/coltonb/lab/issues/29), with the Discord token in
+[#27](https://github.com/coltonb/lab/issues/27) and alerts and logs in
+[#25](https://github.com/coltonb/lab/issues/25).
 
 The owner has no SSH, so anything left on a box by hand, or by an older version
 of this repo, has to be changed or removed by the box itself, from `main`, and

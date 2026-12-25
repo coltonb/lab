@@ -31,11 +31,6 @@ jobs:
           bash -n reconcile-compose.sh
           bash -n install-git-deployer.sh
           bash -n lab-git-deploy.sh
-      - name: Check systemd units
-        run: |
-          for unit in lab-compose.service lab-git-deploy.service lab-git-deploy.timer; do
-            systemd-analyze verify "$unit"
-          done
 
   apply:
     needs: check

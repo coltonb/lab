@@ -16,6 +16,8 @@ Before every commit, run `just check-changed` and fix what it reports. It checks
 the areas touched by your uncommitted and new files. Don't skip the git hook
 with `--no-verify`. If `just` isn't installed, install the tools first.
 
+Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
+
 ## Principles
 
 - Spend no money. Use free tiers only.

@@ -43,8 +43,9 @@ install_tools() (
   # poller has none. A separate one also keeps gh away from anyone's login.
   export HOME=$aqua_root/home
   install -d -m 0755 "$HOME"
-  bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
-  "$aqua_root/bootstrap/aqua" install
+  # Time limits, because apps and the tunnel deploy only after this returns.
+  timeout 3m bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
+  timeout 3m "$aqua_root/bootstrap/aqua" install
   "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
 )
 

@@ -1,4 +1,16 @@
 # Tools for development and CI. The VMs install only the imported ones.
+#
+# Install (Linux; on macOS, `brew install aqua`, then only the last command):
+#   bash deploy/agent/install-aqua.sh ~/.local/bin
+#   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$PATH"
+#   aqua install
+# A sandbox limited to this repo on GitHub gets a 403 checking build
+# attestations. There, set AQUA_DISABLE_GITHUB_ARTIFACT_ATTESTATION=true. CI
+# checks them, and the committed checksums are still required.
+#
+# After changing a version, update both checksum files:
+#   aqua update-checksum -prune
+#   AQUA_CONFIG="$PWD/deploy/agent/aqua.yaml" aqua update-checksum -prune
 checksum:
   enabled: true
   require_checksum: true

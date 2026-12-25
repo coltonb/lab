@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks that a pull request title follows Conventional Commits:
 # https://www.conventionalcommits.org
+# The title must also be all lowercase.
 # Squash merges use the title as the commit message on main.
 #
 # Usage: check-conventional-commits.sh <pr-title>
@@ -20,9 +21,9 @@ while [[ $subject =~ $revert ]]; do
   subject=${BASH_REMATCH[2]}
 done
 
-if [[ ! $subject =~ $pattern ]]; then
+if [[ ! $subject =~ $pattern || $subject =~ [[:upper:]] ]]; then
   echo "::error::PR title does not follow Conventional Commits: $title"
-  echo "Use <type>(optional scope): <description>, with a type of: ${types//|/, }."
+  echo "Use <type>(optional scope): <description>, in lowercase, with a type of: ${types//|/, }."
   exit 1
 fi
 echo "The PR title follows Conventional Commits."

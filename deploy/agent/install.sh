@@ -8,6 +8,8 @@ bin_dir=${LAB_BIN_DIR:-/usr/local/sbin}
 unit_dir=${LAB_UNIT_DIR:-/etc/systemd/system}
 host_file=${LAB_HOST_FILE:-/etc/lab/host}
 token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
+aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
+tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
 
 src=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -30,6 +32,21 @@ install_files() {
   put 0644 "$src/lab-deploy.timer" "$unit_dir/lab-deploy.timer"
   systemctl daemon-reload
 }
+
+# Install the tools in aqua.yaml, checked against aqua-checksums.json and, where
+# a release has one, its GitHub build attestation. Installed tools are not
+# downloaded again. A subshell, so that these variables stay in here.
+install_tools() (
+  export AQUA_ROOT_DIR=$aqua_root AQUA_CONFIG=$src/aqua.yaml
+  export AQUA_ENFORCE_CHECKSUM=true AQUA_ENFORCE_REQUIRE_CHECKSUM=true
+  # aqua checks attestations with gh, which needs a home directory, and the
+  # poller has none. A separate one also keeps gh away from anyone's login.
+  export HOME=$aqua_root/home
+  install -d -m 0755 "$HOME"
+  bash "$src/install-aqua.sh" "$aqua_root/bootstrap"
+  "$aqua_root/bootstrap/aqua" install
+  "$aqua_root/bootstrap/aqua" cp -o "$tool_dir" age age-keygen
+)
 
 # Keep the token the box already has, or take it from the container that
 # cloud-init used to start. It only ever passes through a pipe into the file.
@@ -55,6 +72,9 @@ install_token() {
 if [[ ${1-} == --update ]]; then
   install_files
   systemctl try-restart lab-deploy.timer
+  # Last, so that a failed download never holds back a fix to the poller. The
+  # poller retries, and a new VM gets here from its first deploy.
+  install_tools
   exit
 fi
 

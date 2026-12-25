@@ -1,0 +1,12 @@
+# Tools for development and CI. The VMs install only the imported ones.
+checksum:
+  enabled: true
+  require_checksum: true
+  supported_envs: [linux/amd64, linux/arm64, darwin]
+registries:
+  - type: standard
+    ref: v4.610.0
+packages:
+  - import: deploy/agent/aqua.yaml
+  - name: koalaman/shellcheck@v0.11.0
+  - name: hashicorp/terraform@v1.17.3

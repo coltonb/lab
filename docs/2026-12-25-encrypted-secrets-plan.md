@@ -60,15 +60,9 @@ Tested with released binaries:
 Use **age 1.4.0** and pass `age-keygen -pq` anyway. A hybrid file has one
 `mlkem768x25519` header line per recipient.
 
-The VMs cannot use apt for this. Install the release binary with a pinned
-checksum. These are the SHA-256 sums of the tarballs as downloaded on
-2026-12-25; they were **not** checked against the release's Sigsum proofs, so do
-that before pinning them.
-
-```
-63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz
-2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436  age-v1.4.0-linux-arm64.tar.gz
-```
+The VMs cannot use apt for this. aqua installs it, pinned in
+`deploy/agent/aqua.yaml` with committed checksums and a build attestation check
+(see [deploy/README.md](../deploy/README.md#tools)).
 
 ### Layout: one file per variable
 
@@ -185,8 +179,8 @@ ran the new code. So:
 - Add a format number to what the poller records (`<tree> format=2`), so the new
   code re-applies every part once, even if the old code recorded it. Tested: the
   second run re-applied all three.
-- `install.sh` installs age and creates the key **before** it installs the new
-  poller.
+- `install.sh` creates the key once age is installed. A poller that finds no
+  key leaves secrets alone and fails the run.
 - Merge, then confirm on both boxes: `age --version`, the key exists,
   `docker compose version` is new enough, and `/var/lib/lab-deploy/apps` ends in
   `format=2`.
@@ -248,9 +242,7 @@ what lets you reach a box to fix this scheme.
 4. In `main`, check container health, then ping the heartbeat URL or its `/fail`.
 5. Add overrides such as `LAB_KEY_FILE` and `LAB_ENV_DIR` for testing.
 
-`deploy/agent/install.sh` also changes: install pinned age for the box's
-architecture, create the key, then install the poller. A change to the pinned
-version must change something under `deploy/agent/`.
+`deploy/agent/install.sh` also changes: create the key after `install_tools`.
 
 This sketch was run with age 1.4.0: it kept the previous file when one input was
 truncated or multi-line. ShellCheck 0.11.0 passes it.
@@ -309,7 +301,8 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
 - Anything on the VMs: their Compose version, the arm64 age binary, and the
   plan end to end under systemd.
 - The poller tests used stub `docker` and `systemctl` commands.
-- Release checksums against Sigsum proofs.
+- Release checksums against Sigsum proofs. CI checks the GitHub build
+  attestation instead.
 - healthchecks.io behaviour, and Discord's token reset.
 
 ## Open questions
@@ -319,7 +312,5 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
    has none.
 2. **Which alerting service,** and where should alerts go: email, Discord or a
    phone?
-3. **age updates.** Dependabot will not see the pinned binary. Is updating it by
-   hand, like Terraform, acceptable?
-4. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
+3. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with
    `-pq`.

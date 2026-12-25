@@ -1,0 +1,10 @@
+# Tools the VMs need. After a change, update both checksum files (see AGENTS.md).
+checksum:
+  enabled: true
+  require_checksum: true
+  supported_envs: [linux/amd64, linux/arm64]
+registries:
+  - type: standard
+    ref: v4.610.0
+packages:
+  - name: FiloSottile/age@v1.4.0

@@ -30,9 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.3"
+      - uses: ./.github/actions/aqua
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform validate
@@ -43,6 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/aqua
       - run: shellcheck deploy/agent/*.sh
       - name: Check compose files
         # Env files exist only on the boxes, so don't read them.
@@ -50,6 +49,31 @@ jobs:
           for file in deploy/tunnel/compose.yaml deploy/hosts/*/compose.yaml; do
             docker compose -f "$file" config --quiet --no-env-resolution
           done
+
+  # Installs every tool from scratch, so that its checksum and build attestation
+  # are checked here even where an agent session cannot check the attestation.
+  tools:
+    strategy:
+      matrix:
+        # x86 like lab-micro, arm64 like lab.
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the development tools
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash deploy/agent/install-aqua.sh "$RUNNER_TEMP/aqua"
+          "$RUNNER_TEMP/aqua/aqua" install
+      # The real installer, on a throwaway machine. sudo drops the environment,
+      # so like a VM it has no GitHub token.
+      - name: Install the VM tools
+        run: |
+          sudo bash deploy/agent/install.sh --update
+          age --version
 
   conventional-commits:
     runs-on: ubuntu-latest
@@ -66,7 +90,7 @@ jobs:
   required:
     # Without this a failed job would skip this one, which GitHub counts as passing.
     if: always()
-    needs: [adonis, terraform, deploy, conventional-commits]
+    needs: [adonis, terraform, deploy, tools, conventional-commits]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

@@ -9,3 +9,7 @@ Name every file in `docs/` as `YYYY-MM-DD-short-title.md`, for example
   on later edits.
 - Write the title in lowercase, with words separated by hyphens.
 - When you add or rename a doc, update the links to it, including in `README.md`.
+
+## Pull requests
+
+PR titles follow Conventional Commits, e.g. `fix(adonis): handle empty replies`.

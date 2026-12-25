@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Set up pull deploys on this box: sudo bash deploy/agent/install.sh <host>
+# Safe to re-run. The poller calls it with --update when deploy/agent changes.
+set -euo pipefail
+
+# Overridable for testing.
+bin_dir=${LAB_BIN_DIR:-/usr/local/sbin}
+unit_dir=${LAB_UNIT_DIR:-/etc/systemd/system}
+host_file=${LAB_HOST_FILE:-/etc/lab/host}
+token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
+
+src=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+# Replace by rename, so that a running copy keeps reading the old file.
+put() {
+  install -m "$1" "$2" "$3.new"
+  mv -f "$3.new" "$3"
+}
+
+install_files() {
+  # A script that does not parse could never fetch its own fix.
+  bash -n "$src/lab-deploy.sh"
+  put 0755 "$src/lab-deploy.sh" "$bin_dir/lab-deploy"
+  put 0644 "$src/lab-deploy.service" "$unit_dir/lab-deploy.service"
+  put 0644 "$src/lab-deploy.timer" "$unit_dir/lab-deploy.timer"
+  systemctl daemon-reload
+}
+
+# Keep the token the box already has, or take it from the container that
+# cloud-init used to start. It only ever passes through a pipe into the file.
+install_token() {
+  install -d -m 0755 "$(dirname "$token_file")"
+  if [[ ! -s $token_file ]]; then
+    (
+      umask 077
+      docker inspect --type container --format '{{range .Config.Cmd}}{{println .}}{{end}}' cloudflared |
+        awk 'found && !done { printf "%s", $0; done = 1 } $0 == "--token" { found = 1 }' \
+          > "$token_file.new"
+    ) || die "no token in $token_file and no legacy cloudflared container"
+    [[ -s $token_file.new ]] || die "the legacy cloudflared container has no --token argument"
+    mv -f "$token_file.new" "$token_file"
+  fi
+  # The user that the cloudflared image runs as.
+  chown 65532:65532 "$token_file"
+  chmod 0400 "$token_file"
+}
+
+[[ $EUID -eq 0 ]] || die "run as root"
+
+if [[ ${1-} == --update ]]; then
+  install_files
+  systemctl try-restart lab-deploy.timer
+  exit
+fi
+
+host=${1-}
+[[ $host =~ ^[a-z0-9][a-z0-9-]*$ && -f $src/../hosts/$host/compose.yaml ]] ||
+  die "usage: install.sh <host>, where deploy/hosts/<host>/ exists"
+if [[ -s $host_file && $(<"$host_file") != "$host" ]]; then
+  die "this box is already '$(<"$host_file")' (see $host_file); not switching to '$host'"
+fi
+command -v git >/dev/null || die "git is not installed"
+docker compose version >/dev/null || die "docker compose is not installed"
+systemctl enable --now docker
+
+install_token
+install -d -m 0755 "$(dirname "$host_file")"
+echo "$host" > "$host_file"
+install_files
+systemctl enable lab-deploy.timer
+systemctl restart lab-deploy.timer
+
+# systemd runs the first deploy, so it finishes even if this SSH session drops.
+echo "Installed. Deploying now; it is safe to disconnect."
+systemctl start lab-deploy.service ||
+  die "the first deploy failed; see journalctl -u lab-deploy (the timer will retry)"
+echo "Deployed."

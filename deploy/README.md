@@ -1,0 +1,112 @@
+# What runs on the VMs
+
+Each VM pulls public `main` every 15 minutes (plus up to 5 minutes of jitter)
+and applies only what belongs to it. Nothing connects in to deploy.
+
+| Path | Applied to | Compose project |
+| --- | --- | --- |
+| `agent/` | both: the poller and its systemd units | none |
+| `tunnel/` | both: `cloudflared` | `lab-tunnel` |
+| `hosts/lab/` | the Arm VM | `lab-apps` |
+| `hosts/lab-micro/` | the AMD micro VM | `lab-apps` |
+
+The box's name is in `/etc/lab/host`. The poller (`agent/lab-deploy.sh`) keeps a
+git tree hash for each of its three parts in `/var/lib/lab-deploy/`. A part is
+applied when its hash changes and recorded only once that works, so a failure is
+retried at the next run without holding back the other parts. Other commits,
+such as docs, change nothing.
+
+## Trust boundary
+
+The poller runs as root. **Anyone who can merge to `main` gets root on both
+VMs**, and changes under `deploy/` do **not** wait for the `production`
+approval that Terraform does.
+
+## Add an app
+
+Add a service to `hosts/<box>/compose.yaml` in a pull request.
+
+- Pin the image as `tag@digest`. `lab` is arm64, `lab-micro` is x86.
+- Give it a `healthcheck`. Without one, a crash-looping container can be
+  recorded as a successful deploy.
+- Set `mem_limit`, and publish ports on `127.0.0.1` only.
+- Use published images. The deploy does not rebuild a `build:` service when its
+  source changes.
+- Compose does not notice edits inside a mounted file. Change the service
+  definition too, for example a label.
+- To give it a hostname, see the `sites` variable (`lab`) or the tunnel
+  ingress in `terraform/micro.tf` (`lab-micro`).
+
+Removing a service from the file removes its container.
+
+### Secrets
+
+Keep them in a root-only file on the box, never in the repo:
+
+```sh
+sudo install -m 0600 /dev/null /etc/lab/<app>.env
+sudoedit /etc/lab/<app>.env
+```
+
+and reference it with `env_file: /etc/lab/<app>.env`. Create the file before
+merging. Editing it later does not trigger a deploy; see "Apply again" below.
+
+## Install
+
+New VMs run the installer from cloud-init. VMs that already exist need it once,
+after this is on `main`. Do `lab-micro` first and check its site before `lab`.
+Over SSH:
+
+```sh
+git clone https://github.com/coltonb/lab.git
+sudo bash lab/deploy/agent/install.sh lab-micro   # on the other box: lab
+```
+
+The installer copies the tunnel token from the old `cloudflared` container to
+`/etc/cloudflared/token`, then starts the first deploy under systemd, which
+carries on if your SSH session drops. The new tunnel starts next to the old one,
+and the old one is removed only once the new one is connected. If it never
+connects, the old one stays. The old `hello` container holds port 8080, so it is
+removed just before the new one starts, and its site is briefly down.
+
+Running the installer again is safe. It refuses to change a box's name.
+
+### Then rotate the tunnel tokens
+
+The old token was on a command line and is still in instance metadata. For each
+tunnel, rotate the token in the Cloudflare dashboard, then on its box:
+
+```sh
+read -rs TOKEN   # paste the new token, then Enter
+printf %s "$TOKEN" | sudo install -o 65532 -g 65532 -m 0400 /dev/stdin /etc/cloudflared/token
+unset TOKEN
+sudo docker restart lab-tunnel-cloudflared-1
+```
+
+## Status and logs
+
+```sh
+systemctl status lab-deploy            # "failed" if the last run failed
+systemctl list-timers lab-deploy.timer
+journalctl -u lab-deploy
+sudo docker compose -p lab-apps ps
+sudo docker compose -p lab-tunnel logs
+```
+
+Deploy now instead of waiting: `sudo systemctl start lab-deploy`.
+
+Apply again although nothing changed on `main` (`apps`, `tunnel` or `agent`):
+
+```sh
+sudo rm /var/lib/lab-deploy/apps
+sudo systemctl start lab-deploy
+```
+
+## Roll back
+
+Revert the commit on `main`. The boxes pick it up at the next run. This also
+works when a bad change took a tunnel down, because the boxes pull directly from
+GitHub.
+
+The exception is a change to `agent/` that stops the poller itself from working.
+Revert it, then on each box update the clone and run the installer again.

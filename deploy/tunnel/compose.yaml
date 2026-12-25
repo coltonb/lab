@@ -1,0 +1,29 @@
+# cloudflared only, on both boxes. It is its own compose project so that app
+# deploys never touch it.
+name: lab-tunnel
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    # Metrics are off the default ports, which another cloudflared may hold.
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20299 run --token-file /etc/cloudflared/token
+    user: "65532:65532"
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    volumes:
+      - type: bind
+        source: /etc/cloudflared
+        target: /etc/cloudflared
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      # Succeeds once there is a connection to Cloudflare.
+      test: [CMD, cloudflared, tunnel, --metrics, "127.0.0.1:20299", ready]
+      interval: 10s
+      timeout: 5s
+      retries: 6

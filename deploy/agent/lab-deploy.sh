@@ -16,7 +16,12 @@ state=${LAB_STATE_DIR:-/var/lib/lab-deploy}
 host_file=${LAB_HOST_FILE:-/etc/lab/host}
 lock=${LAB_LOCK:-/run/lock/lab-deploy.lock}
 wait_timeout=${LAB_WAIT_TIMEOUT:-180}
-key_file=${LAB_KEY_FILE:-/etc/lab/age.key}
+# In memory only: the box unwraps it again after a reboot.
+key_file=${LAB_KEY_FILE:-/run/lab/age.key}
+block_metadata=${LAB_BLOCK_METADATA:-/usr/local/sbin/lab-block-metadata}
+metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
+# The OCI command line, to unwrap the key with this box's identity.
+oci_image=${LAB_OCI_IMAGE:-ghcr.io/oracle/oci-cli@sha256:5ad53f08cbad4a1ea3656b522added41b2db9c9e1ad4cb5aca6823cb30f9c813}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
 heartbeat_file=${LAB_HEARTBEAT_FILE:-/etc/lab/heartbeat-url}
 
@@ -51,6 +56,40 @@ apply_tunnel() {
   fi
 }
 
+# True if this box holds the private half of deploy/age.recipient.
+have_key() {
+  [[ -s $key_file ]] &&
+    [[ $(age-keygen -y "$key_file" 2>/dev/null) == "$(cat "$checkout/deploy/age.recipient" 2>/dev/null)" ]]
+}
+
+# Unwrap the age key that all boxes share, if one is committed and this box does
+# not have it yet. OCI allows this to the VMs' own identities.
+ensure_key() {
+  local wrapped=$checkout/deploy/age.key.kms tags key_id endpoint tmp
+  [[ -f $wrapped ]] || return 0
+  ! have_key || return 0
+  # Terraform puts the KMS key and its endpoint in the VM's tags.
+  tags=$(curl --fail --silent --show-error --max-time 10 \
+    --header 'Authorization: Bearer Oracle' "$metadata_url/instance/") || return 1
+  read -r key_id endpoint < <(python3 -I -c 'import json, sys
+tags = json.load(sys.stdin)["freeformTags"]
+print(tags["lab-kms-key"], tags["lab-kms-endpoint"])' <<<"$tags") || return 1
+  install -d -m 0700 "$(dirname "$key_file")" || return 1
+  timeout 10m docker pull --quiet "$oci_image" >/dev/null || return 1
+  tmp=$(mktemp "$key_file.XXXXXX") || return 1
+  # The time limit is inside the container, which would outlive a stopped client.
+  if docker run --rm --network host --memory 256m --entrypoint timeout "$oci_image" -k 10 120 \
+    oci --auth instance_principal --endpoint "$endpoint" kms crypto decrypt \
+    --key-id "$key_id" --ciphertext "$(<"$wrapped")" --query data.plaintext --raw-output |
+    base64 -d > "$tmp" && chmod 0400 "$tmp" && mv -f "$tmp" "$key_file" && have_key; then
+    echo "Unwrapped the age key."
+    return 0
+  fi
+  rm -f "$tmp" "$key_file"
+  echo "ERROR: could not unwrap deploy/age.key.kms." >&2
+  return 1
+}
+
 # assemble_env <secrets dir of one app> <env file> <key>
 # Writes NAME=value for each NAME.age, or leaves the env file as it was.
 assemble_env() (
@@ -75,15 +114,10 @@ assemble_env() (
 # Turn hosts/<host>/secrets/<app>/*.age into <env_dir>/<app>.env. One app's
 # failure leaves its last good file and does not stop the others.
 apply_secrets() {
-  local secrets=$checkout/deploy/hosts/$host/secrets dir app out recipient failed=0
+  local secrets=$checkout/deploy/hosts/$host/secrets dir app out failed=0
   if [[ -d $secrets ]]; then
-    if [[ ! -s $key_file ]]; then
-      echo "ERROR: no key at $key_file; leaving env files as they are." >&2
-      return 1
-    fi
-    recipient=$(age-keygen -y "$key_file") || return 1
-    if [[ $recipient != "$(cat "$checkout/deploy/hosts/$host/age.recipient" 2>/dev/null)" ]]; then
-      echo "ERROR: hosts/$host/age.recipient does not match $key_file; leaving env files as they are." >&2
+    if ! have_key; then
+      echo "ERROR: no key for deploy/age.recipient; leaving env files as they are." >&2
       return 1
     fi
     install -d -m 0700 "$env_dir" || return 1
@@ -205,6 +239,13 @@ main() {
 
   local failed=0
   apply agent deploy/agent || failed=1
+  # Before any container starts, and before the box asks for the key.
+  if bash "$block_metadata"; then
+    ensure_key || failed=1
+  else
+    echo "ERROR: could not block the metadata service; not unwrapping the key." >&2
+    failed=1
+  fi
   apply tunnel deploy/tunnel || failed=1
   apply apps "deploy/hosts/$host" || failed=1
   check_health || failed=1

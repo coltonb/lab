@@ -1,0 +1,12 @@
+[Unit]
+Description=Block containers from the instance metadata service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lab-block-metadata
+
+[Install]
+WantedBy=docker.service

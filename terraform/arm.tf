@@ -14,6 +14,7 @@ resource "oci_core_instance" "lab" {
   availability_domain = data.oci_identity_availability_domains.all.availability_domains[var.availability_domain_index].name
   display_name        = "lab"
   shape               = "VM.Standard.A1.Flex"
+  freeform_tags       = local.node_tags
 
   # The Always Free ceiling. Do not raise.
   shape_config {

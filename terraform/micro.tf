@@ -76,6 +76,7 @@ resource "oci_core_instance" "micro" {
   availability_domain = local.micro_ads[0]
   display_name        = "lab-micro"
   shape               = local.micro_shape
+  freeform_tags       = local.node_tags
 
   source_details {
     source_type             = "image"

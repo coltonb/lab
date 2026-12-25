@@ -4,7 +4,7 @@ Status: step 1 of the [rollout](#rollout) is implemented. No secret is encrypted
 
 Secrets for `lab` and `lab-micro` move into this repo as
 [age](https://github.com/FiloSottile/age) ciphertext, encrypted to a
-post-quantum key that exists only on the box that uses them. The repo is public,
+post-quantum key that all boxes share. The repo is public,
 so the ciphertext has to resist being copied now and decrypted later.
 
 ## What this does and does not give you
@@ -30,18 +30,17 @@ so the ciphertext has to resist being copied now and decrypted later.
 
 **Git history.** Today a bad merge to `main` is already root on both VMs. Under
 this plan it can also copy a box's private key, which opens every value ever
-encrypted to that box, including rotated and deleted ones. Separate keys per box
-limit this to one box's history. Re-encrypting does not help, because the old
+encrypted to it, including rotated and deleted ones. The boxes share one key, so
+that each is replaceable, and either one exposes the other's secrets. Re-encrypting does not help, because the old
 ciphertext stays in clones and forks. **The fix is to revoke the credentials.**
-If a box key may have leaked, make a new key and reissue every secret that box
-ever had.
+If the key may have leaked, make a new one and reissue every secret it ever
+opened.
 
-**A swapped recipient.** A merged change to a box's `age.recipient` would make
+**A swapped recipient.** A merged change to `deploy/age.recipient` would make
 you encrypt your next secret to someone else's key. The encrypt script must
 compare it with a hash you keep outside the repo, and refuse if they differ.
 
-The key also sits on the boot volume, so whoever controls the OCI tenancy can
-get it.
+Whoever controls the OCI tenancy can unwrap the key.
 
 ## Design
 
@@ -67,15 +66,16 @@ The VMs cannot use apt for this. aqua installs it, pinned in
 ### Layout: one file per variable
 
 ```
-deploy/hosts/lab/age.recipient                         public key of this box
+deploy/age.recipient                                   public key, for all boxes
+deploy/age.key.kms                                     private key, wrapped by KMS
 deploy/hosts/lab/secrets/adonis/DISCORD_TOKEN.age      one value, binary age
-/etc/lab/age.key                                       on the box only, root 0400
+/run/lab/age.key                                       unwrapped on the box, in memory
 /etc/lab/env/adonis.env                                assembled on the box, root 0600
 ```
 
 Each variable rotates on its own, and a diff shows which one changed. The files
 are inside `deploy/hosts/<box>/`, so changing one changes the `apps` tree hash.
-A ciphertext for one box cannot be decrypted on the other.
+Moving an app to another box needs no re-encryption.
 
 The compose file reads the assembled file literally:
 
@@ -119,26 +119,20 @@ replaces the running container, which then fails its healthcheck; nothing rolls
 it back. In a test with an unhealthy app beside a healthy one, `up --wait` still
 applied the healthy one's change and exited 1.
 
-### Keys, missing keys and rebuilds
+### The key and KMS
 
-`install.sh` creates `/etc/lab/age.key` with `age-keygen -pq` if it does not
-exist, and never overwrites it. You read the public half over SSH with
-`sudo age-keygen -y /etc/lab/age.key` and commit it as `age.recipient`.
+One age key serves every box, so that each is a replaceable node. An OCI KMS key
+(AES-256, software-protected, free) wraps it, and the wrapped copy is committed.
+Terraform creates the KMS key and lets the VMs use it by their instance
+identity. `deploy/new-key.sh`, run once in OCI Cloud Shell, makes the age key.
 
-Before decrypting, the poller checks that the key exists and that its public
-half matches the committed `age.recipient`. If not, it changes no env file,
-fails the run and alerts.
+A box that lacks the key unwraps it, so a replacement needs no manual step. It
+holds the key in memory only. Containers are blocked from the instance metadata
+service, without which any of them could unwrap the public copy.
 
-There is no backup of a box key. After a rebuild or a lost key:
-
-1. `install.sh` makes a new key. The tunnel deploys as usual; apps with secrets
-   fail until step 3.
-2. Commit the new recipient.
-3. Re-encrypt every secret for that box, from your password manager or by
-   reissuing it.
-
-So keep each externally issued value in a password manager, or be ready to
-reissue it.
+Losing the KMS key means making a new age key and re-encrypting every secret, so
+Terraform refuses to destroy it. Keep externally issued values in a password
+manager, or be ready to reissue them.
 
 ### Adding and rotating
 
@@ -179,22 +173,22 @@ ran the new code. So:
 - Add a format number to what the poller records (`<tree> format=2`), so the new
   code re-applies every part once, even if the old code recorded it. Tested: the
   second run re-applied all three.
-- `install.sh` creates the key once age is installed. A poller that finds no
-  key leaves secrets alone and fails the run.
-- Merge, then confirm on both boxes: `age --version`, the key exists,
+- A poller that finds no key leaves secrets alone and fails the run.
+- Merge and approve the Terraform apply. Confirm on both boxes: `age --version`,
   `docker compose version` is new enough, and `/var/lib/lab-deploy/apps` ends in
   `format=2`.
+- Make the key with `deploy/new-key.sh`, merge it, and confirm both boxes have
+  `/run/lab/age.key`.
 - Set up alerting and check that a forced failure reaches you.
 
 **Step 2: ciphertext.**
 
-1. Commit both recipients.
-2. Add the CI checks and `secret.sh`.
-3. Reset the Discord token, encrypt it, and point adonis at
+1. Add the CI checks and `secret.sh`.
+2. Reset the Discord token, encrypt it, and point adonis at
    `/etc/lab/env/adonis.env`. The old value has been in a plaintext file, so
    start the new scheme with a new one.
-4. Once adonis is healthy, delete `/etc/lab/adonis.env`.
-5. Update the "Secrets" section of [deploy/README.md](../deploy/README.md).
+3. Once adonis is healthy, delete `/etc/lab/adonis.env`.
+4. Update the "Secrets" section of [deploy/README.md](../deploy/README.md).
 
 `lab-micro` has no app secrets today, so it can wait for a real one.
 
@@ -235,14 +229,14 @@ what lets you reach a box to fix this scheme.
 1. Record `<tree> format=2` instead of the bare tree hash.
 2. Add `assemble_env <dir> <out> <key>` (sketch below).
 3. In `apply_apps`, before `compose`: check the key against
-   `hosts/$host/age.recipient`, assemble each app, remove env files with no
+   `deploy/age.recipient`, assemble each app, remove env files with no
    directory, and remember any failure. Still run `compose up`, then return
    non-zero if anything failed. `set -e` is off in this function, so check every
    step.
 4. In `main`, check container health, then ping the heartbeat URL or its `/fail`.
 5. Add overrides such as `LAB_KEY_FILE` and `LAB_ENV_DIR` for testing.
 
-`deploy/agent/install.sh` also changes: create the key after `install_tools`.
+`deploy/agent/install.sh` also changes: install the metadata block.
 
 This sketch was run with age 1.4.0: it kept the previous file when one input was
 truncated or multi-line. ShellCheck 0.11.0 passes it.
@@ -277,7 +271,7 @@ prints file names only, never matching text, because logs are public:
 2. Each is a binary age file whose header lines are all `-> mlkem768x25519`.
    This checks the ciphertext itself, so it rejects classic recipients however
    the file was made.
-3. Each `age.recipient` is one line starting `age1pq1`.
+3. `deploy/age.recipient` is one line starting `age1pq1`.
 4. No tracked file is named `*.env`, or contains
    `AGE-SECRET-KEY-(PQ-)?1` followed by a key.
 
@@ -303,13 +297,13 @@ In the `deploy` job, extend `shellcheck` to the new scripts. `terraform.yml` and
 - The poller tests used stub `docker` and `systemctl` commands.
 - Release checksums against Sigsum proofs. CI checks the GitHub build
   attestation instead.
+- Anything against real OCI: the policy, the tags and unwrapping the key.
 - healthchecks.io behaviour, and Discord's token reset.
 
 ## Open questions
 
-1. **A recovery key?** A second, offline recipient would let you recover values
-   after a rebuild, but would be one more key that opens all history. This plan
-   has none.
+1. **Is the OCI command line light enough?** Its image is 1.2 GB, and
+   `lab-micro` has 1 GB of memory.
 2. **Which alerting service,** and where should alerts go: email, Discord or a
    phone?
 3. **Is 1.4.0 old enough?** It came out on 2026-12-01. 1.3.2 also works with

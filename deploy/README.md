@@ -32,14 +32,14 @@ retries; apps and the tunnel still deploy.
 
 ## Secrets key
 
-Each box has its own age key in `/etc/lab/age.key`, made by the installer and
-never copied off. Its public half, to encrypt to:
+All boxes share one age key. It is in the repo as `age.key.kms`, wrapped by a
+KMS key that only these VMs may use (`terraform/kms.tf`), with its public half
+in `age.recipient`. A box unwraps it into `/run/lab/age.key` when it needs it, so
+a replacement box needs nothing copied to it. Containers are blocked from the
+instance metadata service, which is what would let them unwrap it too.
 
-```sh
-sudo age-keygen -y /etc/lab/age.key
-```
-
-Nothing is encrypted to it yet. See
+To make the key, once Terraform has created the KMS key, follow the comment at
+the top of `new-key.sh`. Nothing is encrypted to it yet. See
 [the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
 
 ## Alerts

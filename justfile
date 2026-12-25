@@ -1,0 +1,71 @@
+# `just` lists the recipes. Install the tools first: see aqua.yaml.
+
+[private]
+default:
+    @just --list
+
+# Check the areas these files belong to, or everything if none are given.
+[positional-arguments]
+check *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if (($# == 0)); then
+      mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
+      set -- "${files[@]}"
+    fi
+
+    adonis='' compose='' just='' lefthook='' terraform=''
+    scripts=()
+    for file in "$@"; do
+      file=${file#./}
+      case $file in
+        apps/adonis/*.md) ;;
+        apps/adonis/*) adonis=1 ;;
+        deploy/*compose.yaml) compose=1 ;;
+        justfile) just=1 ;;
+        lefthook.yml) lefthook=1 ;;
+        terraform/*) terraform=1 ;;
+        # Deleted files are listed too.
+        *.sh) if [[ -f $file ]]; then scripts+=("$file"); fi ;;
+      esac
+    done
+
+    run() {
+      echo "+ $*"
+      "$@"
+    }
+
+    if [[ $just ]]; then
+      run just --fmt --check
+    fi
+    if [[ $lefthook ]]; then
+      run lefthook validate
+    fi
+    if ((${#scripts[@]})); then
+      run shellcheck "${scripts[@]}"
+    fi
+    if [[ $compose ]]; then
+      for file in deploy/tunnel/compose.yaml deploy/hosts/*/compose.yaml; do
+        # Env files exist only on the boxes, so don't read them.
+        run docker compose -f "$file" config --quiet --no-env-resolution
+      done
+    fi
+    if [[ $terraform ]]; then
+      run terraform -chdir=terraform fmt -check -recursive
+      run terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+      run terraform -chdir=terraform validate
+    fi
+    if [[ $adonis ]]; then
+      if [[ ! apps/adonis/node_modules/.package-lock.json -nt apps/adonis/package-lock.json ]]; then
+        run npm --prefix apps/adonis ci
+      fi
+      run npm --prefix apps/adonis run build -- --noEmit
+    fi
+
+# Check what is staged for commit.
+check-staged:
+    @git diff --cached --name-only --no-renames -z | xargs -0 -r just check
+
+# Check everything that differs from the last commit, including new files.
+check-changed:
+    @{ git diff HEAD --name-only --no-renames -z; git ls-files -z --others --exclude-standard; } | xargs -0 -r just check

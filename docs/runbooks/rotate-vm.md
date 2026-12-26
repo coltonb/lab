@@ -8,10 +8,12 @@ It keeps the tunnel token. If the VM was compromised, also
 [rotate the token](rotate-tunnel-token.md), the [age key](age-key.md) and every
 [secret](add-secret.md).
 
-**Tried on `lab-micro`, not on `lab`.** Do one VM at a time. Until the new VM
-finishes installing, Cloudflare shows error 1033: that is normal, so don't run
-the workflow again or change the token. The only run so far took about 13
-minutes, so don't count on that figure.
+**Tried on `lab-micro`, not on `lab`.** Do one VM at a time.
+
+- Until the new VM finishes installing, Cloudflare shows error 1033. That is
+  normal: don't run the workflow again or change the token.
+- Successful run: `lab-micro`, 2026-12-26. The tunnel was connected again about
+  13 minutes after the old VM was terminated.
 
 ## Before you start
 

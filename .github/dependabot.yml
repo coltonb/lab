@@ -30,6 +30,14 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # The Rust version in rust-toolchain.toml.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
   # The pnpm workspace, apps included. Review closely what ends up in the page
   # that encrypts secrets.
   - package-ecosystem: npm

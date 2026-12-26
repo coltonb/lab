@@ -30,8 +30,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # The pnpm workspace, apps included. Review closely what ends up in the page
+  # that encrypts secrets.
   - package-ecosystem: npm
-    directory: /apps/adonis
+    directory: /
     schedule:
       interval: weekly
     commit-message:
@@ -39,14 +41,6 @@ updates:
       include: scope
   - package-ecosystem: docker
     directory: /apps/adonis
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: chore
-      include: scope
-  # What ends up in the page that encrypts secrets: review these closely.
-  - package-ecosystem: npm
-    directory: /apps/github-pages
     schedule:
       interval: weekly
     commit-message:

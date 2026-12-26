@@ -1,3 +1,4 @@
 test:
-    [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
-    npm run build -- --noEmit
+    grep -q "pnpm@$(pnpm --version)\$" Dockerfile
+    pnpm install --frozen-lockfile --reporter=silent
+    pnpm run build --noEmit

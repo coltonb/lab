@@ -3,7 +3,13 @@ name: adonis
 on:
   push:
     branches: [main]
-    paths: ["apps/adonis/**", ".github/workflows/adonis.yml"]
+    paths:
+      - apps/adonis/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .dockerignore
+      - .github/workflows/adonis.yml
   workflow_dispatch:
 
 permissions:
@@ -28,7 +34,7 @@ jobs:
         run: |
           docker build \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --tag "$IMAGE:$GITHUB_SHA" apps/adonis
+            --tag "$IMAGE:$GITHUB_SHA" --file apps/adonis/Dockerfile .
       - name: Push
         env:
           TOKEN: ${{ github.token }}

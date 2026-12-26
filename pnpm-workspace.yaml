@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+
+# Dependencies' install scripts don't run: what ends up in the page that
+# encrypts secrets sees them. esbuild works without its own.
+allowBuilds:
+  esbuild: false

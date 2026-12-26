@@ -11,7 +11,7 @@ dependencies few, and review changes to them.
 ## Run locally
 
 ```sh
-npm ci --ignore-scripts
-npm test              # needs age on PATH
-npm run build         # writes dist/
+pnpm install --ignore-scripts
+pnpm test             # needs age on PATH
+pnpm run build        # writes dist/
 ```

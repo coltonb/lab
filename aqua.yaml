@@ -24,6 +24,5 @@ packages:
   - name: koalaman/shellcheck@v0.11.0
   - name: hashicorp/terraform@v1.17.3
   - name: casey/just@1.60.0
+  - name: pnpm/pnpm@v12.31.0
   - name: evilmartians/lefthook@v2.3.3
-  - name: oxc-project/oxc/oxfmt@oxfmt_v0.84.0
-  - name: oxc-project/oxc/oxlint@oxlint_v1.99.0

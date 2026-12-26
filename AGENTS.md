@@ -8,7 +8,8 @@ subject, e.g. `fix(adonis): handle empty replies`.
 ## Tools
 
 Command-line tools are pinned in `aqua.yaml`; its comments say how to install
-and update them. Python tools are in `pyproject.toml`, run with `uv run`.
+and update them. Python tools are in `pyproject.toml`, run with `uv run`,
+and JavaScript ones in `package.json`, run with `pnpm exec`.
 
 ## Checks
 

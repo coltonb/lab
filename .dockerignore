@@ -1,0 +1,8 @@
+# For apps/adonis/Dockerfile, the only image built here: send only what it copies.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/adonis/package.json
+!apps/adonis/tsconfig.json
+!apps/adonis/src

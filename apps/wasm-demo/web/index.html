@@ -13,10 +13,11 @@
     <script type="module" src="main.js"></script>
   </head>
   <body>
+    <p><a href="../">All apps</a></p>
     <h1>Rust WASM demo</h1>
-    <p>The Mandelbrot set, computed by Rust on this device. Tap to zoom in.</p>
-    <canvas id="canvas" width="600" height="600" aria-label="The Mandelbrot set"></canvas>
-    <button id="reset" type="button">Reset</button>
+    <p>An endless zoom into the Mandelbrot set, drawn by Rust on this device.</p>
+    <canvas id="canvas" width="360" height="360" aria-label="The Mandelbrot set"></canvas>
+    <button id="pause" type="button">Pause</button>
     <p id="message" role="status">Loading…</p>
   </body>
 </html>

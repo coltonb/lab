@@ -1,6 +1,6 @@
 # wasm-demo
 
-A Mandelbrot explorer in Rust, compiled to WebAssembly, at
+An endless Mandelbrot zoom in Rust, compiled to WebAssembly, at
 <https://coltonb.github.io/lab/wasm/>. It is a member of the repo's Cargo
 workspace, so its lock file is at the root.
 

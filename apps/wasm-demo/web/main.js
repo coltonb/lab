@@ -1,54 +1,44 @@
-import init, { escape_steps as escapeSteps } from "./demo.js";
+// Rust computes and draws each frame. This only says when.
+import init, { advance, draw } from "./demo.js";
 
 const canvas = document.getElementById("canvas");
+const button = document.getElementById("pause");
 const message = document.getElementById("message");
 const context = canvas.getContext("2d");
 
-const start = { x: -0.6, y: 0, width: 3 };
-let view = start;
+let phase = 0;
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last;
 
-function draw() {
-  const { width, height } = canvas;
-  const image = context.createImageData(width, height);
-  const scale = view.width / width;
-  // Deeper zooms need more steps to show any detail.
-  const limit = Math.round(200 + 60 * Math.log2(start.width / view.width));
+function show() {
   const began = performance.now();
-  for (let row = 0; row < height; row++) {
-    const y = view.y + (row - height / 2) * scale;
-    for (let column = 0; column < width; column++) {
-      const x = view.x + (column - width / 2) * scale;
-      const steps = escapeSteps(x, y, limit);
-      const shade = steps === limit ? 0 : Math.sqrt(steps / limit);
-      image.data.set(
-        [255 * shade, 200 * shade ** 2, 255 * Math.sqrt(shade), 255],
-        4 * (row * width + column),
-      );
-    }
-  }
-  context.putImageData(image, 0, 0);
-  const zoom = Math.round(start.width / view.width);
-  message.textContent = `${zoom}× zoom, drawn in ${Math.round(performance.now() - began)} ms.`;
+  draw(context, canvas.width, phase);
+  message.textContent = `Frame drawn in ${Math.round(performance.now() - began)} ms.`;
+}
+
+function frame(now) {
+  if (!playing) return;
+  // A slow or hidden page resumes where it was instead of jumping ahead.
+  if (last !== undefined) phase = advance(phase, Math.min(now - last, 100) / 1000);
+  last = now;
+  show();
+  requestAnimationFrame(frame);
+}
+
+function play() {
+  button.textContent = playing ? "Pause" : "Play";
+  last = undefined;
+  if (playing) requestAnimationFrame(frame);
 }
 
 async function main() {
   await init();
-
-  canvas.addEventListener("click", (event) => {
-    const box = canvas.getBoundingClientRect();
-    const scale = view.width / box.width;
-    view = {
-      x: view.x + (event.clientX - box.left - box.width / 2) * scale,
-      y: view.y + (event.clientY - box.top - box.height / 2) * scale,
-      width: view.width / 4,
-    };
-    draw();
+  button.addEventListener("click", () => {
+    playing = !playing;
+    play();
   });
-  document.getElementById("reset").addEventListener("click", () => {
-    view = start;
-    draw();
-  });
-  draw();
+  show();
+  play();
 }
 
 main().catch((error) => {

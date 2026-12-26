@@ -12,8 +12,6 @@ body {
 canvas {
   display: block;
   width: 100%;
-  cursor: zoom-in;
-  touch-action: manipulation;
 }
 
 button {

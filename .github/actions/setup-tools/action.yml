@@ -1,4 +1,4 @@
-name: aqua
+name: setup-tools
 description: >-
   Put the tools in aqua.yaml on PATH, and set up rustup. Other tools are
   downloaded on first use.

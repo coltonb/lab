@@ -36,7 +36,7 @@ updates:
     # These have to stay on the same version.
     groups:
       wasm-bindgen:
-        patterns: [wasm-bindgen*]
+        patterns: [wasm-bindgen*, web-sys, js-sys]
     schedule:
       interval: weekly
     commit-message:

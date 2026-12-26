@@ -109,9 +109,9 @@ test *modules:
       just "${module%/}/test"
     done
 
-# Lint what is staged for commit.
-lint-staged:
-    @git diff --cached --name-only --no-renames -z | xargs -0 -r just lint
+# Check what is staged for commit.
+check-staged:
+    @git diff --cached --name-only --no-renames -z | xargs -0 -r just check
 
 # Check everything that differs from the last commit, including new files.
 check-changed:

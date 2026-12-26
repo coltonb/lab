@@ -13,9 +13,14 @@ The pull request that caused it.
 ## Verify
 
 The VMs pick it up within about 20 minutes, even if the bad change took a tunnel
-down, because they pull straight from GitHub.
+down, because they pull straight from GitHub. Then
+[check on them](check-vms.md).
 
 ## If it fails
+
+A revert does not undo what a
+[migration](../../deploy/README.md#migrations) did. Add another migration to put
+it back.
 
 A change to `deploy/agent/` can stop the poller, so it never sees the revert.
 There is no fix through git yet ([#29](https://github.com/coltonb/lab/issues/29)). After reverting,

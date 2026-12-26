@@ -23,19 +23,9 @@ metadata_url=${LAB_METADATA_URL:-http://169.254.169.254/opc/v2}
 # The OCI command line, to fetch the key with this box's identity.
 oci=${LAB_OCI:-/opt/lab/oci-cli/bin/oci}
 env_dir=${LAB_ENV_DIR:-/etc/lab/env}
-
-# Recorded next to each tree hash. Raise it to have every part applied again
-# after this script changes: the run that installs a new version still carries
-# on with the old code.
-format=2
-
-# True for a container that cloud-init once started with plain `docker run`.
-is_legacy() {
-  local project
-  project=$(docker inspect --type container \
-    --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$1" 2>/dev/null) || return 1
-  [[ -z $project ]]
-}
+# uv runs runner.py, for migrations and the status file.
+uv=${LAB_UV:-/opt/lab/aqua/bootstrap/uv}
+uv_cache=${LAB_UV_CACHE:-/opt/lab/aqua/uv-cache}
 
 # `set -e` is off inside these (they run on the left of `||`), so each step
 # that can fail returns explicitly.
@@ -48,11 +38,7 @@ apply_agent() {
 }
 
 apply_tunnel() {
-  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml" || return
-  # Only now that the new tunnel is healthy, remove the old one.
-  if is_legacy cloudflared; then
-    docker rm -f cloudflared || return
-  fi
+  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml"
 }
 
 # True if a key file holds the private half of deploy/age.recipient.
@@ -159,11 +145,6 @@ compose_apps() {
     docker compose -p lab-apps -f "$file" down --remove-orphans
     return
   fi
-  # The old hello holds port 8080. Pull first to keep the gap short.
-  if is_legacy hello; then
-    docker compose -p lab-apps -f "$file" pull --quiet || return
-    docker rm -f hello || return
-  fi
   compose_up lab-apps "$file"
 }
 
@@ -175,7 +156,7 @@ apply() {
     echo "ERROR: $path is not on main; leaving $part as it is." >&2
     return 1
   fi
-  [[ $(cat "$record" 2>/dev/null) != "$tree format=$format" ]] || return 0
+  [[ $(cat "$record" 2>/dev/null) != "$tree poller=$poller" ]] || return 0
   echo "Applying $part: $path at $tree"
   # Forget the old hash first: after a half-applied change, reverting it on
   # main must count as a change.
@@ -184,7 +165,7 @@ apply() {
     echo "ERROR: applying $part failed; will retry at the next run." >&2
     return 1
   fi
-  echo "$tree format=$format" > "$record"
+  echo "$tree poller=$poller" > "$record"
   echo "Applied $part."
 }
 
@@ -205,6 +186,26 @@ check_health() {
   return "$failed"
 }
 
+# runner <command> [args...]: deploy/agent/runner.py from the checkout. It is
+# not installed, so that a mistake in it cannot stop the next poll.
+runner() {
+  LAB_REPO_URL=$repo_url LAB_CHECKOUT=$checkout LAB_STATE_DIR=$state LAB_HOST_FILE=$host_file \
+    UV_CACHE_DIR=$uv_cache UV_PYTHON_DOWNLOADS=never UV_NO_CONFIG=1 \
+    "$uv" run --quiet --offline --no-project --python /usr/bin/python3 \
+    --script "$checkout/deploy/agent/runner.py" "$@"
+}
+
+# Write the public status file, however the run ended.
+report() {
+  local result=$? key=unused
+  if [[ -f $checkout/deploy/age.recipient ]]; then
+    key=missing
+    ! have_key || key=ok
+  fi
+  LAB_STATUS_KEY=$key runner status "$result" ||
+    echo "ERROR: could not write the status file." >&2
+}
+
 main() {
   exec 9>"$lock"
   if ! flock -n 9; then
@@ -218,7 +219,13 @@ main() {
     return 1
   fi
 
-  mkdir -p "$state" "$checkout"
+  # Recorded next to each tree hash, so that a new version of this script
+  # applies every part again: the run that installs it carries on with the old
+  # code. Read now, before that run replaces the file.
+  poller=$(git hash-object "$0")
+
+  mkdir -p "$state/public" "$checkout"
+  trap report EXIT
   [[ -d $checkout/.git ]] || git init --quiet "$checkout"
   git -C "$checkout" fetch --quiet --depth=1 "$repo_url" main
   git -C "$checkout" checkout --quiet --force --detach FETCH_HEAD
@@ -234,6 +241,9 @@ main() {
   fi
   apply tunnel deploy/tunnel || failed=1
   apply apps "deploy/hosts/$host" || failed=1
+  # After applying, so that a migration can check that what replaces the old
+  # state is in place.
+  runner migrate || failed=1
   check_health || failed=1
   return "$failed"
 }

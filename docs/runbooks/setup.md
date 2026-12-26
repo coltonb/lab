@@ -55,7 +55,8 @@ vaults, keys, secrets, dynamic groups and policies.
 
 ## Verify
 
-`https://lab.<your domain>` and `https://lab-micro.<your domain>` load.
+`https://lab.<your domain>` and `https://lab-micro.<your domain>` load, and
+[their status](check-vms.md) is `ok`.
 
 ## If it fails
 

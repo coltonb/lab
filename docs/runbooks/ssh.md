@@ -1,6 +1,7 @@
 # SSH into a VM (breakglass)
 
-Only for what can't be seen or fixed through git. Anything you change by hand is
+Only for what can't be seen or fixed through git. Try the
+[status page](check-vms.md) first. Anything you change by hand is
 lost when the VM is replaced.
 
 ## Before you start

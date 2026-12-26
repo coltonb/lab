@@ -18,7 +18,7 @@ Terraform is applied. Nothing is encrypted to the key yet ([#27](https://github.
 ## Verify
 
 `show` prints what is in `deploy/age.recipient`. A VM fetches the key when it
-needs it.
+needs it, and its [status](check-vms.md) then has `"key": "ok"`.
 
 ## If it fails
 

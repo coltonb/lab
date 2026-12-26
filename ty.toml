@@ -1,0 +1,7 @@
+# Every rule, so that new ones apply as ty is updated.
+[rules]
+all = "error"
+
+# The oldest Python that runs these files: the VMs have 3.12.
+[environment]
+python-version = "3.12"

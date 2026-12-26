@@ -14,10 +14,14 @@ check *files:
       set -- "${files[@]}"
     fi
 
-    adonis='' compose='' encrypt='' just='' lefthook='' terraform=''
+    adonis='' compose='' encrypt='' just='' lefthook='' runner='' terraform=''
     scripts=()
     for file in "$@"; do
       file=${file#./}
+      # The tests run the poller, so changes to it count too.
+      case $file in
+        *.py | ruff.toml | ty.toml | deploy/agent/lab-deploy.sh | deploy/migrations/*) runner=1 ;;
+      esac
       case $file in
         apps/adonis/*.md | apps/encrypt/*.md) ;;
         apps/encrypt/* | deploy/age.recipient) encrypt=1 ;;
@@ -44,6 +48,12 @@ check *files:
     fi
     if ((${#scripts[@]})); then
       run shellcheck "${scripts[@]}"
+    fi
+    if [[ $runner ]]; then
+      run ruff check
+      run ruff format --check
+      run ty check
+      run uv run --quiet --script deploy/tests/test_runner.py
     fi
     if [[ $compose ]]; then
       for file in deploy/tunnel/compose.yaml deploy/hosts/*/compose.yaml; do

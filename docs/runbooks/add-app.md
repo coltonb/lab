@@ -30,11 +30,13 @@ Secrets in git are not finished ([#27](https://github.com/coltonb/lab/issues/27)
 [plan](../adrs/2026-12-25-encrypted-secrets-plan.md)). Until then a secret is a
 root-only file on the VM, referenced with `env_file: /etc/lab/<app>.env` and
 created over [SSH](ssh.md) **before** merging. If the file is missing, no app on
-that VM deploys.
+that VM deploys, unless the `env_file` has `required: false`, as adonis's does.
+Then the app starts without it, so it must exit when a secret is missing.
 
 ## Verify
 
-The app works, for example at its hostname.
+The app works, for example at its hostname, and the VM's
+[status](check-vms.md) is `ok`.
 
 ## If it fails
 

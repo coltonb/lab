@@ -1,0 +1,19 @@
+# Python runs on the VMs: deploy/agent/runner.py.
+line-length = 100
+target-version = "py312"
+
+[lint]
+# Every rule, so that new ones apply as ruff is updated.
+select = ["ALL"]
+ignore = [
+  "COM812", # conflicts with the formatter
+  "CPY001", # the license is in LICENSE, not in each file
+  "D203", # conflicts with D211
+  "D213", # conflicts with D212
+  "S603", # running git, docker and bash is the job; no shell is involved
+  "S607", # found on PATH, which systemd sets
+]
+
+[lint.per-file-ignores]
+# The tests use unittest, so that they need nothing downloaded.
+"deploy/tests/*" = ["PT009", "PT027"]

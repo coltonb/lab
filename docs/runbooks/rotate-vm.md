@@ -11,7 +11,8 @@ Its site is down from step 2 until the new VM finishes installing.
 - Sign-ins for the Cloudflare dashboard, the OCI console and GitHub.
 - Everything on the VM is lost. `lab` still holds a hand-placed
   `/etc/lab/adonis.env`, so rotate it only once [#27](https://github.com/coltonb/lab/issues/27) is done, or if it
-  is already broken.
+  is already broken. The new VM runs none of the existing
+  [migrations](../../deploy/README.md#migrations).
 - `lab` is an Arm VM. Once terminated, Oracle may have no capacity to give you
   another for a while.
 
@@ -32,6 +33,8 @@ Its site is down from step 2 until the new VM finishes installing.
 
 - The workflow succeeds, and its plan creates the instance and destroys nothing.
 - `https://lab.<your domain>` or `https://lab-micro.<your domain>` loads.
+- Its [status](check-vms.md) is `ok`, except on `lab` without adonis's file (see
+  below).
 
 ## If it fails
 
@@ -39,5 +42,6 @@ Its site is down from step 2 until the new VM finishes installing.
   because the storage quota only allows the domains the VMs were in.
 - The workflow succeeds but the site stays down: see [SSH](ssh.md). The new VM
   has a new public IP and host key.
-- `lab` only: without `/etc/lab/adonis.env`, none of its apps start, including
-  the test page. Create it over [SSH](ssh.md) (see [add an app](add-app.md)).
+- `lab` only: without `/etc/lab/adonis.env`, the bot does not start and the
+  status is `failed`, though the test page works. Create the file over
+  [SSH](ssh.md) (see [add an app](add-app.md)).

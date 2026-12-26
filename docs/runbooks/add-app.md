@@ -29,10 +29,10 @@ for example a label.
 [Add a secret](add-secret.md), and give the service:
 
 ```yaml
-    env_file:
-      - path: /etc/lab/env/<app>.env
-        format: raw
-        required: false
+env_file:
+  - path: /etc/lab/env/<app>.env
+    format: raw
+    required: false
 ```
 
 The app starts without a missing value, so it must exit when one is missing.

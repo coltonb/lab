@@ -1,11 +1,5 @@
 import { writeFileSync } from "node:fs";
-import {
-  Client,
-  Events,
-  GatewayIntentBits,
-  MessageFlags,
-  SlashCommandBuilder,
-} from "discord.js";
+import { Client, Events, GatewayIntentBits, MessageFlags, SlashCommandBuilder } from "discord.js";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
@@ -16,9 +10,7 @@ if (!token) {
 const heartbeatFile = "/tmp/heartbeat";
 
 const commands = [
-  new SlashCommandBuilder()
-    .setName("ping")
-    .setDescription("Check that Adonis is awake"),
+  new SlashCommandBuilder().setName("ping").setDescription("Check that Adonis is awake"),
 ];
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });

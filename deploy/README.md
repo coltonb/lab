@@ -3,13 +3,13 @@
 Each VM pulls public `main` every 3 minutes (plus a few seconds of jitter)
 and applies only what belongs to it. Nothing connects in to deploy.
 
-| Path | Applied to | Compose project |
-| --- | --- | --- |
-| `agent/` | both: the poller and its systemd units | none |
-| `migrations/` | one-time changes, for both or one | none |
-| `tunnel/` | both: `cloudflared` | `lab-tunnel` |
-| `hosts/lab/` | the Arm VM | `lab-apps` |
-| `hosts/lab-micro/` | the AMD micro VM | `lab-apps` |
+| Path               | Applied to                             | Compose project |
+| ------------------ | -------------------------------------- | --------------- |
+| `agent/`           | both: the poller and its systemd units | none            |
+| `migrations/`      | one-time changes, for both or one      | none            |
+| `tunnel/`          | both: `cloudflared`                    | `lab-tunnel`    |
+| `hosts/lab/`       | the Arm VM                             | `lab-apps`      |
+| `hosts/lab-micro/` | the AMD micro VM                       | `lab-apps`      |
 
 The box's name is in `/etc/lab/host`. The poller (`agent/lab-deploy.sh`) keeps a
 git tree hash for each of its three parts in `/var/lib/lab-deploy/`, with a hash
@@ -93,18 +93,18 @@ Each run writes `status.json`, which `nginx` serves at
 `https://lab.<domain>/status/status.json` and
 `https://lab-micro.<domain>/status/status.json`. **It is public.**
 
-| Field | Meaning |
-| --- | --- |
-| `time` | when the last run ended; over 10 minutes old means the box stopped polling |
-| `commit` | what is checked out |
-| `result` | `ok` or `failed`, for the whole run |
-| `parts` | `ok` if that part of the checked out commit is applied |
-| `key` | the secrets key: `ok`, `missing`, or `unused` if none is committed |
-| `unhealthy` | containers that are unhealthy or restarting |
-| `migrated` | the recorded commit; `null` until every migration has succeeded |
-| `pending` | migrations still to run: `waiting`, `failed` or `queued` |
-| `compose` | Docker Compose version |
-| `reboot_required` | Ubuntu has an update that needs a reboot |
+| Field             | Meaning                                                                    |
+| ----------------- | -------------------------------------------------------------------------- |
+| `time`            | when the last run ended; over 10 minutes old means the box stopped polling |
+| `commit`          | what is checked out                                                        |
+| `result`          | `ok` or `failed`, for the whole run                                        |
+| `parts`           | `ok` if that part of the checked out commit is applied                     |
+| `key`             | the secrets key: `ok`, `missing`, or `unused` if none is committed         |
+| `unhealthy`       | containers that are unhealthy or restarting                                |
+| `migrated`        | the recorded commit; `null` until every migration has succeeded            |
+| `pending`         | migrations still to run: `waiting`, `failed` or `queued`                   |
+| `compose`         | Docker Compose version                                                     |
+| `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 
 Bot Fight Mode may challenge scripts that fetch it, so open it in a browser.
 

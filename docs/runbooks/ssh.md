@@ -30,6 +30,7 @@ Then run Actions > **terraform** > **Run workflow** and approve it.
 
    and `ssh` to `ssh-lab` (Arm VM) or `ssh-lab-micro` (micro VM). Directly,
    `ssh ubuntu@<public IP>`, with the IP from the OCI console.
+
 2. Look around:
 
    ```sh

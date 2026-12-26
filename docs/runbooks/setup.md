@@ -25,22 +25,22 @@ vaults, keys, secrets, dynamic groups and policies.
    uncheck **Allow administrators to bypass**, and limit deployments to `main`.
 7. Add these as **environment** secrets, not repository secrets:
 
-   | Secret | Value |
-   | --- | --- |
-   | `OCI_REGION` | e.g. `us-ashburn-1` |
-   | `OCI_TENANCY_OCID` | tenancy OCID |
-   | `OCI_COMPARTMENT_OCID` | compartment OCID (tenancy OCID works) |
-   | `OCI_USER_OCID` | user OCID |
-   | `OCI_FINGERPRINT` | API key fingerprint |
-   | `OCI_PRIVATE_KEY` | API private key, whole file |
-   | `OCI_NAMESPACE` | Object Storage namespace |
-   | `TF_STATE_BUCKET` | bucket name |
-   | `SSH_PUBLIC_KEY` | the public key |
-   | `CLOUDFLARE_API_TOKEN` | the token |
-   | `CLOUDFLARE_ACCOUNT_ID` | account ID |
-   | `CLOUDFLARE_ZONE_ID` | zone ID of your domain |
-   | `DOMAIN` | e.g. `example.com` |
-   | `ALERT_EMAIL` | optional, enables a budget alert |
+   | Secret                  | Value                                 |
+   | ----------------------- | ------------------------------------- |
+   | `OCI_REGION`            | e.g. `us-ashburn-1`                   |
+   | `OCI_TENANCY_OCID`      | tenancy OCID                          |
+   | `OCI_COMPARTMENT_OCID`  | compartment OCID (tenancy OCID works) |
+   | `OCI_USER_OCID`         | user OCID                             |
+   | `OCI_FINGERPRINT`       | API key fingerprint                   |
+   | `OCI_PRIVATE_KEY`       | API private key, whole file           |
+   | `OCI_NAMESPACE`         | Object Storage namespace              |
+   | `TF_STATE_BUCKET`       | bucket name                           |
+   | `SSH_PUBLIC_KEY`        | the public key                        |
+   | `CLOUDFLARE_API_TOKEN`  | the token                             |
+   | `CLOUDFLARE_ACCOUNT_ID` | account ID                            |
+   | `CLOUDFLARE_ZONE_ID`    | zone ID of your domain                |
+   | `DOMAIN`                | e.g. `example.com`                    |
+   | `ALERT_EMAIL`           | optional, enables a budget alert      |
 
 8. Add a ruleset for `main` that requires a pull request (0 approvals), requires
    the `required` status check from GitHub Actions and blocks force pushes.

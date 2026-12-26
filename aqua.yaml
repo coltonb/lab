@@ -27,3 +27,5 @@ packages:
   - name: evilmartians/lefthook@v2.3.3
   - name: astral-sh/ruff@0.17.8
   - name: astral-sh/ty@1.5.0
+  - name: oxc-project/oxc/oxfmt@oxfmt_v0.84.0
+  - name: oxc-project/oxc/oxlint@oxlint_v1.99.0

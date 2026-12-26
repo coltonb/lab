@@ -66,3 +66,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  - package-ecosystem: docker
+    directory: /apps/sand/server
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

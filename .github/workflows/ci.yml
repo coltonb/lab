@@ -20,6 +20,15 @@ jobs:
           persist-credentials: false
       - run: docker build -f apps/adonis/Dockerfile .
 
+  build-sand-server:
+    # arm64, like the VM that runs it.
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f apps/sand/server/Dockerfile .
+
   # Everything `just check` covers, over the whole repo. Add new checks to a
   # justfile rather than here. No secrets: this runs on pull requests.
   check:
@@ -76,7 +85,7 @@ jobs:
   required:
     # Without this a failed job would skip this one, which GitHub counts as passing.
     if: always()
-    needs: [build-adonis, check, verify-tool-installs, check-pr-title]
+    needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

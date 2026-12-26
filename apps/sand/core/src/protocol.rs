@@ -1,0 +1,198 @@
+//! The messages between the page and the server of the shared world. Numbers are
+//! little-endian.
+//!
+//! The page sends where it is looking and what it pours. The server sends the
+//! chunks in view that have changed, each as a header and runs of like cells.
+
+use crate::world::{CHUNK, Material, World};
+
+/// The cells a page shows, across and down.
+pub const VIEW: (u16, u16) = (200, 240);
+/// The shared world, in chunks.
+pub const SHARED: (u16, u16) = (64, 32);
+/// The widest brush.
+pub const MAX_RADIUS: u8 = 12;
+
+const LOOK: u8 = 0;
+const PAINT: u8 = 1;
+
+/// From a page to the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// The cell at the top left of the view.
+    Look { x: u16, y: u16 },
+    Paint {
+        x: u16,
+        y: u16,
+        radius: u8,
+        material: Material,
+    },
+}
+
+impl Request {
+    #[must_use]
+    pub fn encode(self) -> Vec<u8> {
+        match self {
+            Self::Look { x, y } => [&[LOOK][..], &x.to_le_bytes(), &y.to_le_bytes()].concat(),
+            Self::Paint {
+                x,
+                y,
+                radius,
+                material,
+            } => [
+                &[PAINT][..],
+                &x.to_le_bytes(),
+                &y.to_le_bytes(),
+                &[radius, material as u8],
+            ]
+            .concat(),
+        }
+    }
+
+    /// `None` for anything that isn't a whole, sensible request.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        match *bytes {
+            [LOOK, a, b, c, d] => Some(Self::Look {
+                x: u16::from_le_bytes([a, b]),
+                y: u16::from_le_bytes([c, d]),
+            }),
+            [PAINT, a, b, c, d, radius, material] if radius <= MAX_RADIUS => Some(Self::Paint {
+                x: u16::from_le_bytes([a, b]),
+                y: u16::from_le_bytes([c, d]),
+                radius,
+                material: *Material::ALL.get(usize::from(material))?,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// The chunks that a view from `(x, y)` shows any of.
+#[must_use]
+pub fn in_view(x: u16, y: u16) -> Vec<(u16, u16)> {
+    let side = u16::try_from(CHUNK).unwrap_or(u16::MAX);
+    let span = |from: u16, length: u16, limit: u16| {
+        from / side..=(from.saturating_add(length - 1) / side).min(limit - 1)
+    };
+    span(y, VIEW.1, SHARED.1)
+        .flat_map(|row| span(x, VIEW.0, SHARED.0).map(move |column| (column, row)))
+        .collect()
+}
+
+/// Temperatures travel in steps of 8 degrees from -100, which is enough to show
+/// and changes less often.
+fn pack_heat(temperature: f32) -> u8 {
+    // `as` from float to u8 keeps to 0 to 255.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let packed = ((temperature + 100.0) / 8.0).round() as u8;
+    packed
+}
+
+#[must_use]
+pub fn unpack_heat(packed: u8) -> f32 {
+    f32::from(packed) * 8.0 - 100.0
+}
+
+/// A chunk of the world as runs of `[length, material, heat]`.
+#[must_use]
+pub fn encode_chunk(world: &World, column: u16, row: u16) -> Vec<u8> {
+    let mut runs: Vec<u8> = Vec::new();
+    for (material, temperature) in world.chunk(column.into(), row.into()) {
+        let cell = [material as u8, pack_heat(temperature)];
+        match runs.last_chunk_mut::<3>() {
+            Some([length, material, heat]) if [*material, *heat] == cell && *length < u8::MAX => {
+                *length += 1;
+            }
+            _ => runs.extend([1, cell[0], cell[1]]),
+        }
+    }
+    runs
+}
+
+/// Add a chunk's runs to a message.
+pub fn push_chunk(message: &mut Vec<u8>, column: u16, row: u16, runs: &[u8]) {
+    // Three bytes for each of 1024 cells at most.
+    let length = u16::try_from(runs.len()).unwrap_or_default();
+    for number in [column, row, length] {
+        message.extend(number.to_le_bytes());
+    }
+    message.extend(runs);
+}
+
+/// A decoded chunk: the material and packed temperature of each cell.
+pub struct Update {
+    pub column: u16,
+    pub row: u16,
+    pub cells: Vec<[u8; 2]>,
+}
+
+/// The chunks in a message from the server, up to anything malformed.
+#[must_use]
+pub fn decode_chunks(mut message: &[u8]) -> Vec<Update> {
+    let mut updates = Vec::new();
+    while let Some((&[a, b, c, d, e, f], rest)) = message.split_first_chunk::<6>() {
+        let length = usize::from(u16::from_le_bytes([e, f]));
+        let Some((runs, rest)) = rest.split_at_checked(length) else {
+            break;
+        };
+        let mut cells = Vec::with_capacity(CHUNK * CHUNK);
+        for &[length, material, heat] in runs.as_chunks::<3>().0 {
+            cells.extend(std::iter::repeat_n([material, heat], length.into()));
+        }
+        if cells.len() != CHUNK * CHUNK {
+            break;
+        }
+        updates.push(Update {
+            column: u16::from_le_bytes([a, b]),
+            row: u16::from_le_bytes([c, d]),
+            cells,
+        });
+        message = rest;
+    }
+    updates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Request, decode_chunks, encode_chunk, in_view, push_chunk};
+    use crate::map::shared;
+    use crate::world::Material;
+
+    #[test]
+    fn requests_survive_the_trip() {
+        for request in [
+            Request::Look { x: 3, y: 500 },
+            Request::Paint {
+                x: 1000,
+                y: 2,
+                radius: 4,
+                material: Material::Lava,
+            },
+        ] {
+            assert_eq!(Request::decode(&request.encode()), Some(request));
+        }
+        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 200, 1]), None);
+        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 1, 99]), None);
+        assert_eq!(Request::decode(&[]), None);
+    }
+
+    #[test]
+    fn chunks_survive_the_trip() {
+        let mut world = shared();
+        world.paint(40, 40, 5, Material::Metal);
+        let mut message = Vec::new();
+        push_chunk(&mut message, 1, 1, &encode_chunk(&world, 1, 1));
+        let updates = decode_chunks(&message);
+        assert_eq!((updates[0].column, updates[0].row), (1, 1));
+        let sent: Vec<u8> = world.chunk(1, 1).map(|(m, _)| m as u8).collect();
+        let got: Vec<u8> = updates[0].cells.iter().map(|c| c[0]).collect();
+        assert_eq!(sent, got);
+    }
+
+    #[test]
+    fn a_view_stays_in_the_world() {
+        assert_eq!(in_view(0, 0).len(), 7 * 8);
+        assert_eq!(in_view(u16::MAX - 500, 0), [] as [(u16, u16); 0]);
+    }
+}

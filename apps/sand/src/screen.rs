@@ -3,7 +3,7 @@
 use wasm_bindgen::{JsCast, JsError};
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlUniformLocation};
 
-use crate::world::Material;
+use sand_core::world::Material;
 
 /// Covers the canvas with one triangle, so that every pixel gets drawn.
 const VERTEX: &str = "#version 300 es

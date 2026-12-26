@@ -1,16 +1,14 @@
 //! A falling-sand toy with heat, in an endless world. `world` and `map` are the
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
-mod map;
 mod screen;
-mod world;
 
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 use web_sys::HtmlCanvasElement;
 
-use map::Map;
+use sand_core::map::Map;
+use sand_core::world::{self, Material};
 use screen::Screen;
-use world::Material;
 
 #[wasm_bindgen]
 pub struct Sandbox {

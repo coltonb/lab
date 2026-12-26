@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - apps/github-pages/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - aqua.yaml
       - deploy/age.recipient
       - .github/workflows/github-pages.yml
   workflow_dispatch:
@@ -23,9 +27,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/aqua
       # No install scripts: what ends up in the page sees the secrets.
-      - run: npm --prefix apps/github-pages ci --ignore-scripts
-      - run: npm --prefix apps/github-pages run build
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      - run: pnpm --filter github-pages run build
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: apps/github-pages/dist

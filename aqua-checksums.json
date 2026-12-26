@@ -101,43 +101,33 @@
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-aarch64-apple-darwin.tar.gz",
-      "checksum": "D3D58F282033233F1CBA71B52839098CE4AE27699FA62AB93E71C3F61538D01E",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-darwin-arm64.tar.gz",
+      "checksum": "C8163D4856716A7BD40C0048901D6203E139DA62BC113339182FDFDEED9270F9",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-aarch64-unknown-linux-musl.tar.gz",
-      "checksum": "C5C93BA3CD666F0AA9E24ABBA35A68BFF5E6CFAF01D9860240349BC7E023FC49",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-darwin-x64.tar.gz",
+      "checksum": "5D79D902E4C188B9AD5AEC43287BB732681180C3C2A12EF962CA98D1A9D99698",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-x86_64-apple-darwin.tar.gz",
-      "checksum": "FD97BBCFFD70ED8DA3D676F63949362D06889EA4F8D517B6C5F79680D8C462C2",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-linux-arm64-musl.tar.gz",
+      "checksum": "B71E52DB149246935997B4E1349005D4CE321BFC98D42A5DE634F7A74B2A364B",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-x86_64-unknown-linux-musl.tar.gz",
-      "checksum": "E7A462798EC28311D65EE26774452D448DA22B530D356532C68642314005689F",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-linux-arm64.tar.gz",
+      "checksum": "5BC2B54B4840527A9490445953C73C15613042F90A17A046AA80D01EA7677327",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxlint_v1.99.0/oxlint-aarch64-apple-darwin.tar.gz",
-      "checksum": "5EA3BF0F98759DE4304E4E2B755A8A9DC841124E96464681C21782625DDB3435",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-linux-x64-musl.tar.gz",
+      "checksum": "49C664EDFD7C730EF41D70013C70474A852A599E2004CDCC4209A65FDA3B3FE4",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/oxc-project/oxc/oxlint_v1.99.0/oxlint-aarch64-unknown-linux-musl.tar.gz",
-      "checksum": "4E7C9FBD66B627ADAB7BCF86919E09806B47EDC269D6328D2CD79405689803BF",
-      "algorithm": "sha256"
-    },
-    {
-      "id": "github_release/github.com/oxc-project/oxc/oxlint_v1.99.0/oxlint-x86_64-apple-darwin.tar.gz",
-      "checksum": "302B0444E95FD0B615D0FB5281DC5558E0E6AFC6D193602CF7423D24D560E002",
-      "algorithm": "sha256"
-    },
-    {
-      "id": "github_release/github.com/oxc-project/oxc/oxlint_v1.99.0/oxlint-x86_64-unknown-linux-musl.tar.gz",
-      "checksum": "420CBAD7BD54DD4842565EA9987CA87A8C990F5215D91CF69678D54AAAFA730C",
+      "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-linux-x64.tar.gz",
+      "checksum": "D944B01E5FD762FEF32B70E8FFCFBF52FF59D3C4D68F3C0B0122A4D24CA07C6A",
       "algorithm": "sha256"
     },
     {

@@ -1,5 +1,5 @@
 test:
-    [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --ignore-scripts
-    npm run check
-    npm test
-    npm run build
+    pnpm install --frozen-lockfile --reporter=silent
+    pnpm run check
+    pnpm test
+    pnpm run build

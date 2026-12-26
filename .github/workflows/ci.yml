@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build apps/adonis
+      - run: docker build -f apps/adonis/Dockerfile .
 
   # Everything `just check` covers, over the whole repo. Add new checks to a
   # justfile rather than here. No secrets: this runs on pull requests.

@@ -1,7 +1,7 @@
 # adonis
 
-A Discord bot in TypeScript. This directory is self-contained: it has its own
-dependencies and Dockerfile, and uses nothing else in the repo.
+A Discord bot in TypeScript. It is a member of the repo's `pnpm` workspace, so
+its lock file is at the root.
 
 ## Configuration
 
@@ -17,12 +17,12 @@ needs no privileged intents. `/ping` checks that it is awake.
 Use a separate test bot: the bot replaces its global commands when it starts.
 
 ```sh
-docker build -t adonis .
+docker build -t adonis -f apps/adonis/Dockerfile .   # from the repo root
 docker run --rm -e DISCORD_TOKEN adonis
 ```
 
 ## Release
 
-Merging a change in this directory to `main` publishes an arm64 image to
+Merging a change here or to the workspace files to `main` publishes an arm64 image to
 `ghcr.io/coltonb/adonis`. The workflow run's summary shows the `tag@digest` to
 pin in the compose file.

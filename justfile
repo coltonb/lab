@@ -10,23 +10,28 @@ files := "git ls-files -z --cached --others --exclude-standard --"
 # Runs a tool from pyproject.toml.
 uv := "uv run --quiet --locked --all-packages"
 
+# Installs what pnpm-lock.yaml lists, for the tools below.
+deps := "pnpm install --frozen-lockfile --reporter=silent"
+
 # Lint and test everything, as CI and the git hook do.
 check: lint test
 
 # Apply every formatter.
 fmt:
+    {{ deps }}
     {{ uv }} ruff format
-    oxfmt
+    pnpm exec oxfmt
     terraform fmt -recursive
     {{ files }} '*justfile' | xargs -0 -I{} just --fmt --justfile {}
 
 # Lint and check the formatting of everything. Changes nothing.
 lint:
+    {{ deps }}
     {{ uv }} ruff check
     {{ uv }} ruff format --check
     {{ uv }} ty check
-    oxlint --deny-warnings
-    oxfmt --check
+    pnpm exec oxlint --deny-warnings
+    pnpm exec oxfmt --check
     terraform fmt -check -recursive
     {{ files }} '*.sh' | xargs -0 shellcheck
     {{ files }} '*justfile' | xargs -0 -I{} just --fmt --check --justfile {}

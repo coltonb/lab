@@ -35,9 +35,13 @@ install_files() {
   put 0644 "$src/lab-deploy.timer" "$unit_dir/lab-deploy.timer"
   put 0755 "$src/block-metadata.sh" "$bin_dir/lab-block-metadata"
   put 0644 "$src/lab-metadata.service" "$unit_dir/lab-metadata.service"
+  put 0755 "$src/lab-reboot.sh" "$bin_dir/lab-reboot"
+  put 0644 "$src/lab-reboot.service" "$unit_dir/lab-reboot.service"
+  put 0644 "$src/lab-reboot.timer" "$unit_dir/lab-reboot.timer"
   systemctl daemon-reload
   systemctl enable --quiet lab-metadata.service
   systemctl restart lab-metadata.service
+  systemctl enable --quiet --now lab-reboot.timer
 }
 
 # Install the tools in aqua.yaml, checked against aqua-checksums.json and, where

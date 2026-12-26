@@ -1,0 +1,7 @@
+[Unit]
+Description=Reboot if an update needs it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lab-reboot
+TimeoutStartSec=20min

@@ -131,6 +131,26 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/wasm-bindgen/wasm-bindgen/0.2.131/wasm-bindgen-0.2.131-aarch64-apple-darwin.tar.gz",
+      "checksum": "B3AA94863DF5FDA275BA85DD57B3EFBE594ADF3112D2C21B869D6621DA964C0A",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-bindgen/0.2.131/wasm-bindgen-0.2.131-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "7FEE020E871FE4DC66DBDA572E7A12F3D7D8178E026F7F287802D0C44DAF5B42",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-bindgen/0.2.131/wasm-bindgen-0.2.131-x86_64-apple-darwin.tar.gz",
+      "checksum": "562673E35C0BB5932BCF1EE24596156AD6A4E061F6E8661AEA9AD93751626DCF",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-bindgen/0.2.131/wasm-bindgen-0.2.131-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "98086FB6CEB07D67906C476C7D1EA86FA1A0C6B8CCF5D1023ACDAF7088FEC862",
+      "algorithm": "sha256"
+    },
+    {
       "id": "http/releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_amd64.zip",
       "checksum": "F5DC415FF9368B0856F3C97C90191BF4715F9F9CFCBD6E9C9926515CD1F9F2C4",
       "algorithm": "sha256"

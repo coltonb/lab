@@ -7,10 +7,9 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# Not the workspace's lints: exporting a function to JavaScript needs
-# `unsafe(no_mangle)`, which its `forbid` can't allow.
-[lints.rust]
-unsafe_code = "deny"
+[dependencies]
+# Keep the CLI in aqua.yaml on the same version.
+wasm-bindgen = "=0.2.131"
 
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
+[lints]
+workspace = true

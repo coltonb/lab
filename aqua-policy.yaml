@@ -1,0 +1,12 @@
+# Which registries aqua may install from. Allow it once per clone, and again
+# after changing it: aqua policy allow aqua-policy.yaml
+registries:
+  - type: standard
+    ref: semver(">= 4.0.0")
+  - name: local
+    type: local
+    path: aqua-registry.yaml
+packages:
+  - registry: standard
+  - name: wasm-bindgen/wasm-bindgen
+    registry: local

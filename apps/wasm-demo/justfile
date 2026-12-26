@@ -4,7 +4,8 @@ build:
     rm -rf dist
     mkdir dist
     cp web/* dist/
-    cp ../../target/wasm32-unknown-unknown/release/wasm_demo.wasm dist/demo.wasm
+    wasm-bindgen --target web --no-typescript --out-dir dist --out-name demo \
+        ../../target/wasm32-unknown-unknown/release/wasm_demo.wasm
 
 test: build
     cargo test --quiet --locked --package wasm-demo

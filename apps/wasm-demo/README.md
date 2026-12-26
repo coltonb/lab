@@ -4,8 +4,9 @@ A Mandelbrot explorer in Rust, compiled to WebAssembly, at
 <https://coltonb.github.io/lab/wasm/>. It is a member of the repo's Cargo
 workspace, so its lock file is at the root.
 
-It has no dependencies and no binding generator: JavaScript calls the exported
-function directly. It shares a site with the page that
+`wasm-bindgen` generates the JavaScript that loads it. The library's version in
+`Cargo.toml` and the CLI's in `aqua.yaml` must match, so update them together.
+It shares a site with the page that
 [encrypts secrets](../github-pages/README.md), so review any dependency as
 closely as one of that page's.
 

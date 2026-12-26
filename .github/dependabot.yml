@@ -33,6 +33,9 @@ updates:
   # The Cargo workspace.
   - package-ecosystem: cargo
     directory: /
+    # Has to match the CLI in aqua.yaml: update both by hand.
+    ignore:
+      - dependency-name: wasm-bindgen
     schedule:
       interval: weekly
     commit-message:

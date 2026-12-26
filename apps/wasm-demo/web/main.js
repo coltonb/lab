@@ -1,3 +1,5 @@
+import init, { escape_steps as escapeSteps } from "./demo.js";
+
 const canvas = document.getElementById("canvas");
 const message = document.getElementById("message");
 const context = canvas.getContext("2d");
@@ -5,7 +7,7 @@ const context = canvas.getContext("2d");
 const start = { x: -0.6, y: 0, width: 3 };
 let view = start;
 
-function draw(escapeSteps) {
+function draw() {
   const { width, height } = canvas;
   const image = context.createImageData(width, height);
   const scale = view.width / width;
@@ -30,8 +32,7 @@ function draw(escapeSteps) {
 }
 
 async function main() {
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("demo.wasm"));
-  const escapeSteps = instance.exports.escape_steps;
+  await init();
 
   canvas.addEventListener("click", (event) => {
     const box = canvas.getBoundingClientRect();
@@ -41,13 +42,13 @@ async function main() {
       y: view.y + (event.clientY - box.top - box.height / 2) * scale,
       width: view.width / 4,
     };
-    draw(escapeSteps);
+    draw();
   });
   document.getElementById("reset").addEventListener("click", () => {
     view = start;
-    draw(escapeSteps);
+    draw();
   });
-  draw(escapeSteps);
+  draw();
 }
 
 main().catch((error) => {

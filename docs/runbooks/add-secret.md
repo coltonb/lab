@@ -14,7 +14,7 @@ When done, the VM has decrypted it and the app uses it.
 
 1. Issue the new value. Some services, such as Discord, drop the old one at once,
    so the app is down until the VM deploys.
-2. Open `https://coltonb.github.io/lab/encrypt/`.
+2. Open `https://lab-pages.coltonb.net/encrypt/`.
 3. Enter the value, select **Encrypt**, then **Copy**.
 4. Give the text to an agent and say which app and variable it is for, or commit
    it yourself: decode it from base64 into

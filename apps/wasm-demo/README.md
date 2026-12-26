@@ -1,7 +1,7 @@
 # wasm-demo
 
 An endless Mandelbrot zoom in Rust, compiled to WebAssembly, at
-<https://coltonb.github.io/lab/wasm/>. It is a member of the repo's Cargo
+<https://lab-pages.coltonb.net/wasm/>. It is a member of the repo's Cargo
 workspace, so its lock file is at the root.
 
 [`tools/wasm-bindgen`](../../tools/wasm-bindgen/src/main.rs) generates the

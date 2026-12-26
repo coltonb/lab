@@ -42,6 +42,14 @@ A Python app with dependencies is a member of the `uv` workspace: add it to
 `test` recipe of its `justfile`. There is one lock file, at the root, so its
 Dockerfile has to build from there.
 
+A Rust app is a member of the Cargo workspace: add it to `members` in the root
+`Cargo.toml`, give its `Cargo.toml` `edition.workspace = true`,
+`publish.workspace = true` and `[lints] workspace = true`, run
+`cargo generate-lockfile`, and run `cargo test --locked` in the `test` recipe of
+its `justfile`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
+also builds from the root. With the first one, add a `cargo` entry to
+`.github/dependabot.yml`.
+
 ## Verify
 
 The app works, for example at its hostname, and the VM's

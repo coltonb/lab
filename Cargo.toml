@@ -1,0 +1,15 @@
+# The workspace that Rust apps join. See docs/runbooks/add-app.md.
+# The toolchain is pinned in rust-toolchain.toml.
+[workspace]
+members = []
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }

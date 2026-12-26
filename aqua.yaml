@@ -2,8 +2,9 @@
 #
 # Install (Linux; on macOS, `brew install aqua`, then only the last two commands):
 #   bash deploy/agent/install-aqua.sh ~/.local/bin
-#   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$PATH"
+#   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$HOME/.cargo/bin:$PATH"
 #   aqua install
+#   rustup-init -y --no-modify-path --default-toolchain none  # adds cargo
 #   lefthook install  # once per clone, adds the git pre-commit hook
 # A sandbox limited to this repo on GitHub gets a 403 checking build
 # attestations. There, set AQUA_DISABLE_GITHUB_ARTIFACT_ATTESTATION=true. CI
@@ -12,6 +13,9 @@
 # After changing a version, update both checksum files:
 #   aqua update-checksum -prune
 #   AQUA_CONFIG="$PWD/deploy/agent/aqua.yaml" aqua update-checksum -prune
+# For rustup, aqua 2.66.7 records only x86_64-apple-darwin, sometimes with another
+# platform's checksum. Set all four in aqua-checksums.json by hand, from
+# https://static.rust-lang.org/rustup/archive/<version>/<target>/rustup-init.sha256
 checksum:
   enabled: true
   require_checksum: true
@@ -26,3 +30,4 @@ packages:
   - name: casey/just@1.60.0
   - name: pnpm/pnpm@v12.31.0
   - name: evilmartians/lefthook@v2.3.3
+  - name: rust-lang/rustup@1.29.2

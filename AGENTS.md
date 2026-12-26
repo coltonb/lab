@@ -9,7 +9,11 @@ subject, e.g. `fix(adonis): handle empty replies`.
 
 Command-line tools are pinned in `aqua.yaml`; its comments say how to install
 and update them. Python tools are in `pyproject.toml`, run with `uv run`,
-and JavaScript ones in `package.json`, run with `pnpm exec`.
+JavaScript ones in `package.json`, run with `pnpm exec`, and Rust in
+`rust-toolchain.toml`, installed by the rustup in `aqua.yaml`.
+
+Add new command-line tools through `aqua.yaml`; check aqua's standard registry
+first. If a tool isn't there, ask before adding another way to install it.
 
 ## Checks
 

@@ -1,5 +1,7 @@
 name: aqua
-description: Put the tools in aqua.yaml on PATH. Each is downloaded on first use.
+description: >-
+  Put the tools in aqua.yaml on PATH, and set up rustup. Other tools are
+  downloaded on first use.
 runs:
   using: composite
   steps:
@@ -11,3 +13,11 @@ runs:
         bash deploy/agent/retry.sh "$RUNNER_TEMP/aqua/aqua" install --only-link
         echo "$RUNNER_TEMP/aqua" >> "$GITHUB_PATH"
         echo "$("$RUNNER_TEMP/aqua/aqua" root-dir)/bin" >> "$GITHUB_PATH"
+    # Replaces the runner's rustup with the one in aqua.yaml. The toolchain
+    # comes from rust-toolchain.toml on the first cargo command.
+    - shell: bash
+      env:
+        AQUA_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        rustup-init -y --no-modify-path --default-toolchain none
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"

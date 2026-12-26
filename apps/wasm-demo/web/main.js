@@ -1,44 +1,52 @@
-// Rust computes and draws each frame. This only says when.
-import init, { advance, draw } from "./demo.js";
+// Rust decides what each frame shows and draws it. This only says when.
+import init, { advance, Zoom } from "./demo.js";
 
 const canvas = document.getElementById("canvas");
 const button = document.getElementById("pause");
 const message = document.getElementById("message");
-const context = canvas.getContext("2d");
 
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let playing = !still;
 let phase = 0;
-let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 let last;
+let frames = 0;
+let counted;
 
-function show() {
-  const began = performance.now();
-  draw(context, canvas.width, phase);
-  message.textContent = `Frame drawn in ${Math.round(performance.now() - began)} ms.`;
-}
-
-function frame(now) {
+function frame(zoom, now) {
   if (!playing) return;
   // A slow or hidden page resumes where it was instead of jumping ahead.
-  if (last !== undefined) phase = advance(phase, Math.min(now - last, 100) / 1000);
+  if (last !== undefined) phase = advance(phase, Math.min(now - last, 250) / 1000);
   last = now;
-  show();
-  requestAnimationFrame(frame);
+  zoom.draw(phase);
+  frames++;
+  counted ??= now;
+  if (now - counted >= 1000) {
+    message.textContent = `${Math.round((frames * 1000) / (now - counted))} frames a second.`;
+    frames = 0;
+    counted = now;
+  }
+  requestAnimationFrame((time) => frame(zoom, time));
 }
 
-function play() {
+function play(zoom) {
   button.textContent = playing ? "Pause" : "Play";
   last = undefined;
-  if (playing) requestAnimationFrame(frame);
+  counted = undefined;
+  frames = 0;
+  if (playing) requestAnimationFrame((time) => frame(zoom, time));
 }
 
 async function main() {
   await init();
+  const zoom = new Zoom(canvas);
   button.addEventListener("click", () => {
     playing = !playing;
-    play();
+    message.textContent = "";
+    play(zoom);
   });
-  show();
-  play();
+  zoom.draw(phase);
+  message.textContent = still ? "Paused, as your device asks for less motion." : "";
+  play(zoom);
 }
 
 main().catch((error) => {

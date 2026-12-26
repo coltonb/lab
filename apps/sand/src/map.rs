@@ -1,0 +1,231 @@
+//! An endless world. A grid around the view is simulated, and the chunks outside
+//! it are kept as they were until the view comes back.
+
+use std::collections::HashMap;
+
+use crate::world::{CHUNK, Chunk, Material, World};
+
+/// The grid, in chunks.
+const ACROSS: i32 = 12;
+const DOWN: i32 = 14;
+const SIDE: i32 = 32;
+const _: () = assert!(CHUNK == 32);
+
+pub struct Map {
+    pub world: World,
+    /// The chunk at the grid's top left.
+    origin: (i32, i32),
+    /// The cell at the view's top left.
+    camera: (i32, i32),
+    view: (i32, i32),
+    /// Changed chunks that are outside the grid.
+    kept: HashMap<(i32, i32), Chunk>,
+}
+
+impl Map {
+    pub fn new(width: i32, height: i32) -> Self {
+        // Starts with the ground two thirds of the way down the view.
+        let camera = (-width / 2, ground(0) - height * 2 / 3);
+        let size = |chunks: i32| usize::try_from(chunks * SIDE).unwrap_or_default();
+        let mut map = Self {
+            world: World::new(size(ACROSS), size(DOWN)),
+            origin: (0, 0),
+            camera,
+            view: (width, height),
+            kept: HashMap::new(),
+        };
+        map.origin = map.centred();
+        map.load();
+        map
+    }
+
+    /// Where the grid's origin would put the view in its middle.
+    fn centred(&self) -> (i32, i32) {
+        (
+            (self.camera.0 + self.view.0 / 2).div_euclid(SIDE) - ACROSS / 2,
+            (self.camera.1 + self.view.1 / 2).div_euclid(SIDE) - DOWN / 2,
+        )
+    }
+
+    fn places() -> impl Iterator<Item = (usize, usize, i32, i32)> {
+        (0..DOWN).flat_map(|row| {
+            (0..ACROSS).filter_map(move |column| {
+                Some((column.try_into().ok()?, row.try_into().ok()?, column, row))
+            })
+        })
+    }
+
+    fn load(&mut self) {
+        for (column, row, dx, dy) in Self::places() {
+            let at = (self.origin.0 + dx, self.origin.1 + dy);
+            match self.kept.remove(&at) {
+                Some(chunk) => self.world.put(column, row, &chunk, true),
+                None => self.world.put(column, row, &terrain(at), false),
+            }
+        }
+    }
+
+    fn keep(&mut self) {
+        for (column, row, dx, dy) in Self::places() {
+            if let Some(chunk) = self.world.take(column, row) {
+                self.kept
+                    .insert((self.origin.0 + dx, self.origin.1 + dy), chunk);
+            }
+        }
+    }
+
+    /// Move the view, bringing the grid along when it gets near an edge.
+    pub fn pan(&mut self, dx: i32, dy: i32) {
+        self.camera.0 = self.camera.0.saturating_add(dx);
+        self.camera.1 = self.camera.1.saturating_add(dy);
+        let centred = self.centred();
+        if (centred.0 - self.origin.0).abs() > 1 || (centred.1 - self.origin.1).abs() > 1 {
+            self.keep();
+            self.origin = centred;
+            self.load();
+        }
+    }
+
+    /// Where the view starts in the grid.
+    pub fn corner(&self) -> (i32, i32) {
+        (
+            self.camera.0 - self.origin.0 * SIDE,
+            self.camera.1 - self.origin.1 * SIDE,
+        )
+    }
+
+    pub fn camera(&self) -> (i32, i32) {
+        self.camera
+    }
+}
+
+/// A random-looking number for a place, the same every time.
+fn hash(x: i32, y: i32, salt: u32) -> u32 {
+    let mut h = x.cast_unsigned().wrapping_mul(0x8da6_b343)
+        ^ y.cast_unsigned().wrapping_mul(0xd816_3841)
+        ^ salt.wrapping_mul(0xcb1a_b31f);
+    h ^= h >> 13;
+    h = h.wrapping_mul(0x5bd1_e995);
+    h ^ (h >> 15)
+}
+
+/// Smooth noise from 0 to 255, with features about `scale` cells across.
+fn noise(x: i32, y: i32, scale: i32, salt: u32) -> i32 {
+    let (cx, cy) = (x.div_euclid(scale), y.div_euclid(scale));
+    let (fx, fy) = (x.rem_euclid(scale), y.rem_euclid(scale));
+    let value = |x, y| i32::from(hash(x, y, salt).to_le_bytes()[0]);
+    let mix = |a, b, f| a + (b - a) * f / scale;
+    mix(
+        mix(value(cx, cy), value(cx + 1, cy), fx),
+        mix(value(cx, cy + 1), value(cx + 1, cy + 1), fx),
+        fy,
+    )
+}
+
+/// The row of the surface in a column. Down is positive.
+fn ground(x: i32) -> i32 {
+    noise(x, 0, 96, 1) / 3 + noise(x, 0, 24, 2) / 16
+}
+
+fn material_at(x: i32, y: i32) -> Material {
+    let depth = y - ground(x);
+    if depth < 0 {
+        Material::Empty
+    } else if depth < 10 + noise(x, y, 16, 3) / 32 {
+        Material::Sand
+    } else if noise(x, y, 28, 4) > 185 {
+        // Pockets, with lava only far down.
+        match noise(x, y, 120, 5) {
+            _ if depth > 220 && noise(x, y, 70, 6) > 120 => Material::Lava,
+            0..100 => Material::Water,
+            100..130 => Material::Oil,
+            _ => Material::Empty,
+        }
+    } else {
+        Material::Stone
+    }
+}
+
+fn terrain((column, row): (i32, i32)) -> Chunk {
+    Chunk::generate(|x, y| {
+        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
+            return (Material::Empty, 0);
+        };
+        let (x, y) = (
+            column.wrapping_mul(SIDE).wrapping_add(x),
+            row.wrapping_mul(SIDE).wrapping_add(y),
+        );
+        (material_at(x, y), hash(x, y, 7).to_le_bytes()[0])
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Map;
+    use crate::world::Material;
+
+    /// The bytes describing the view.
+    fn view(map: &Map) -> Vec<u8> {
+        let mut pixels = vec![0; 100 * 100 * 4];
+        let (x, y) = map.corner();
+        map.world.view(
+            x.try_into().unwrap(),
+            y.try_into().unwrap(),
+            100,
+            &mut pixels,
+        );
+        pixels
+    }
+
+    #[test]
+    fn changes_survive_leaving_and_coming_back() {
+        let mut map = Map::new(100, 100);
+        let (x, y) = map.corner();
+        map.world.paint(x + 50, y + 10, 5, Material::Wall);
+        let before = view(&map);
+        map.pan(5000, -3000);
+        assert!(view(&map) != before);
+        map.pan(-5000, 3000);
+        assert!(view(&map) == before);
+    }
+
+    #[test]
+    fn a_quiet_world_sleeps() {
+        let mut map = Map::new(100, 100);
+        for _ in 0..3 {
+            map.world.step();
+        }
+        assert_eq!(map.world.awake(), 0);
+
+        let (x, y) = map.corner();
+        map.world.paint(x + 50, y + 10, 3, Material::Sand);
+        map.world.step();
+        assert!(map.world.awake() > 0);
+        for _ in 0..2000 {
+            map.world.step();
+        }
+        assert_eq!(map.world.awake(), 0);
+    }
+
+    #[test]
+    fn nothing_is_left_hanging() {
+        let mut map = Map::new(100, 100);
+        let (x, y) = map.corner();
+        // Pour from high up for a while, across several chunks.
+        for tick in 0..200 {
+            map.world.paint(x + 20 + tick % 60, y, 3, Material::Sand);
+            map.world.step();
+        }
+        for _ in 0..3000 {
+            map.world.step();
+        }
+        assert_eq!(map.world.awake(), 0);
+        // No sand with air under it.
+        let (sand, empty) = (Material::Sand as u8, Material::Empty as u8);
+        let pixels = view(&map);
+        let hanging = (0..99 * 100)
+            .filter(|&at| pixels[at * 4] == sand && pixels[(at + 100) * 4] == empty)
+            .count();
+        assert_eq!(hanging, 0);
+    }
+}

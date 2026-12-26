@@ -1,0 +1,13 @@
+# Put the site in dist/.
+build:
+    cargo build --quiet --locked --release --package sand --target wasm32-unknown-unknown
+    rm -rf dist
+    mkdir dist
+    cp web/* dist/
+    cargo run --quiet --locked --release --package wasm-bindgen-tool -- \
+        ../../target/wasm32-unknown-unknown/release/sand.wasm dist sand
+
+test: build
+    # The page calls init() with no path, so sand.js needs its default one.
+    grep -q sand_bg.wasm dist/sand.js
+    cargo test --quiet --locked --package sand

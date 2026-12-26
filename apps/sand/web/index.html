@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 'wasm-unsafe-eval' lets WebAssembly compile. It does not allow eval. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Sandbox</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <p><a href="../">All apps</a></p>
+    <canvas id="canvas" width="800" height="960" aria-label="The sandbox"></canvas>
+    <div id="materials">
+      <button type="button" data-material="move">Move</button>
+      <button type="button" data-material="sand" aria-pressed="true">Sand</button>
+      <button type="button" data-material="water">Water</button>
+      <button type="button" data-material="oil">Oil</button>
+      <button type="button" data-material="acid">Acid</button>
+      <button type="button" data-material="lava">Lava</button>
+      <button type="button" data-material="fire">Fire</button>
+      <button type="button" data-material="powder">Powder</button>
+      <button type="button" data-material="plant">Plant</button>
+      <button type="button" data-material="wood">Wood</button>
+      <button type="button" data-material="ice">Ice</button>
+      <button type="button" data-material="metal">Metal</button>
+      <button type="button" data-material="stone">Stone</button>
+      <button type="button" data-material="wall">Wall</button>
+      <button type="button" data-material="erase">Erase</button>
+    </div>
+    <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
+    <div id="controls">
+      <button id="heat" type="button" aria-pressed="false">Heat view</button>
+      <button id="pause" type="button" aria-pressed="false">Pause</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+    <p id="message" role="status">Loading…</p>
+  </body>
+</html>

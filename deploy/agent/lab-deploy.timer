@@ -1,10 +1,12 @@
 [Unit]
-Description=Check main for changes every 15 minutes
+Description=Check main for changes every 3 minutes
 
 [Timer]
 OnBootSec=2min
-OnCalendar=*:0/15
-RandomizedDelaySec=5min
+OnCalendar=*:0/3
+RandomizedDelaySec=15s
+# The default, a minute, would blur so short an interval.
+AccuracySec=5s
 Persistent=true
 
 [Install]

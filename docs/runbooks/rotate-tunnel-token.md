@@ -24,7 +24,7 @@ done, the VM connects with the token in git.
    `deploy/hosts/<box>/secrets/tunnel/TUNNEL_TOKEN.age`. `<box>` must be the name
    of the tunnel you copied from: with the other one's token, a VM would take a
    share of the other's traffic.
-5. Merge. The VM restarts `cloudflared` with the new token within about 20
+5. Merge. The VM restarts `cloudflared` with the new token within about 5
    minutes. Until then the old connection stays up, unless you disconnected it or
    the VM reboots.
 

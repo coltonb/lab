@@ -10,6 +10,8 @@ use crate::world::{CHUNK, Material, World};
 pub const VIEW: (u16, u16) = (200, 240);
 /// The shared world, in chunks.
 pub const SHARED: (u16, u16) = (64, 32);
+/// Where a page starts looking: the middle of the surface.
+pub const START: (u16, u16) = (924, 392);
 /// The widest brush.
 pub const MAX_RADIUS: u8 = 12;
 

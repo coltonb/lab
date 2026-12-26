@@ -54,7 +54,8 @@ vaults, keys, secrets, dynamic groups and policies.
     `github-pages`, add yourself as a required reviewer and limit deployments to
     `main`. Then run Actions > **github pages** > **Run workflow**. In a fork,
     change the CNAME target in `terraform/cloudflare.tf` to
-    `<owner>.github.io` first. The custom domain is not tried yet.
+    `<owner>.github.io` first, and the domain in `apps/sand/web/` and
+    `deploy/hosts/lab/compose.yaml`. The custom domain is not tried yet.
 12. For each VM, [add its tunnel's token](rotate-tunnel-token.md). A VM has no
     tunnel until then. In a fork, delete the committed `deploy/hosts/*/secrets/`
     first: they are encrypted to another key.

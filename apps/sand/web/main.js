@@ -6,6 +6,8 @@ const brush = document.getElementById("brush");
 const message = document.getElementById("message");
 // The view, in cells. The canvas has more pixels than that, for a smooth glow.
 const size = { width: 200, height: 240 };
+// The shared world's server (apps/sand/server), also named in index.html.
+const server = "wss://lab.coltonb.net/sand";
 
 let material = "sand";
 let paused = false;
@@ -62,7 +64,44 @@ toggle("pause", () => (paused = !paused));
 async function main() {
   await init();
   const sandbox = new Sandbox(canvas, size.width, size.height);
-  document.getElementById("reset").addEventListener("click", () => sandbox.reset());
+  const reset = document.getElementById("reset");
+  const pause = document.getElementById("pause");
+  const join = document.getElementById("join");
+  reset.addEventListener("click", () => sandbox.reset());
+
+  let socket;
+  const send = (data) => {
+    if (data && socket?.readyState === WebSocket.OPEN) socket.send(data);
+  };
+  function leave(why) {
+    socket?.close();
+    socket = undefined;
+    sandbox.leave();
+    join.textContent = "Join shared world";
+    reset.disabled = pause.disabled = false;
+    message.textContent = why;
+  }
+  join.addEventListener("click", () => {
+    if (socket) return leave("Back in your own world.");
+    const opened = new WebSocket(server);
+    socket = opened;
+    opened.binaryType = "arraybuffer";
+    join.textContent = "Leave shared world";
+    reset.disabled = pause.disabled = true;
+    message.textContent = "Joining…";
+    // A socket that was left can still report in, so check it is current.
+    opened.addEventListener("open", () => {
+      if (socket === opened) send(sandbox.join());
+    });
+    opened.addEventListener("message", (event) => {
+      if (socket === opened) sandbox.receive(new Uint8Array(event.data));
+    });
+    opened.addEventListener("close", () => {
+      if (socket === opened) leave("The shared world is unreachable. It may be full.");
+    });
+  });
+  // The server drops pages that go quiet.
+  setInterval(() => send(sandbox.look()), 5000);
 
   const step = 1000 / 60;
   let last = performance.now();
@@ -76,7 +115,7 @@ async function main() {
     last = now;
     const [dx, dy] = [Math.trunc(drag.x), Math.trunc(drag.y)];
     if (dx || dy) {
-      sandbox.pan(dx, dy);
+      send(sandbox.pan(dx, dy));
       drag = { x: drag.x - dx, y: drag.y - dy };
     }
     while (owed >= step) {
@@ -84,15 +123,22 @@ async function main() {
       // Painting every tick keeps a held finger pouring.
       if (!moving()) {
         for (const { x, y } of pointers.values()) {
-          sandbox.paint(Math.floor(x), Math.floor(y), Number(brush.value), material);
+          send(sandbox.paint(Math.floor(x), Math.floor(y), Number(brush.value), material));
         }
+      }
+      if (socket) {
+        if (++ticks >= 30) {
+          if (socket.readyState === WebSocket.OPEN) message.textContent = sandbox.status();
+          spent = ticks = 0;
+        }
+        continue;
       }
       if (paused) continue;
       const began = performance.now();
       sandbox.step();
       spent += performance.now() - began;
-      if (++ticks === 30) {
-        message.textContent = `A tick takes ${(spent / ticks).toFixed(1)} ms; ${sandbox.status()}.`;
+      if (++ticks >= 30) {
+        message.textContent = `A tick takes ${(spent / ticks).toFixed(1)} ms. ${sandbox.status()}`;
         spent = ticks = 0;
       }
     }

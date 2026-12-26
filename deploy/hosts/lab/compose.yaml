@@ -15,6 +15,10 @@ services:
     volumes:
       # The poller's status.json, served at /status/status.json.
       - /var/lib/lab-deploy/public:/usr/share/nginx/html/status:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    labels:
+      # Change with nginx/default.conf.
+      config: "1"
     cap_drop: [ALL]
     # nginx needs these to set up its cache and drop to its worker user.
     cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
@@ -43,3 +47,16 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
+
+  # Source in apps/sand/server. No ports: nginx passes /sand to it.
+  sand:
+    image: ghcr.io/coltonb/sand-server:bc682eaedd8ebbf98a7ef15f6c0b84ae625dfce9@sha256:af54ec80a2c9ae28d4d53efbbfe3d8110c01144712fb3a3c40a778460b6bc2ac
+    environment:
+      SAND_ORIGIN: https://lab-pages.coltonb.net
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    # Leaves a core for the rest.
+    cpus: 1

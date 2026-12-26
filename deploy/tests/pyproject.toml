@@ -1,0 +1,6 @@
+# What runs the deploy tests. The VMs don't need it.
+[project]
+name = "deploy-tests"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["pytest", "pytest-xdist"]

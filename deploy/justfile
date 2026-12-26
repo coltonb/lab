@@ -1,2 +1,2 @@
 test:
-    uv run --quiet --script tests/test_runner.py
+    uv run --quiet --locked --project tests pytest -q -n auto -p no:cacheprovider tests

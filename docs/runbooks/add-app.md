@@ -37,9 +37,9 @@ env_file:
 
 The app starts without a missing value, so it must exit when one is missing.
 
-A Python app with dependencies is a member of the `uv` workspace, so that one
-`ty check` sees every dependency: add it to `members` in the root
-`pyproject.toml` and run `uv lock`. There is one lock file, at the root, so its
+A Python app with dependencies is a member of the `uv` workspace: add it to
+`members` in the root `pyproject.toml`, run `uv lock`, and run `ty check` in the
+`test` recipe of its `justfile`. There is one lock file, at the root, so its
 Dockerfile has to build from there.
 
 ## Verify

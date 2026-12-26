@@ -1,5 +1,7 @@
 # The Python version comes from requires-python in pyproject.toml.
 line-length = 100
+# The VMs run deploy/ on Ubuntu's Python. Everything else follows pyproject.toml.
+per-file-target-version = { "deploy/**" = "py312" }
 
 [lint]
 # Every rule, so that new ones apply as ruff is updated.

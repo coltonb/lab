@@ -1,0 +1,15 @@
+[package]
+name = "sand"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["CanvasRenderingContext2d", "ImageData"] }
+
+[lints]
+workspace = true

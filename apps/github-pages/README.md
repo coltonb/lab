@@ -7,6 +7,7 @@ This repo's GitHub Pages site. It has no server.
 | `/`         | A list of the apps                                                           |
 | `/encrypt/` | Encrypts a secret to `deploy/age.recipient`, so it can be committed by phone |
 | `/wasm/`    | The [WASM demo](../wasm-demo/README.md)                                      |
+| `/sand/`    | A [falling-sand toy](../sand/README.md)                                      |
 
 To encrypt one, see [add a secret](../../docs/runbooks/add-secret.md).
 

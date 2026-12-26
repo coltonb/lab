@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 0.5rem;
+}
+
+body > p {
+  margin: 0.25rem 0;
+}
+
+canvas {
+  display: block;
+  /* Leaves room for the controls, at the canvas's 5 to 6 shape. */
+  width: min(100%, 50dvh * 5 / 6);
+  margin: 0 auto;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+#materials,
+#controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.9rem, 1fr));
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+button {
+  padding: 0.35rem 0;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+button[aria-pressed="true"] {
+  outline: 3px solid;
+  font-weight: bold;
+}
+
+label {
+  display: flex;
+  gap: 0.5rem;
+}
+
+input {
+  flex: 1;
+}

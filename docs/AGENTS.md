@@ -23,3 +23,5 @@ reverse, affects more than one part of the repo, or rejects the obvious option.
 ## Runbooks
 
 A pull request that changes how an operation works updates its runbook too.
+Delete outdated detail instead of annotating it. Say when a runbook hasn't been
+tried.

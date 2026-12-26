@@ -14,7 +14,7 @@ check *files:
       set -- "${files[@]}"
     fi
 
-    adonis='' compose='' just='' lefthook='' runner='' terraform=''
+    adonis='' compose='' encrypt='' just='' lefthook='' runner='' terraform=''
     scripts=()
     for file in "$@"; do
       file=${file#./}
@@ -23,7 +23,8 @@ check *files:
         *.py | ruff.toml | ty.toml | deploy/agent/lab-deploy.sh | deploy/migrations/*) runner=1 ;;
       esac
       case $file in
-        apps/adonis/*.md) ;;
+        apps/adonis/*.md | apps/encrypt/*.md) ;;
+        apps/encrypt/* | deploy/age.recipient) encrypt=1 ;;
         apps/adonis/*) adonis=1 ;;
         deploy/*compose.yaml) compose=1 ;;
         justfile) just=1 ;;
@@ -64,6 +65,14 @@ check *files:
       run terraform -chdir=terraform fmt -check -recursive
       run terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
       run terraform -chdir=terraform validate
+    fi
+    if [[ $encrypt ]]; then
+      if [[ ! apps/encrypt/node_modules/.package-lock.json -nt apps/encrypt/package-lock.json ]]; then
+        run npm --prefix apps/encrypt ci --ignore-scripts
+      fi
+      run npm --prefix apps/encrypt run check
+      run npm --prefix apps/encrypt test
+      run npm --prefix apps/encrypt run build
     fi
     if [[ $adonis ]]; then
       if [[ ! apps/adonis/node_modules/.package-lock.json -nt apps/adonis/package-lock.json ]]; then

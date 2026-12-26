@@ -1,8 +1,12 @@
 # Rotate a VM
 
-Replace a VM with a new one, with a new token for its tunnel. Use it when a VM is
-broken, its token may have leaked, or you want a clean one. It costs nothing.
-Its site is down until the new VM finishes installing.
+Replace a VM with a new one. The last resort, for a VM that is broken or may be
+compromised. It costs nothing. Its site is down until the new VM finishes
+installing.
+
+It keeps the tunnel token. If the VM was compromised, also
+[rotate the token](rotate-tunnel-token.md), the [age key](age-key.md) and every
+[secret](add-secret.md).
 
 **Not tried yet.** Do one VM at a time, `lab-micro` first.
 
@@ -18,9 +22,9 @@ Its site is down until the new VM finishes installing.
 
 1. In GitHub, go to Actions > **rotate vm** > **Run workflow**, choose the `vm`,
    and approve the `production` deployment.
-2. The workflow rotates the tunnel's token, terminates the VM and its boot
-   volume, and creates a new VM with Terraform. Its plan must create that one VM
-   and delete nothing, or it stops before creating it.
+2. The workflow terminates the VM and its boot volume, and creates a new VM with
+   Terraform. Its plan must create that one VM and delete nothing, or it stops
+   before creating it.
 
 ## Verify
 

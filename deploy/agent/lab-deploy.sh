@@ -37,8 +37,27 @@ apply_agent() {
   bash "$checkout/deploy/agent/install.sh" --update
 }
 
+# The tunnel's token from git, if there is one. Without it cloudflared reads the
+# file that cloud-init wrote.
+tunnel_env() {
+  local dir=$checkout/deploy/hosts/$host/secrets/tunnel out=$env_dir/tunnel.env
+  if [[ ! -e $dir ]]; then
+    rm -f -- "$out"
+    return
+  fi
+  if ! have_key; then
+    echo "ERROR: no key for deploy/age.recipient; leaving $out as it is." >&2
+    return 1
+  fi
+  install -d -m 0700 "$env_dir" || return 1
+  assemble_env "$dir" "$out" "$key_file"
+}
+
 apply_tunnel() {
-  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml"
+  local failed=0
+  tunnel_env || failed=1
+  compose_up lab-tunnel "$checkout/deploy/tunnel/compose.yaml" || failed=1
+  return "$failed"
 }
 
 # True if a key file holds the private half of deploy/age.recipient.
@@ -148,15 +167,20 @@ compose_apps() {
   compose_up lab-apps "$file"
 }
 
-# apply <part> <path in repo>
+# apply <part> <path in repo> [secrets path, whose changes also apply the part]
 apply() {
-  local part=$1 path=$2 tree record
+  local part=$1 path=$2 secrets=${3-} tree record stamp
   record=${state:?}/${part:?}
   if ! tree=$(git -C "$checkout" rev-parse --verify --quiet "HEAD:$path"); then
     echo "ERROR: $path is not on main; leaving $part as it is." >&2
     return 1
   fi
-  [[ $(cat "$record" 2>/dev/null) != "$tree poller=$poller" ]] || return 0
+  # runner.py reads the tree hash, which must stay first.
+  stamp="$tree poller=$poller"
+  if [[ -n $secrets ]]; then
+    stamp+=" secrets=$(git -C "$checkout" rev-parse --verify --quiet "HEAD:$secrets" || echo none)"
+  fi
+  [[ $(cat "$record" 2>/dev/null) != "$stamp" ]] || return 0
   echo "Applying $part: $path at $tree"
   # Forget the old hash first: after a half-applied change, reverting it on
   # main must count as a change.
@@ -165,7 +189,7 @@ apply() {
     echo "ERROR: applying $part failed; will retry at the next run." >&2
     return 1
   fi
-  echo "$tree poller=$poller" > "$record"
+  echo "$stamp" > "$record"
   echo "Applied $part."
 }
 
@@ -239,7 +263,7 @@ main() {
     echo "ERROR: could not block the metadata service; not fetching the key." >&2
     failed=1
   fi
-  apply tunnel deploy/tunnel || failed=1
+  apply tunnel deploy/tunnel "deploy/hosts/$host/secrets/tunnel" || failed=1
   apply apps "deploy/hosts/$host" || failed=1
   # After applying, so that a migration can check that what replaces the old
   # state is in place.

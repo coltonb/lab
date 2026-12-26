@@ -1,5 +1,5 @@
 # Git hooks. Run `lefthook install` once per clone.
 pre-commit:
   jobs:
-    - name: check
-      run: just check-staged
+    - name: lint
+      run: just lint-staged

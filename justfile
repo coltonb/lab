@@ -4,10 +4,37 @@
 default:
     @just --list
 
+# Lint the paths given, then test the modules they are in, or all of both.
+[positional-arguments]
+check *paths:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    failed=0
+    just lint "$@" || failed=1
+    if (($# == 0)); then
+      just test || failed=1
+      exit "$failed"
+    fi
+    mapfile -t found < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
+    modules=()
+    for module in "${found[@]%/justfile}"; do
+      for path in "$@"; do
+        path=${path#./} path=${path%/}
+        [[ $path != *.md ]] || continue
+        # The path is in the module, or the module is in the path.
+        if [[ $path == . || $path/ == "$module"/* || $module/ == "$path"/* ]]; then
+          modules+=("$module")
+          break
+        fi
+      done
+    done
+    if ((${#modules[@]})); then just test "${modules[@]}" || failed=1; fi
+    exit "$failed"
+
 # Lint the files and directories given, or everything if none are given. Each
 # file is linted on its own terms, by its type. Nothing here tests or builds.
 [positional-arguments]
-check *files:
+lint *files:
     #!/usr/bin/env bash
     set -euo pipefail
     paths=("$@")
@@ -82,9 +109,9 @@ test *modules:
     done
 
 # Lint what is staged for commit.
-check-staged:
-    @git diff --cached --name-only --no-renames -z | xargs -0 -r just check
+lint-staged:
+    @git diff --cached --name-only --no-renames -z | xargs -0 -r just lint
 
-# Lint everything that differs from the last commit, including new files.
+# Check everything that differs from the last commit, including new files.
 check-changed:
     @{ git diff HEAD --name-only --no-renames -z; git ls-files -z --others --exclude-standard; } | xargs -0 -r just check

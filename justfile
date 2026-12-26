@@ -4,32 +4,8 @@
 default:
     @just --list
 
-# Lint the paths given, then test the modules they are in, or all of both.
-[positional-arguments]
-check *paths:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    failed=0
-    just lint "$@" || failed=1
-    if (($# == 0)); then
-      just test || failed=1
-      exit "$failed"
-    fi
-    mapfile -t found < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
-    modules=()
-    for module in "${found[@]%/justfile}"; do
-      for path in "$@"; do
-        path=${path#./} path=${path%/}
-        [[ $path != *.md ]] || continue
-        # The path is in the module, or the module is in the path.
-        if [[ $path == . || $path/ == "$module"/* || $module/ == "$path"/* ]]; then
-          modules+=("$module")
-          break
-        fi
-      done
-    done
-    if ((${#modules[@]})); then just test "${modules[@]}" || failed=1; fi
-    exit "$failed"
+# Lint and test everything, as CI and the git hook do.
+check: lint test
 
 # Lint the files and directories given, or everything if none are given. Each
 # file is linted on its own terms, by its type. Nothing here tests or builds.
@@ -47,8 +23,7 @@ lint *files:
         files+=("${found[@]}")
       elif [[ -e $path ]]; then
         files+=("$path")
-      elif ! git cat-file -e "HEAD:${path#./}" 2>/dev/null; then
-        # Deleted files are passed by the recipes below; typos are not files.
+      else
         echo "ERROR: no such file: $path" >&2
         exit 1
       fi
@@ -93,26 +68,14 @@ lint *files:
     fi
     exit "$failed"
 
-# Run the tests, builds and whole-project checks of the modules given, or of all
-# of them. A module is a directory with its own justfile, which needs a `test`
-# recipe. `just <dir>/test` is built into just; finding them all is our rule.
-[positional-arguments]
-test *modules:
+# Run every module's tests, builds and whole-project checks. A module is a
+# directory with its own justfile, which needs a `test` recipe. `just <dir>/test`
+# is built into just and runs one; finding them all is our rule.
+test:
     #!/usr/bin/env bash
     set -euo pipefail
-    if (($# == 0)); then
-      mapfile -t found < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
-      set -- "${found[@]%/justfile}"
-    fi
-    for module; do
-      echo "+ just ${module%/}/test"
-      just "${module%/}/test"
+    mapfile -t modules < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
+    for module in "${modules[@]%/justfile}"; do
+      echo "+ just $module/test"
+      just "$module/test"
     done
-
-# Check what is staged for commit.
-check-staged:
-    @git diff --cached --name-only --no-renames -z | xargs -0 -r just check
-
-# Check everything that differs from the last commit, including new files.
-check-changed:
-    @{ git diff HEAD --name-only --no-renames -z; git ls-files -z --others --exclude-standard; } | xargs -0 -r just check

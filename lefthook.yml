@@ -2,4 +2,4 @@
 pre-commit:
   jobs:
     - name: check
-      run: just check-staged
+      run: just check

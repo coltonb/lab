@@ -29,7 +29,12 @@ impl Remote {
     /// Tells the server where this page is looking.
     pub fn look(&self) -> Request {
         let (x, y) = self.camera;
-        Request::Look { x, y }
+        Request::Look {
+            x,
+            y,
+            width: VIEW.0,
+            height: VIEW.1,
+        }
     }
 
     /// Move the view, staying in the world.
@@ -44,7 +49,7 @@ impl Remote {
             moved(self.camera.1, dy, SHARED.1, VIEW.1),
         );
         // The server forgets the same ones, and sends them again if they return.
-        let near = in_view(self.camera.0, self.camera.1);
+        let near = in_view(self.camera.0, self.camera.1, VIEW);
         self.chunks.retain(|at, _| near.contains(at));
     }
 
@@ -99,7 +104,7 @@ mod tests {
             Material::Wall,
         );
         let mut message = Vec::new();
-        for (column, row) in in_view(START.0, START.1) {
+        for (column, row) in in_view(START.0, START.1, VIEW) {
             push_chunk(
                 &mut message,
                 column,

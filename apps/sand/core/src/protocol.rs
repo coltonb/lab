@@ -6,8 +6,10 @@
 
 use crate::world::{CHUNK, Material, World};
 
-/// The cells a page shows, across and down.
+/// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
+/// The most it may ask for, each way.
+pub const MAX_VIEW: u16 = 480;
 /// The shared world, in chunks.
 pub const SHARED: (u16, u16) = (64, 32);
 /// Where a page starts looking: the middle of the surface.
@@ -21,8 +23,13 @@ const PAINT: u8 = 1;
 /// From a page to the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// The cell at the top left of the view.
-    Look { x: u16, y: u16 },
+    /// The cell at the top left of the view, and its size.
+    Look {
+        x: u16,
+        y: u16,
+        width: u16,
+        height: u16,
+    },
     Paint {
         x: u16,
         y: u16,
@@ -35,7 +42,19 @@ impl Request {
     #[must_use]
     pub fn encode(self) -> Vec<u8> {
         match self {
-            Self::Look { x, y } => [&[LOOK][..], &x.to_le_bytes(), &y.to_le_bytes()].concat(),
+            Self::Look {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                let mut bytes = [&[LOOK][..], &x.to_le_bytes(), &y.to_le_bytes()].concat();
+                // The usual size is left out.
+                if (width, height) != VIEW {
+                    bytes.extend([width.to_le_bytes(), height.to_le_bytes()].concat());
+                }
+                bytes
+            }
             Self::Paint {
                 x,
                 y,
@@ -58,7 +77,22 @@ impl Request {
             [LOOK, a, b, c, d] => Some(Self::Look {
                 x: u16::from_le_bytes([a, b]),
                 y: u16::from_le_bytes([c, d]),
+                width: VIEW.0,
+                height: VIEW.1,
             }),
+            [LOOK, ref rest @ ..] if rest.len() == 8 => {
+                let &[x, y, width, height] = rest.as_chunks::<2>().0 else {
+                    return None;
+                };
+                let [x, y, width, height] = [x, y, width, height].map(u16::from_le_bytes);
+                let sensible = 1..=MAX_VIEW;
+                (sensible.contains(&width) && sensible.contains(&height)).then_some(Self::Look {
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+            }
             [PAINT, a, b, c, d, radius, material] if radius <= MAX_RADIUS => Some(Self::Paint {
                 x: u16::from_le_bytes([a, b]),
                 y: u16::from_le_bytes([c, d]),
@@ -70,15 +104,15 @@ impl Request {
     }
 }
 
-/// The chunks that a view from `(x, y)` shows any of.
+/// The chunks that a view of `size` from `(x, y)` shows any of.
 #[must_use]
-pub fn in_view(x: u16, y: u16) -> Vec<(u16, u16)> {
-    let side = u16::try_from(CHUNK).unwrap_or(u16::MAX);
+pub fn in_view(x: u16, y: u16, size: (u16, u16)) -> Vec<(u16, u16)> {
+    let chunk = u16::try_from(CHUNK).unwrap_or(u16::MAX);
     let span = |from: u16, length: u16, limit: u16| {
-        from / side..=(from.saturating_add(length - 1) / side).min(limit - 1)
+        from / chunk..=(from.saturating_add(length - 1) / chunk).min(limit - 1)
     };
-    span(y, VIEW.1, SHARED.1)
-        .flat_map(|row| span(x, VIEW.0, SHARED.0).map(move |column| (column, row)))
+    span(y, size.1, SHARED.1)
+        .flat_map(|row| span(x, size.0, SHARED.0).map(move |column| (column, row)))
         .collect()
 }
 
@@ -157,14 +191,25 @@ pub fn decode_chunks(mut message: &[u8]) -> Vec<Update> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Request, decode_chunks, encode_chunk, in_view, push_chunk};
+    use super::{Request, VIEW, decode_chunks, encode_chunk, in_view, push_chunk};
     use crate::map::shared;
     use crate::world::Material;
 
     #[test]
     fn requests_survive_the_trip() {
         for request in [
-            Request::Look { x: 3, y: 500 },
+            Request::Look {
+                x: 3,
+                y: 500,
+                width: VIEW.0,
+                height: VIEW.1,
+            },
+            Request::Look {
+                x: 3,
+                y: 500,
+                width: 195,
+                height: 422,
+            },
             Request::Paint {
                 x: 1000,
                 y: 2,
@@ -177,6 +222,7 @@ mod tests {
         assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 200, 1]), None);
         assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 1, 99]), None);
         assert_eq!(Request::decode(&[]), None);
+        assert_eq!(Request::decode(&[0, 0, 0, 0, 0, 255, 255, 1, 0]), None);
     }
 
     #[test]
@@ -194,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_view_stays_in_the_world() {
-        assert_eq!(in_view(0, 0).len(), 7 * 8);
-        assert_eq!(in_view(u16::MAX - 500, 0), [] as [(u16, u16); 0]);
+        assert_eq!(in_view(0, 0, VIEW).len(), 7 * 8);
+        assert_eq!(in_view(u16::MAX - 500, 0, VIEW), [] as [(u16, u16); 0]);
     }
 }

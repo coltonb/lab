@@ -126,8 +126,13 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
             Ok(Message::Binary(bytes)) => {
                 heard = Instant::now();
                 match Request::decode(&bytes) {
-                    Some(Request::Look { x, y }) => {
-                        let chunks = in_view(x, y);
+                    Some(Request::Look {
+                        x,
+                        y,
+                        width,
+                        height,
+                    }) => {
+                        let chunks = in_view(x, y, (width, height));
                         sent.retain(|at, _| chunks.contains(at));
                         view = Some(chunks);
                     }
@@ -226,7 +231,15 @@ mod tests {
         let address = start(None);
         let mut one = join(&address, "a").unwrap();
         let mut two = join(&address, "b").unwrap();
-        send(&mut two, Request::Look { x: 0, y: 0 });
+        send(
+            &mut two,
+            Request::Look {
+                x: 0,
+                y: 0,
+                width: 480,
+                height: 480,
+            },
+        );
         send(
             &mut one,
             Request::Paint {

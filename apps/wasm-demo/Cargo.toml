@@ -1,0 +1,16 @@
+[package]
+name = "wasm-demo"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Not the workspace's lints: exporting a function to JavaScript needs
+# `unsafe(no_mangle)`, which its `forbid` can't allow.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

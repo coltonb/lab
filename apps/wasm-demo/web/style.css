@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  touch-action: manipulation;
+}
+
+button {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.6rem;
+  font: inherit;
+}

@@ -1,11 +1,16 @@
 name: github pages
 
-# Publishes apps/github-pages to GitHub Pages, with deploy/age.recipient built in.
+# Publishes apps/github-pages to GitHub Pages, with deploy/age.recipient built in,
+# and apps/wasm-demo under /wasm/.
 on:
   push:
     branches: [main]
     paths:
       - apps/github-pages/**
+      - apps/wasm-demo/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -33,6 +38,15 @@ jobs:
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm --filter github-pages run build
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      # As in ci.yml.
+      - run: |
+          rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: |
+          just apps/wasm-demo/build
+          cp -r apps/wasm-demo/dist apps/github-pages/dist/wasm
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

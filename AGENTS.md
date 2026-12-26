@@ -27,3 +27,4 @@ Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
 - VMs are replaceable and the owner has no SSH. Deploy, migrate and roll back
   through git only.
 - Finish a feature or leave it out, and file an issue.
+- Update the runbooks a change affects. See `docs/AGENTS.md`.

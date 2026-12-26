@@ -54,7 +54,7 @@ once Terraform is applied, then commit the public key it prints as
 public key together with every secret encrypted again.
 
 Nothing is encrypted to it yet. See
-[the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
+[the plan](../docs/adrs/2026-12-25-encrypted-secrets-plan.md).
 
 ## Failed runs
 

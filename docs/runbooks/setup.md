@@ -92,7 +92,7 @@ plan. Approval comes before the plan exists, so review the Terraform diff before
 approving. Logs are public because the repo is.
 
 Actions are pinned by commit SHA, tools such as Terraform by `aqua.yaml` (see
-[aqua.yaml](../aqua.yaml)), and providers by
+[aqua.yaml](../../aqua.yaml)), and providers by
 `terraform/.terraform.lock.hcl`. Dependabot proposes weekly updates for actions
 and providers; update tool versions by hand.
 
@@ -114,4 +114,4 @@ key can change them, so they guard against mistakes, not a stolen key.
   `sites` variable.
 - The tunnel token is stored in Terraform state and instance metadata. Keep the
   state bucket private, and only run containers you trust.
-- App deploys: see [deploy/README.md](../deploy/README.md).
+- App deploys: see [deploy/README.md](../../deploy/README.md).

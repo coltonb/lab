@@ -29,7 +29,7 @@ lint *files:
       fi
     done
 
-    justfiles=() shell=() python=() terraform=() compose=() lefthook='' present=()
+    justfiles=() shell=() python=() terraform=() compose=() script=() lefthook='' present=()
     for file in "${files[@]}"; do
       file=${file#./}
       [[ -f $file ]] || continue
@@ -40,6 +40,7 @@ lint *files:
         *.py) python+=("$file") ;;
         *.tf | *.tfvars) terraform+=("$file") ;;
         *compose.yaml) compose+=("$file") ;;
+        *.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs) script+=("$file") ;;
         lefthook.yml) lefthook=1 ;;
       esac
     done
@@ -59,6 +60,7 @@ lint *files:
       run ty check "${python[@]}"
     fi
     if ((${#terraform[@]})); then run terraform fmt -check "${terraform[@]}"; fi
+    if ((${#script[@]})); then run oxlint --deny-warnings "${script[@]}"; fi
     # Env files exist only on the boxes, so don't read them.
     for file in "${compose[@]}"; do run docker compose -f "$file" config --quiet --no-env-resolution; done
     if [[ $lefthook ]]; then run lefthook validate; fi

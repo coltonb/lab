@@ -20,11 +20,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
-    # The latest run wins: it cancels any other run in the group, including one
-    # that is applying, or a VM rotation.
-    concurrency:
-      group: terraform-apply
-      cancel-in-progress: true
+    concurrency: terraform-apply
     defaults:
       run:
         working-directory: terraform

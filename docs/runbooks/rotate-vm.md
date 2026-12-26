@@ -10,8 +10,6 @@ It keeps the tunnel token. If the VM was compromised, also
 
 **Tried on `lab-micro`, not on `lab`.** Do one VM at a time.
 
-- Don't merge a change that runs **terraform** during a rotation: the new run
-  cancels it. If that happens, run **rotate vm** again.
 - Until the new VM finishes installing, Cloudflare shows error 1033. That is
   normal: don't run the workflow again or change the token.
 - Successful run: `lab-micro`, 2026-12-26. The tunnel was connected again about

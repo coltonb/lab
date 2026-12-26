@@ -36,3 +36,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # What ends up in the page that encrypts secrets: review these closely.
+  - package-ecosystem: npm
+    directory: /apps/encrypt
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

@@ -47,6 +47,11 @@ vaults, keys, secrets, dynamic groups and policies.
 9. Run Actions > **terraform** > **Run workflow** and approve it. The new VMs
    install everything themselves from cloud-init.
 10. [Create the age key](age-key.md).
+11. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,
+    set **Source** to **GitHub Actions**. Under Settings > Environments >
+    `github-pages`, add yourself as a required reviewer and limit deployments to
+    `main`. Then run Actions > **encrypt page** > **Run workflow**. Not tried
+    yet.
 
 ## Verify
 

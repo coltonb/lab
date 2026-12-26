@@ -1,6 +1,8 @@
 # Encrypted secrets in git: plan
 
 Status: step 1 of the [rollout](#rollout) is implemented. No secret is encrypted yet.
+How values get encrypted is superseded by
+[a browser page](2026-12-26-encrypt-in-the-browser.md).
 
 Secrets for `lab` and `lab-micro` move into this repo as
 [age](https://github.com/FiloSottile/age) ciphertext, encrypted to a

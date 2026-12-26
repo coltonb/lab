@@ -21,3 +21,14 @@ resource "cloudflare_ruleset" "waf" {
     enabled     = true
   }]
 }
+
+# GitHub Pages: apps/github-pages. DNS only, so that GitHub can issue the
+# certificate and Cloudflare can't add scripts to a page that reads secrets.
+resource "cloudflare_dns_record" "pages" {
+  zone_id = var.cloudflare_zone_id
+  name    = "lab-pages.${var.domain}"
+  content = "coltonb.github.io"
+  type    = "CNAME"
+  ttl     = 1
+  proxied = false
+}

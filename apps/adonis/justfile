@@ -1,0 +1,3 @@
+test:
+    [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
+    npm run build -- --noEmit

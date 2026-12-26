@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check committed secrets: bash check-secrets.sh
+# Check committed secrets: bash check-secrets.sh [file...]
+# Without arguments, checks every file.
 # Prints file names only, never their contents, because logs are public. This
 # runs after a push, so anything it catches is already public: revoke it.
 set -euo pipefail
@@ -19,7 +20,12 @@ post_quantum() {
     END     { exit !ok }' "$1"
 }
 
-while IFS= read -r -d '' file; do
+if (($# == 0)); then
+  mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
+  set -- "${files[@]}"
+fi
+
+for file in "$@"; do
   case $file in
     *.env) bad "$file" "env files are not committed" ;;
     */secrets/*)
@@ -33,6 +39,6 @@ while IFS= read -r -d '' file; do
   if [[ -f $file && ! -L $file ]] && LC_ALL=C grep -qE 'AGE-SECRET-KEY-(PQ-)?1[A-Z0-9]{20}' "$file"; then
     bad "$file" "holds an age private key"
   fi
-done < <(git ls-files -z --cached --others --exclude-standard)
+done
 
 exit "$failed"

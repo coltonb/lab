@@ -8,6 +8,12 @@ services:
     # Metrics are off the default ports, which another cloudflared may hold.
     command: tunnel --no-autoupdate --metrics 127.0.0.1:20299 run --token-file /etc/cloudflared/token
     user: "65532:65532"
+    # TUNNEL_TOKEN from hosts/<box>/secrets/tunnel/, which the poller assembles.
+    # It takes precedence over the token file, which is all a box has without it.
+    env_file:
+      - path: /etc/lab/env/tunnel.env
+        format: raw
+        required: false
     network_mode: host
     restart: unless-stopped
     read_only: true

@@ -27,6 +27,7 @@ for name in [name for name in os.environ if name.startswith("GIT_")]:
     del os.environ[name]
 
 STUB_DOCKER = """#!/usr/bin/env bash
+echo "$*" >> "$DOCKER_LOG"
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
@@ -78,6 +79,7 @@ class Box(unittest.TestCase):
             "LAB_UV_CACHE": str(self.tmp / "uv-cache"),
             "LAB_REBOOT_REQUIRED": str(self.tmp / "reboot-required"),
             "LOG": str(self.log),
+            "DOCKER_LOG": str(self.tmp / "docker.log"),
         }
 
     def executable(self, path: Path, text: str) -> None:
@@ -211,6 +213,47 @@ class Box(unittest.TestCase):
         self.poll()
         for record, before in zip(records, old, strict=True):
             self.assertNotEqual(record.read_text(), before)
+
+    def secret(self, value: str) -> None:
+        """Commit the tunnel token, encrypted to the box's key."""
+        key = self.tmp / "key"
+        if not key.exists():
+            subprocess.run(["age-keygen", "-pq", "-o", key], check=True, capture_output=True)
+            public = subprocess.run(
+                ["age-keygen", "-y", key], check=True, capture_output=True, text=True
+            ).stdout
+            self.add("deploy/age.recipient", public)
+        file = self.origin / "deploy/hosts/lab/secrets/tunnel/TUNNEL_TOKEN.age"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["age", "-e", "-R", self.origin / "deploy/age.recipient", "-o", file],
+            input=value.encode(),
+            check=True,
+        )
+        self.commit()
+
+    def tunnel_ups(self) -> int:
+        """Count how often the tunnel has been brought up."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return sum("-p lab-tunnel" in line and " up " in line for line in lines)
+
+    def test_tunnel_token_follows_git(self) -> None:
+        """A new, changed or removed token brings the tunnel up again."""
+        env = self.tmp / "env/tunnel.env"
+        self.poll()
+        self.assertFalse(env.exists())
+        for ups, value in enumerate(("first", "second"), start=2):
+            self.secret(value)
+            self.assertEqual(self.poll()["parts"], {"agent": "ok", "tunnel": "ok", "apps": "ok"})
+            self.assertEqual(env.read_text(), f"TUNNEL_TOKEN={value}\n")
+            self.assertEqual(self.tunnel_ups(), ups)
+        self.poll()
+        self.assertEqual(self.tunnel_ups(), 3)
+        shutil.rmtree(self.origin / "deploy/hosts/lab/secrets")
+        self.commit()
+        self.poll()
+        self.assertFalse(env.exists())
+        self.assertEqual(self.tunnel_ups(), 4)
 
     def test_status(self) -> None:
         """The status file reports the box, readable by all."""

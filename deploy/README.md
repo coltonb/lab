@@ -56,6 +56,13 @@ that CI signs in as. A box fetches it into `/run/lab/age.key` when it needs it,
 so a replacement box needs nothing copied to it. Containers are blocked from the
 instance metadata service, which is what would let them read it too.
 
+## Tunnel token
+
+`hosts/<box>/secrets/tunnel/TUNNEL_TOKEN.age` is the box's tunnel token, so
+`tunnel` can't be the name of an app. Without it, `cloudflared` reads
+`/etc/cloudflared/token`, which cloud-init wrote from Terraform. See
+[rotate a tunnel token](../docs/runbooks/rotate-tunnel-token.md).
+
 ## Migrations
 
 A migration is a bash script that changes a box once, for state that applying the
@@ -112,6 +119,7 @@ unhealthy or restarting. Nothing sends an alert yet
 - [Add or remove an app](../docs/runbooks/add-app.md)
 - [Check on the VMs](../docs/runbooks/check-vms.md)
 - [Roll back](../docs/runbooks/roll-back.md)
+- [Rotate a tunnel token](../docs/runbooks/rotate-tunnel-token.md)
 - [Rotate a VM](../docs/runbooks/rotate-vm.md)
 - [Create or rotate the age key](../docs/runbooks/age-key.md)
 - [SSH (breakglass)](../docs/runbooks/ssh.md)

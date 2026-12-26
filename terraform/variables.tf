@@ -34,9 +34,11 @@ variable "ssh_access_email" {
 }
 
 variable "availability_domain_index" {
-  description = "Change this (0, 1, 2) if you hit 'out of host capacity' in a multi-AD region."
+  # Pinned: the storage quota only allows the domains the VMs are in, so a
+  # replaced VM has to go back to its own.
+  description = "Which availability domain the Arm VM is in, counting from 0."
   type        = number
-  default     = 0
+  default     = 2
 }
 
 variable "alert_email" {

@@ -60,8 +60,9 @@ vaults, keys, secrets, dynamic groups and policies.
 
 ## If it fails
 
-- "Out of host capacity": run it again later, or set the `AD_INDEX` variable
-  (not a secret) on `production` to `1` or `2`.
+- "Out of host capacity": run it again later. In a new tenancy, you can also
+  change the default of `availability_domain_index` in `terraform/variables.tf`
+  before the first VM exists.
 - 403 on `cloudflare_bot_management`: the token lacks **Bot Management**.
 
 Keep the state bucket private: the state holds the tunnel tokens.

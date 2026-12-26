@@ -1,0 +1,66 @@
+name: rotate vm
+run-name: rotate vm (${{ inputs.vm }})
+
+# Replaces one VM. See docs/runbooks/rotate-vm.md.
+on:
+  workflow_dispatch:
+    inputs:
+      vm:
+        description: The VM to replace. Its boot volume is deleted with it.
+        type: choice
+        options: [lab, lab-micro]
+        default: lab-micro
+
+permissions:
+  contents: read
+
+jobs:
+  rotate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Waits for approval. Shares a lock with terraform, so applies never overlap.
+    environment: production
+    concurrency: terraform-apply
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_cloudflare_zone_id: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+      TF_VAR_domain: ${{ secrets.DOMAIN }}
+      TF_VAR_region: ${{ secrets.OCI_REGION }}
+      TF_VAR_tenancy_ocid: ${{ secrets.OCI_TENANCY_OCID }}
+      TF_VAR_compartment_ocid: ${{ secrets.OCI_COMPARTMENT_OCID }}
+      TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+      TF_VAR_admin_ssh_cidr: ${{ secrets.ADMIN_SSH_CIDR }}
+      TF_VAR_ssh_access_email: ${{ secrets.SSH_ACCESS_EMAIL }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/aqua
+      - name: Install the OCI CLI
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash deploy/agent/install-oci-cli.sh "$RUNNER_TEMP/oci-cli"
+          echo "$RUNNER_TEMP/oci-cli/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/oci-config
+        with:
+          user: ${{ secrets.OCI_USER_OCID }}
+          fingerprint: ${{ secrets.OCI_FINGERPRINT }}
+          private-key: ${{ secrets.OCI_PRIVATE_KEY }}
+          tenancy: ${{ secrets.OCI_TENANCY_OCID }}
+          region: ${{ secrets.OCI_REGION }}
+      - name: Init
+        env:
+          BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+          NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
+        run: |
+          terraform -chdir=terraform init -input=false -lockfile=readonly \
+            -backend-config="bucket=$BUCKET" \
+            -backend-config="namespace=$NAMESPACE" \
+            -backend-config="region=$TF_VAR_region"
+      - name: Rotate
+        env:
+          VM: ${{ inputs.vm }}
+        run: .github/scripts/rotate-vm.sh "$VM"

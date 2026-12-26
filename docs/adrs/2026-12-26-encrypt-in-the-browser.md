@@ -1,7 +1,5 @@
 # Encrypt secrets in a browser page on GitHub Pages
 
-Status: accepted
-
 ## Context
 
 The [secrets plan](2026-12-25-encrypted-secrets-plan.md) encrypts with a script

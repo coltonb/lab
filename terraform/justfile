@@ -1,0 +1,3 @@
+test:
+    terraform init -backend=false -input=false -lockfile=readonly
+    terraform validate

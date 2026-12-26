@@ -14,7 +14,7 @@ check *files:
       set -- "${files[@]}"
     fi
 
-    adonis='' compose='' encrypt='' just='' lefthook='' runner='' secrets='' terraform=''
+    adonis='' compose='' pages='' just='' lefthook='' runner='' secrets='' terraform=''
     scripts=()
     for file in "$@"; do
       file=${file#./}
@@ -26,8 +26,8 @@ check *files:
         *.env | */secrets/* | .github/scripts/check-secrets.sh) secrets=1 ;;
       esac
       case $file in
-        apps/adonis/*.md | apps/encrypt/*.md) ;;
-        apps/encrypt/* | deploy/age.recipient) encrypt=1 ;;
+        apps/adonis/*.md | apps/github-pages/*.md) ;;
+        apps/github-pages/* | deploy/age.recipient) pages=1 ;;
         apps/adonis/*) adonis=1 ;;
         deploy/*compose.yaml) compose=1 ;;
         justfile) just=1 ;;
@@ -72,13 +72,13 @@ check *files:
       run terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
       run terraform -chdir=terraform validate
     fi
-    if [[ $encrypt ]]; then
-      if [[ ! apps/encrypt/node_modules/.package-lock.json -nt apps/encrypt/package-lock.json ]]; then
-        run npm --prefix apps/encrypt ci --ignore-scripts
+    if [[ $pages ]]; then
+      if [[ ! apps/github-pages/node_modules/.package-lock.json -nt apps/github-pages/package-lock.json ]]; then
+        run npm --prefix apps/github-pages ci --ignore-scripts
       fi
-      run npm --prefix apps/encrypt run check
-      run npm --prefix apps/encrypt test
-      run npm --prefix apps/encrypt run build
+      run npm --prefix apps/github-pages run check
+      run npm --prefix apps/github-pages test
+      run npm --prefix apps/github-pages run build
     fi
     if [[ $adonis ]]; then
       if [[ ! apps/adonis/node_modules/.package-lock.json -nt apps/adonis/package-lock.json ]]; then

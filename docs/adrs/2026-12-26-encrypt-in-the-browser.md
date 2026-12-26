@@ -9,7 +9,7 @@ on the owner's computer. The owner works from a phone.
 
 ## Decision
 
-A static page, `apps/encrypt`, encrypts to `deploy/age.recipient` in the browser
+A static page, `apps/github-pages`, encrypts to `deploy/age.recipient` in the browser
 with [typage](https://github.com/FiloSottile/typage), the age library for
 JavaScript. GitHub Pages serves it, so it works while the VMs are down and
 nothing under `deploy/` can change it. The owner passes the ciphertext on to be

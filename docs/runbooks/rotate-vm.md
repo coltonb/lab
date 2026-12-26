@@ -31,9 +31,8 @@ Its site is down until the new VM finishes installing.
 
 ## If it fails
 
-- "Out of host capacity": run the workflow again later. Leave the `AD_INDEX`
-  variable alone, because the storage quota only allows the domains the VMs were
-  in.
+- "Out of host capacity": run the workflow again later. Don't move the VM to
+  another availability domain: the storage quota only allows the ones in use.
 - The run failed after the VM was terminated: run the workflow again with the
   same `vm`. It skips what is already done and creates the VM.
 - The workflow succeeds but the site stays down: see [SSH](ssh.md). The new VM

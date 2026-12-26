@@ -34,7 +34,6 @@ jobs:
       TF_VAR_admin_ssh_cidr: ${{ secrets.ADMIN_SSH_CIDR }}
       TF_VAR_ssh_access_email: ${{ secrets.SSH_ACCESS_EMAIL }}
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
-      TF_VAR_availability_domain_index: ${{ vars.AD_INDEX || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

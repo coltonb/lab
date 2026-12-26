@@ -3,7 +3,7 @@
 When an app needs a value that must not be readable in the repo, such as a token.
 When done, the VM has decrypted it and the app uses it.
 
-**Not tried yet.** No secret has been committed.
+**Not tried yet.** No rotation has been verified on a VM.
 
 ## Before you start
 

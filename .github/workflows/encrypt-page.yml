@@ -1,0 +1,45 @@
+name: encrypt page
+
+# Publishes apps/encrypt to GitHub Pages, with deploy/age.recipient built in.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/encrypt/**
+      - deploy/age.recipient
+      - .github/workflows/encrypt-page.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: encrypt-page
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No install scripts: what ends up in the page sees the secrets.
+      - run: npm --prefix apps/encrypt ci --ignore-scripts
+      - run: npm --prefix apps/encrypt run build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: apps/encrypt/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # Can require approval: see docs/runbooks/setup.md.
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

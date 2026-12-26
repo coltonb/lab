@@ -37,6 +37,13 @@ env_file:
 
 The app starts without a missing value, so it must exit when one is missing.
 
+A Python app with dependencies is a member of a `uv` workspace, so that one
+`ty check` sees every dependency. The first one creates it: add a root
+`pyproject.toml` listing the app in `[tool.uv.workspace]` `members`, commit the
+root `uv.lock`, and run `ty check` in `just lint` through
+`uv run --locked --all-packages`. Its Dockerfile has to build from the root, to
+reach the lock file.
+
 ## Verify
 
 The app works, for example at its hostname, and the VM's

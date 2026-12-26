@@ -1,0 +1,2 @@
+test:
+    uv run --quiet --script tests/test_runner.py

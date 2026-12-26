@@ -4,93 +4,87 @@
 default:
     @just --list
 
-# Check the areas these files belong to, or everything if none are given.
+# Lint the files and directories given, or everything if none are given. Each
+# file is linted on its own terms, by its type. Nothing here tests or builds.
 [positional-arguments]
 check *files:
     #!/usr/bin/env bash
     set -euo pipefail
-    if (($# == 0)); then
-      mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
-      set -- "${files[@]}"
-    fi
+    paths=("$@")
+    if (($# == 0)); then paths=(.); fi
 
-    adonis='' compose='' pages='' just='' lefthook='' runner='' secrets='' terraform=''
-    scripts=()
-    for file in "$@"; do
+    files=()
+    for path in "${paths[@]}"; do
+      if [[ -d $path ]]; then
+        mapfile -d '' -t found < <(git ls-files -z --cached --others --exclude-standard -- "$path")
+        files+=("${found[@]}")
+      elif [[ -e $path ]]; then
+        files+=("$path")
+      elif ! git cat-file -e "HEAD:${path#./}" 2>/dev/null; then
+        # Deleted files are passed by the recipes below; typos are not files.
+        echo "ERROR: no such file: $path" >&2
+        exit 1
+      fi
+    done
+
+    justfiles=() shell=() python=() terraform=() compose=() lefthook='' present=()
+    for file in "${files[@]}"; do
       file=${file#./}
-      # The tests run the poller, so changes to it count too.
+      [[ -f $file ]] || continue
+      present+=("$file")
       case $file in
-        *.py | ruff.toml | ty.toml | deploy/agent/lab-deploy.sh | deploy/migrations/*) runner=1 ;;
-      esac
-      case $file in
-        *.env | */secrets/* | .github/scripts/check-secrets.sh) secrets=1 ;;
-      esac
-      case $file in
-        apps/adonis/*.md | apps/github-pages/*.md) ;;
-        apps/github-pages/* | deploy/age.recipient) pages=1 ;;
-        apps/adonis/*) adonis=1 ;;
-        deploy/*compose.yaml) compose=1 ;;
-        justfile) just=1 ;;
+        justfile | */justfile) justfiles+=("$file") ;;
+        *.sh) shell+=("$file") ;;
+        *.py) python+=("$file") ;;
+        *.tf | *.tfvars) terraform+=("$file") ;;
+        *compose.yaml) compose+=("$file") ;;
         lefthook.yml) lefthook=1 ;;
-        terraform/*) terraform=1 ;;
-        # Deleted files are listed too.
-        *.sh) if [[ -f $file ]]; then scripts+=("$file"); fi ;;
       esac
     done
 
+    failed=0
     run() {
       echo "+ $*"
-      "$@"
+      "$@" || failed=1
     }
 
-    if [[ $just ]]; then
-      run just --fmt --check
+    # One call for the tools that take many files, one per file for the others.
+    for file in "${justfiles[@]}"; do run just --fmt --check --justfile "$file"; done
+    if ((${#shell[@]})); then run shellcheck "${shell[@]}"; fi
+    if ((${#python[@]})); then
+      run ruff check "${python[@]}"
+      run ruff format --check "${python[@]}"
+      run ty check "${python[@]}"
     fi
-    if [[ $lefthook ]]; then
-      run lefthook validate
+    if ((${#terraform[@]})); then run terraform fmt -check "${terraform[@]}"; fi
+    # Env files exist only on the boxes, so don't read them.
+    for file in "${compose[@]}"; do run docker compose -f "$file" config --quiet --no-env-resolution; done
+    if [[ $lefthook ]]; then run lefthook validate; fi
+    if ((${#present[@]})); then
+      echo "+ check-secrets.sh"
+      bash .github/scripts/check-secrets.sh "${present[@]}" || failed=1
     fi
-    if ((${#scripts[@]})); then
-      run shellcheck "${scripts[@]}"
-    fi
-    if [[ $secrets ]]; then
-      run bash .github/scripts/check-secrets.sh
-    fi
-    if [[ $runner ]]; then
-      run ruff check
-      run ruff format --check
-      run ty check
-      run uv run --quiet --script deploy/tests/test_runner.py
-    fi
-    if [[ $compose ]]; then
-      for file in deploy/tunnel/compose.yaml deploy/hosts/*/compose.yaml; do
-        # Env files exist only on the boxes, so don't read them.
-        run docker compose -f "$file" config --quiet --no-env-resolution
-      done
-    fi
-    if [[ $terraform ]]; then
-      run terraform -chdir=terraform fmt -check -recursive
-      run terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
-      run terraform -chdir=terraform validate
-    fi
-    if [[ $pages ]]; then
-      if [[ ! apps/github-pages/node_modules/.package-lock.json -nt apps/github-pages/package-lock.json ]]; then
-        run npm --prefix apps/github-pages ci --ignore-scripts
-      fi
-      run npm --prefix apps/github-pages run check
-      run npm --prefix apps/github-pages test
-      run npm --prefix apps/github-pages run build
-    fi
-    if [[ $adonis ]]; then
-      if [[ ! apps/adonis/node_modules/.package-lock.json -nt apps/adonis/package-lock.json ]]; then
-        run npm --prefix apps/adonis ci
-      fi
-      run npm --prefix apps/adonis run build -- --noEmit
-    fi
+    exit "$failed"
 
-# Check what is staged for commit.
+# Run the tests, builds and whole-project checks of the modules given, or of all
+# of them. A module is a directory with a justfile that has a `test` recipe.
+[positional-arguments]
+test *modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if (($# == 0)); then
+      mapfile -t found < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
+      set -- "${found[@]%/justfile}"
+    fi
+    for module; do
+      echo "+ just ${module%/}/test"
+      just "${module%/}/test"
+    done
+
+# Lint what is staged for commit.
 check-staged:
     @git diff --cached --name-only --no-renames -z | xargs -0 -r just check
 
-# Check everything that differs from the last commit, including new files.
+# Lint everything that differs from the last commit, including new files.
 check-changed:
     @{ git diff HEAD --name-only --no-renames -z; git ls-files -z --others --exclude-standard; } | xargs -0 -r just check

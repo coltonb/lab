@@ -12,11 +12,13 @@ and update them.
 
 ## Checks
 
-Before every commit, run `just check-changed` and fix what it reports. It checks
-the areas touched by your uncommitted and new files. Don't skip the git hook
-with `--no-verify`. If `just` isn't installed, install the tools first.
+Before every commit, run `just check-changed` and fix what it reports. It lints
+your uncommitted and new files. Before pushing, run `just test`. Don't skip the
+git hook with `--no-verify`. If `just` isn't installed, install the tools first.
 
-Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
+`just check` lints single files by type, in the root `justfile`. Tests, builds
+and whole-project checks go in the `test` recipe of the module's own `justfile`.
+CI runs both; don't add checks to `ci.yml`.
 
 ## Principles
 

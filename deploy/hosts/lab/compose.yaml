@@ -29,9 +29,11 @@ services:
   # Source in apps/adonis. No ports: it only connects out to Discord.
   adonis:
     image: ghcr.io/coltonb/adonis:655c05b8485aff72a32d186122a4e4af4d0e1ae0@sha256:32424079844b0b70dbf9cd14af5f8558bcd98edbb87b3fc5a6317c595d3b1714
-    # Optional, so that a box without the file still gets its other apps.
+    # Assembled by the poller from secrets/adonis/. Optional, so that a box
+    # without it still gets its other apps.
     env_file:
-      - path: /etc/lab/adonis.env
+      - path: /etc/lab/env/adonis.env
+        format: raw
         required: false
     restart: unless-stopped
     read_only: true

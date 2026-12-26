@@ -5,7 +5,7 @@ the public half is `deploy/age.recipient`.
 
 ## Before you start
 
-Terraform is applied. Nothing is encrypted to the key yet ([#27](https://github.com/coltonb/lab/issues/27)).
+Terraform is applied.
 
 ## Steps
 

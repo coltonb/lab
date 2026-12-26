@@ -27,5 +27,8 @@ Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
 - The owner develops from a phone. Don't require a local terminal.
 - VMs are replaceable. Deploy, migrate and roll back through git only. SSH is
   breakglass, never part of a normal change.
+- Fix a broken or compromised VM by rotating it, not by patching it by hand.
+- Prefer a GitHub workflow to manual steps. A runbook covers what isn't
+  automated yet.
 - Finish a feature or leave it out, and file an issue.
 - Update the runbooks a change affects. See `docs/AGENTS.md`.

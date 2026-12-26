@@ -45,18 +45,9 @@ retries; apps and the tunnel still deploy.
 
 All boxes share one age key. The private half is a secret in OCI Vault that these
 VMs may read with their own identity (`terraform/kms.tf`), as can the OCI user
-that CI signs in as, and the public half is `age.recipient`.
-A box fetches the key into `/run/lab/age.key` when it needs it, so a replacement
-box needs nothing copied to it. Containers are blocked from the instance metadata
-service, which is what would let them read it too.
-
-The **age key** workflow manages it, after approval as for Terraform. Run `create`
-once Terraform is applied, then commit the public key it prints as
-`age.recipient`. `show` prints it again. `rotate` makes a new key; merge its
-public key together with every secret encrypted again.
-
-Nothing is encrypted to it yet. See
-[the plan](../docs/2026-12-25-encrypted-secrets-plan.md).
+that CI signs in as. A box fetches it into `/run/lab/age.key` when it needs it,
+so a replacement box needs nothing copied to it. Containers are blocked from the
+instance metadata service, which is what would let them read it too.
 
 ## Migrations
 
@@ -109,69 +100,13 @@ A run fails if a part cannot be applied, a migration fails, or a container is
 unhealthy or restarting. Nothing sends an alert yet
 ([#25](https://github.com/coltonb/lab/issues/25)).
 
-## Add an app
+## Operations
 
-Add a service to `hosts/<box>/compose.yaml` in a pull request.
+- [Add or remove an app](../docs/runbooks/add-app.md)
+- [Check on the VMs](../docs/runbooks/check-vms.md)
+- [Roll back](../docs/runbooks/roll-back.md)
+- [Rotate a VM](../docs/runbooks/rotate-vm.md)
+- [Create or rotate the age key](../docs/runbooks/age-key.md)
+- [SSH (breakglass)](../docs/runbooks/ssh.md)
 
-- Pin the image as `tag@digest`. `lab` is arm64, `lab-micro` is x86.
-- Give it a `healthcheck`. Without one, a crash-looping container can be
-  recorded as a successful deploy.
-- Set `mem_limit`, and publish ports on `127.0.0.1` only.
-- Don't use `network_mode: host`. It gets past the metadata block, so the app
-  could read the secrets key.
-- Use published images. The deploy does not rebuild a `build:` service when its
-  source changes.
-- Compose does not notice edits inside a mounted file. Change the service
-  definition too, for example a label.
-- To give it a hostname, see the `sites` variable (`lab`) or the tunnel
-  ingress in `terraform/micro.tf` (`lab-micro`).
-
-Removing a service from the file removes its container.
-
-### Secrets
-
-Keep them in a root-only file on the box, never in the repo:
-
-```sh
-sudo install -m 0600 /dev/null /etc/lab/<app>.env
-sudoedit /etc/lab/<app>.env
-```
-
-and reference it with `env_file: /etc/lab/<app>.env`. Create the file before
-merging. Editing it later does not trigger a deploy; see "Apply again" below.
-
-## Install
-
-cloud-init runs the installer (`agent/install.sh`) on a new VM. Nothing else
-needs to.
-
-## Status and logs
-
-See [Status](#status) first. Logs are still only on the box:
-
-```sh
-systemctl status lab-deploy            # "failed" if the last run failed
-systemctl list-timers lab-deploy.timer
-journalctl -u lab-deploy
-sudo docker compose -p lab-apps ps
-sudo docker compose -p lab-tunnel logs
-```
-
-Deploy now instead of waiting: `sudo systemctl start lab-deploy`.
-
-Apply again although nothing changed on `main` (`apps`, `tunnel` or `agent`):
-
-```sh
-sudo rm /var/lib/lab-deploy/apps
-sudo systemctl start lab-deploy
-```
-
-## Roll back
-
-Revert the commit on `main`. The boxes pick it up at the next run. This also
-works when a bad change took a tunnel down, because the boxes pull directly from
-GitHub.
-
-The exception is a change to `agent/` that stops the poller itself from working:
-nothing is left to pull the revert, so the box has to be replaced
-([#29](https://github.com/coltonb/lab/issues/29)).
+New VMs install all of this from cloud-init.

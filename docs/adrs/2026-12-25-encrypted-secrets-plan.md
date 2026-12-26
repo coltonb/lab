@@ -1,8 +1,6 @@
 # Encrypted secrets in git: plan
 
 Status: step 1 of the [rollout](#rollout) is implemented. No secret is encrypted yet.
-The poller has since dropped the `format=2` number described below: it records
-a hash of itself instead.
 
 Secrets for `lab` and `lab-micro` move into this repo as
 [age](https://github.com/FiloSottile/age) ciphertext, encrypted to a
@@ -64,7 +62,7 @@ Use **age 1.4.0** and pass `age-keygen -pq` anyway. A hybrid file has one
 
 The VMs cannot use apt for this. aqua installs it, pinned in
 `deploy/agent/aqua.yaml` with committed checksums and a build attestation check
-(see [deploy/README.md](../deploy/README.md#tools)).
+(see [deploy/README.md](../../deploy/README.md#tools)).
 
 ### Layout: one file per variable
 
@@ -193,7 +191,7 @@ ran the new code. So:
    `/etc/lab/env/adonis.env`. The old value has been in a plaintext file, so
    start the new scheme with a new one.
 3. Once adonis is healthy, delete `/etc/lab/adonis.env`.
-4. Update the "Secrets" section of [deploy/README.md](../deploy/README.md).
+4. Update the "Secrets" section of [deploy/README.md](../../deploy/README.md).
 
 `lab-micro` has no app secrets today, so it can wait for a real one.
 

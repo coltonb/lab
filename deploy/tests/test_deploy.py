@@ -1,16 +1,23 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = []
+# ///
 """Tests for runner.py and how the poller calls it.
 
-Run them with: just deploy/test
+Run them with: uv run --script <this file>
 
 Uses real git and bash on a throwaway repo, with a stand-in for docker.
 """
 
+import io
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import cast, override
 
@@ -402,3 +409,27 @@ class Repo(unittest.TestCase):
         for script in MIGRATIONS.rglob("*.sh"):
             self.assertIn(script.parent.name, ("all", "lab", "lab-micro"), script)
             self.assertRegex(script.name, r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.sh$")
+
+
+def run_one(test: unittest.TestCase) -> tuple[bool, str]:
+    """Run one test and return whether it passed, and what unittest printed."""
+    out = io.StringIO()
+    result = unittest.TextTestRunner(stream=out).run(test)
+    return result.wasSuccessful(), out.getvalue()
+
+
+def main() -> int:
+    """Run every test, several at once: they spend their time in subprocesses."""
+    loader = unittest.defaultTestLoader
+    groups = loader.loadTestsFromModule(sys.modules[__name__])
+    tests = [cast("unittest.TestCase", t) for g in groups for t in cast("unittest.TestSuite", g)]
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        results = list(pool.map(run_one, tests))
+    failures = [out for passed, out in results if not passed]
+    sys.stderr.write("".join(failures))
+    sys.stderr.write(f"Ran {len(results)} tests, {len(failures)} failed\n")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

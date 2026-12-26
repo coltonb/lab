@@ -22,8 +22,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # Python tools and workspace members.
   - package-ecosystem: uv
-    directory: /deploy/tests
+    directory: /
     schedule:
       interval: weekly
     commit-message:

@@ -7,21 +7,24 @@ default:
 # The repo's files, new ones included, for tools that don't find their own.
 files := "git ls-files -z --cached --others --exclude-standard --"
 
+# Runs a tool from pyproject.toml.
+uv := "uv run --quiet --locked --all-packages"
+
 # Lint and test everything, as CI and the git hook do.
 check: lint test
 
 # Apply every formatter.
 fmt:
-    ruff format
+    {{ uv }} ruff format
     oxfmt
     terraform fmt -recursive
     {{ files }} '*justfile' | xargs -0 -I{} just --fmt --justfile {}
 
 # Lint and check the formatting of everything. Changes nothing.
 lint:
-    ruff check
-    ruff format --check
-    ty check
+    {{ uv }} ruff check
+    {{ uv }} ruff format --check
+    {{ uv }} ty check
     oxlint --deny-warnings
     oxfmt --check
     terraform fmt -check -recursive

@@ -1,0 +1,13 @@
+# Python tools for this repo, and the workspace that Python apps with
+# dependencies join, so that one `ty check` sees them all. The VMs use neither.
+[project]
+name = "lab"
+version = "0"
+# The VMs have 3.12, and run runner.py with it. .python-version pins it here.
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = ["ruff==0.17.8", "ty==1.5.0"]
+
+[tool.uv.workspace]
+members = []

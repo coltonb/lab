@@ -10,9 +10,6 @@ function element<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const form = element("form", HTMLFormElement);
-const box = element("box", HTMLSelectElement);
-const app = element("app", HTMLInputElement);
-const name = element("name", HTMLInputElement);
 const value = element("value", HTMLInputElement);
 const output = element("output", HTMLTextAreaElement);
 const copy = element("copy", HTMLButtonElement);
@@ -22,12 +19,7 @@ async function encrypt(): Promise<void> {
   output.value = "";
   copy.disabled = true;
   try {
-    output.value = await encryptSecret(RECIPIENT, {
-      box: box.value,
-      app: app.value,
-      name: name.value,
-      value: value.value,
-    });
+    output.value = await encryptSecret(RECIPIENT, value.value);
     value.value = "";
     copy.disabled = false;
     message.textContent = "Encrypted. The value is cleared from this page.";

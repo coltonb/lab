@@ -50,7 +50,7 @@ vaults, keys, secrets, dynamic groups and policies.
 11. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,
     set **Source** to **GitHub Actions**. Under Settings > Environments >
     `github-pages`, add yourself as a required reviewer and limit deployments to
-    `main`. Then run Actions > **encrypt page** > **Run workflow**. Not tried
+    `main`. Then run Actions > **github pages** > **Run workflow**. Not tried
     yet.
 
 ## Verify

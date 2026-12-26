@@ -38,7 +38,7 @@ updates:
       include: scope
   # What ends up in the page that encrypts secrets: review these closely.
   - package-ecosystem: npm
-    directory: /apps/encrypt
+    directory: /apps/github-pages
     schedule:
       interval: weekly
     commit-message:

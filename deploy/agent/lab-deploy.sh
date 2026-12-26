@@ -167,19 +167,20 @@ compose_apps() {
   compose_up lab-apps "$file"
 }
 
-# apply <part> <path in repo> [secrets path, whose changes also apply the part]
+# apply <part> <path in repo> [other paths the part is made from]
+# A change to any of the paths applies the part again.
 apply() {
-  local part=$1 path=$2 secrets=${3-} tree record stamp
+  local part=$1 path=$2 tree inputs record stamp
   record=${state:?}/${part:?}
   if ! tree=$(git -C "$checkout" rev-parse --verify --quiet "HEAD:$path"); then
     echo "ERROR: $path is not on main; leaving $part as it is." >&2
     return 1
   fi
+  # A path that is not there is left out of the list, so adding or removing one
+  # changes the hash too.
+  inputs=$(git -C "$checkout" ls-tree HEAD -- "${@:2}" | git hash-object --stdin) || return 1
   # runner.py reads the tree hash, which must stay first.
-  stamp="$tree poller=$poller"
-  if [[ -n $secrets ]]; then
-    stamp+=" secrets=$(git -C "$checkout" rev-parse --verify --quiet "HEAD:$secrets" || echo none)"
-  fi
+  stamp="$tree inputs=$inputs poller=$poller"
   [[ $(cat "$record" 2>/dev/null) != "$stamp" ]] || return 0
   echo "Applying $part: $path at $tree"
   # Forget the old hash first: after a half-applied change, reverting it on

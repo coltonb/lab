@@ -1,7 +1,5 @@
 # Short title of the decision
 
-Status: accepted <!-- or: superseded by [title](YYYY-MM-DD-short-title.md) -->
-
 ## Context
 
 The problem, and the constraints that shaped the choice.

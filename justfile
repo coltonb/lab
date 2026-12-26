@@ -94,7 +94,8 @@ lint *files:
     exit "$failed"
 
 # Run the tests, builds and whole-project checks of the modules given, or of all
-# of them. A module is a directory with a justfile that has a `test` recipe.
+# of them. A module is a directory with its own justfile, which needs a `test`
+# recipe. `just <dir>/test` is built into just; finding them all is our rule.
 [positional-arguments]
 test *modules:
     #!/usr/bin/env bash

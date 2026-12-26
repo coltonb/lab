@@ -1,7 +1,5 @@
 # Keep tunnel tokens in git, encrypted
 
-Status: accepted
-
 ## Context
 
 A VM's tunnel token reached it only through cloud-init, so changing it meant

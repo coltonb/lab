@@ -17,8 +17,9 @@ reverse, affects more than one part of the repo, or rejects the obvious option.
 
 - Add it in the pull request that makes the change.
 - The date is ISO 8601 and records when the file was created.
-- Once merged, only fix links and typos, or change the status. To change a
-  decision, write a new ADR and mark the old one `Superseded by` with a link.
+- Merging accepts it, so it has no status. After that, only fix links and typos.
+  To change a decision, write a new ADR and add `Superseded by` with a link to it
+  under the old one's title.
 
 ## Runbooks
 

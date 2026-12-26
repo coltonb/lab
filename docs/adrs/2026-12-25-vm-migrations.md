@@ -1,7 +1,5 @@
 # Change VM state with migrations from a recorded commit
 
-Status: accepted
-
 ## Context
 
 Applying `deploy/` does not reach what was put on a VM by hand, such as

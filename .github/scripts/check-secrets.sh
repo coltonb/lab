@@ -25,7 +25,7 @@ if (($# == 0)); then
   set -- "${files[@]}"
 fi
 
-for file; do
+for file in "$@"; do
   case $file in
     *.env) bad "$file" "env files are not committed" ;;
     */secrets/*)

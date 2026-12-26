@@ -51,13 +51,13 @@ makes it, which runs with the CI key after approval.
 
 Tested with released binaries:
 
-| Check | Result |
-| --- | --- |
+| Check                                                    | Result                                                   |
+| -------------------------------------------------------- | -------------------------------------------------------- |
 | age 1.3.1 and 1.4.0, one hybrid and one X25519 recipient | refused: `can't mix post-quantum and classic recipients` |
-| age 1.4.0, X25519 recipient only | succeeds with a warning |
-| SOPS 3.13.3, one hybrid and one X25519 recipient | **succeeds**, and the X25519 key alone decrypts |
-| `age-keygen` with no flags | 1.3.x makes an X25519 key, 1.4.0 a hybrid one |
-| Ubuntu 24.04's `age` (1.1.1) | cannot use a hybrid key |
+| age 1.4.0, X25519 recipient only                         | succeeds with a warning                                  |
+| SOPS 3.13.3, one hybrid and one X25519 recipient         | **succeeds**, and the X25519 key alone decrypts          |
+| `age-keygen` with no flags                               | 1.3.x makes an X25519 key, 1.4.0 a hybrid one            |
+| Ubuntu 24.04's `age` (1.1.1)                             | cannot use a hybrid key                                  |
 
 Use **age 1.4.0** and pass `age-keygen -pq` anyway. A hybrid file has one
 `mlkem768x25519` header line per recipient.

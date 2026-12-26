@@ -5,8 +5,8 @@ dependencies and Dockerfile, and uses nothing else in the repo.
 
 ## Configuration
 
-| Variable | Value |
-| --- | --- |
+| Variable        | Value                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------- |
 | `DISCORD_TOKEN` | the bot token from the [Discord developer portal](https://discord.com/developers/applications) |
 
 Invite the bot to a server with the `bot` and `applications.commands` scopes. It

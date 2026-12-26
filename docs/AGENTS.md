@@ -1,9 +1,9 @@
 # Agent instructions for docs
 
-| Folder | Holds | File name | On change |
-| --- | --- | --- | --- |
-| `adrs/` | Why we decided something, as of that date | `YYYY-MM-DD-short-title.md` | Leave it, and write a new one |
-| `runbooks/` | How to do one operation today | `short-title.md` | Edit it in place |
+| Folder      | Holds                                     | File name                   | On change                     |
+| ----------- | ----------------------------------------- | --------------------------- | ----------------------------- |
+| `adrs/`     | Why we decided something, as of that date | `YYYY-MM-DD-short-title.md` | Leave it, and write a new one |
+| `runbooks/` | How to do one operation today             | `short-title.md`            | Edit it in place              |
 
 Start from the folder's `TEMPLATE.md`. Write titles in lowercase, with words
 separated by hyphens. When you rename or move a doc, update the links to it.

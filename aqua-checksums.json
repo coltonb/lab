@@ -141,6 +141,26 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-aarch64-apple-darwin.tar.gz",
+      "checksum": "D3D58F282033233F1CBA71B52839098CE4AE27699FA62AB93E71C3F61538D01E",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "C5C93BA3CD666F0AA9E24ABBA35A68BFF5E6CFAF01D9860240349BC7E023FC49",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-x86_64-apple-darwin.tar.gz",
+      "checksum": "FD97BBCFFD70ED8DA3D676F63949362D06889EA4F8D517B6C5F79680D8C462C2",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/oxc-project/oxc/oxfmt_v0.84.0/oxfmt-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "E7A462798EC28311D65EE26774452D448DA22B530D356532C68642314005689F",
+      "algorithm": "sha256"
+    },
+    {
       "id": "http/releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_amd64.zip",
       "checksum": "F5DC415FF9368B0856F3C97C90191BF4715F9F9CFCBD6E9C9926515CD1F9F2C4",
       "algorithm": "sha256"

@@ -52,5 +52,5 @@ See [deploy/README.md](../../deploy/README.md) for how they behave.
   ([#27](https://github.com/coltonb/lab/issues/27)). Once adonis reads the
   encrypted token, a migration deletes the old file, waiting until the current
   `apps` tree is applied and the bot is healthy.
-- Encrypting that token from a phone is proposed, not built: a workflow that
-  takes the value from a GitHub environment secret and prints only ciphertext.
+- That token is to be encrypted from a phone with a browser page on GitHub
+  Pages, proposed in [#35](https://github.com/coltonb/lab/pull/35).

@@ -15,9 +15,8 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-# The tests are unittest classes, run by pytest.
-# INP001: pytest finds them without a package.
-"deploy/tests/*" = ["INP001", "PT009", "PT027"]
+# The tests use unittest, so that they need nothing downloaded.
+"deploy/tests/*" = ["PT009", "PT027"]
 
 [lint.pydocstyle]
 # Google style: Args, Returns and Raises sections, and the docstring rules Google turns off.

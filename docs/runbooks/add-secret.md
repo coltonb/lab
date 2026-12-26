@@ -26,6 +26,9 @@ When done, the VM has decrypted it and the app uses it.
 
 The app works.
 
+Encrypting the same value gives different text each time, so you can't compare
+files to check a value.
+
 ## If it fails
 
 Encrypt a new value and merge it. Don't revert a rotation: that brings back the

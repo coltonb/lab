@@ -30,7 +30,8 @@ done, the VM connects with the token in git.
 ## Verify
 
 The VM's [status](check-vms.md) is `ok` at the new commit, and the dashboard
-shows the tunnel as healthy.
+shows the tunnel as healthy, with its own VM's public IP as the origin IP.
+Swapped tokens look healthy too.
 
 ## If it fails
 

@@ -29,6 +29,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/aqua
+      # Replaces the runner's rustup with the one in aqua.yaml. The toolchain
+      # comes from rust-toolchain.toml on the first cargo command.
+      - run: |
+          rustup-init -y --no-modify-path --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: just check
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}

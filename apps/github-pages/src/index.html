@@ -1,26 +1,30 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- Keeps the libraries in app.js from loading or sending anything. -->
-    <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+    />
     <title>Encrypt a secret</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
     <h1>Encrypt a secret</h1>
     <p>Encrypted on this device for the lab VMs. Nothing is sent anywhere.</p>
     <form id="form" autocomplete="off">
-      <label>Value
-        <input id="value" type="password" required autocomplete="off">
+      <label
+        >Value
+        <input id="value" type="password" required autocomplete="off" />
       </label>
       <button type="submit">Encrypt</button>
     </form>
     <p id="message" role="status"></p>
-    <label>Encrypted
+    <label
+      >Encrypted
       <textarea id="output" readonly rows="8"></textarea>
     </label>
     <button id="copy" type="button" disabled>Copy</button>

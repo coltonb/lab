@@ -1,3 +1,3 @@
 {
-  "embeddedLanguageFormatting": "off"
+  "ignorePatterns": ["**/aqua-checksums.json"]
 }

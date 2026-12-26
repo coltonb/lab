@@ -82,10 +82,10 @@ Moving an app to another box needs no re-encryption.
 The compose file reads the assembled file literally:
 
 ```yaml
-    env_file:
-      - path: /etc/lab/env/adonis.env
-        format: raw       # no $ interpolation, no quote or comment parsing
-        required: false   # a missing file must not break the whole project
+env_file:
+  - path: /etc/lab/env/adonis.env
+    format: raw # no $ interpolation, no quote or comment parsing
+    required: false # a missing file must not break the whole project
 ```
 
 - `format: raw` is needed. Without it `ab$cd` arrives as `ab`. It works in

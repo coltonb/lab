@@ -1,11 +1,11 @@
 name: oci config
 description: Sign the OCI CLI and Terraform in with an API key.
 inputs:
-  user: {required: true}
-  fingerprint: {required: true}
-  private-key: {required: true}
-  tenancy: {required: true}
-  region: {required: true}
+  user: { required: true }
+  fingerprint: { required: true }
+  private-key: { required: true }
+  tenancy: { required: true }
+  region: { required: true }
 runs:
   using: composite
   steps:

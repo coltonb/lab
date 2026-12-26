@@ -7,10 +7,6 @@ packages:
   - git
   - unattended-upgrades
 # The installer starts everything from deploy/ in this repo and keeps it up to date.
-write_files:
-  - path: /etc/cloudflared/token
-    permissions: "0400"
-    content: "${tunnel_token}"
 runcmd:
   - systemctl enable --now docker
   - git clone --depth=1 https://github.com/coltonb/lab.git /opt/lab/repo

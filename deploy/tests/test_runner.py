@@ -337,6 +337,67 @@ class RemoveAdonisEnv(unittest.TestCase):
             self.assertTrue(self.old.exists())
 
 
+class RemoveTunnelToken(unittest.TestCase):
+    """The migration that removes the token cloud-init wrote, run on its own."""
+
+    @override
+    def setUp(self) -> None:
+        """Make the old and new files, a record of the tunnel and a healthy tunnel."""
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.old = self.tmp / "token"
+        self.old.write_text("old")
+        self.new = self.tmp / "tunnel.env"
+        self.new.write_text("new")
+        tree = subprocess.run(
+            ["git", "-C", ROOT, "rev-parse", "HEAD:deploy/tunnel"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        self.record = self.tmp / "tunnel"
+        self.record.write_text(f"{tree} inputs=x poller=x\n")
+        self.health("healthy")
+
+    def health(self, state: str) -> None:
+        """Make docker report cloudflared as this."""
+        docker = self.tmp / "docker"
+        docker.write_text(f"#!/bin/sh\necho {state}\n")
+        docker.chmod(0o755)
+
+    def run_migration(self) -> int:
+        """Run the script as the runner does and return its exit status."""
+        env = os.environ | {
+            "PATH": f"{self.tmp}:{os.environ['PATH']}",
+            "LAB_OLD_TUNNEL_TOKEN": str(self.old),
+            "LAB_ENV_DIR": str(self.tmp),
+            "LAB_STATE_DIR": str(self.tmp),
+        }
+        script = MIGRATIONS / "all/2026-12-26-remove-tunnel-token.sh"
+        return subprocess.run(
+            ["bash", script], cwd=ROOT, env=env, capture_output=True, check=False
+        ).returncode
+
+    def test_removes_the_old_file(self) -> None:
+        """With the tunnel healthy on the token from git, the file goes."""
+        self.assertEqual(self.run_migration(), 0)
+        self.assertFalse(self.old.exists())
+        self.assertEqual(self.run_migration(), 0)
+
+    def test_waits_until_the_new_one_works(self) -> None:
+        """The file stays while anything about the token from git is missing."""
+        for break_it in (
+            lambda: self.health("unhealthy"),
+            lambda: self.new.write_text(""),
+            lambda: self.record.write_text("another-tree inputs=x poller=x\n"),
+            lambda: self.record.unlink(missing_ok=False),
+        ):
+            self.setUp()
+            break_it()
+            self.assertEqual(self.run_migration(), 75)
+            self.assertTrue(self.old.exists())
+
+
 class Repo(unittest.TestCase):
     """What is committed in this repo."""
 

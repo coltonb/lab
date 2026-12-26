@@ -4,7 +4,7 @@
 locals {
   ssh_enabled    = var.ssh_access_email != ""
   ssh_lab_host   = "ssh-lab.${var.domain}"
-  ssh_micro_host = "ssh-micro-lab.${var.domain}"
+  ssh_micro_host = "ssh-lab-micro.${var.domain}"
 }
 
 resource "cloudflare_zero_trust_access_application" "ssh" {

@@ -37,8 +37,7 @@ apply_agent() {
   bash "$checkout/deploy/agent/install.sh" --update
 }
 
-# The tunnel's token from git, if there is one. Without it cloudflared reads the
-# file that cloud-init wrote.
+# The tunnel's token, from git.
 tunnel_env() {
   local dir=$checkout/deploy/hosts/$host/secrets/tunnel out=$env_dir/tunnel.env
   if [[ ! -e $dir ]]; then

@@ -1,15 +1,15 @@
 # Rotate a tunnel token
 
-Give a VM's tunnel a new token, or move its token into git the first time. When
+Give a VM's tunnel a new token. Also how a new tunnel gets its first one. When
 done, the VM connects with the token in git.
 
-**Not tried yet.**
+**Rotation not tried yet.** Adding the current tokens has been.
 
 ## Before you start
 
 - [GitHub Pages is set up](setup.md) and the page has been published.
 - A sign-in for the Cloudflare dashboard.
-- Both VMs' [status](check-vms.md) is `ok`.
+- Both VMs' [status](check-vms.md) is `ok`, unless they are new.
 
 ## Steps
 
@@ -17,8 +17,7 @@ done, the VM connects with the token in git.
    `lab-micro`.
 2. To rotate, under **Tunnel token** select **Rotate token**. If the token
    leaked, also select **Also disconnect existing replicas**, which takes the
-   site down until step 5. The first time, you can skip this and keep the
-   current token.
+   site down until step 5. A new tunnel needs no rotation: skip this.
 3. Copy the token only (it starts with `eyJ`), not the install command around it.
 4. [Encrypt it and add it](add-secret.md) as
    `deploy/hosts/<box>/secrets/tunnel/TUNNEL_TOKEN.age`. `<box>` must be the name

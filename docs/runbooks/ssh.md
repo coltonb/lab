@@ -23,12 +23,12 @@ Then run Actions > **terraform** > **Run workflow** and approve it.
 1. Through Cloudflare, add to `~/.ssh/config`, with your domain:
 
    ```
-   Host ssh-lab.example.com ssh-micro-lab.example.com
+   Host ssh-lab.example.com ssh-lab-micro.example.com
      User ubuntu
      ProxyCommand cloudflared access ssh --hostname %h
    ```
 
-   and `ssh` to `ssh-lab` (Arm VM) or `ssh-micro-lab` (micro VM). Directly,
+   and `ssh` to `ssh-lab` (Arm VM) or `ssh-lab-micro` (micro VM). Directly,
    `ssh ubuntu@<public IP>`, with the IP from the OCI console.
 2. Look around:
 

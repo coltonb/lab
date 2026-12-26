@@ -35,10 +35,7 @@ resource "oci_core_instance" "lab" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    user_data = base64encode(templatefile("${path.module}/cloud-init.yaml", {
-      host         = "lab"
-      tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.lab.token
-    }))
+    user_data           = base64encode(templatefile("${path.module}/cloud-init.yaml", { host = "lab" }))
   }
 
   lifecycle {
@@ -52,11 +49,6 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "lab" {
   account_id = var.cloudflare_account_id
   name       = "lab"
   config_src = "cloudflare"
-}
-
-data "cloudflare_zero_trust_tunnel_cloudflared_token" "lab" {
-  account_id = var.cloudflare_account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.lab.id
 }
 
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "lab" {

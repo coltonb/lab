@@ -29,11 +29,6 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "micro" {
   config_src = "cloudflare"
 }
 
-data "cloudflare_zero_trust_tunnel_cloudflared_token" "micro" {
-  account_id = var.cloudflare_account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.micro.id
-}
-
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "micro" {
   account_id = var.cloudflare_account_id
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.micro.id
@@ -93,10 +88,7 @@ resource "oci_core_instance" "micro" {
     ssh_authorized_keys = var.ssh_public_key
     # Same startup as the Arm VM, plus swap because 1 GB is tight.
     user_data = base64encode(join("\n", [
-      templatefile("${path.module}/cloud-init.yaml", {
-        host         = "lab-micro"
-        tunnel_token = data.cloudflare_zero_trust_tunnel_cloudflared_token.micro.token
-      }),
+      templatefile("${path.module}/cloud-init.yaml", { host = "lab-micro" }),
       "swap:",
       "  filename: /swapfile",
       "  size: 2G",

@@ -1,0 +1,34 @@
+# Checks for the agent that runs on the VMs. `just check` runs them from the
+# repo root.
+
+triggers:
+    @printf '%s\n' ruff.toml ty.toml 'deploy/tests/*' 'deploy/migrations/*'
+
+[positional-arguments]
+check *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run() {
+      echo "+ $*"
+      "$@"
+    }
+    files=()
+    if (($# == 0)); then
+      mapfile -d '' -t files < <(git ls-files -z -- deploy/agent)
+    else
+      files=("$@")
+    fi
+    scripts=()
+    for file in "${files[@]}"; do
+      case $file in
+        deploy/agent/*.sh) [[ -f $file ]] && scripts+=("$file") ;;
+      esac
+    done
+    if ((${#scripts[@]})); then
+      run shellcheck "${scripts[@]}"
+    fi
+    run ruff check deploy/agent
+    run ruff format --check deploy/agent
+    run ty check
+    # The tests run the poller, so they cover the whole agent.
+    run uv run --quiet --script deploy/tests/test_runner.py

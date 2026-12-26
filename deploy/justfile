@@ -1,0 +1,36 @@
+# Checks for deploy/ except the agent, which has its own justfile. `just check`
+# runs them from the repo root.
+
+triggers:
+    @echo ruff.toml
+
+[positional-arguments]
+check *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run() {
+      echo "+ $*"
+      "$@"
+    }
+    files=()
+    if (($# == 0)); then
+      mapfile -d '' -t files < <(git ls-files -z -- deploy ':!deploy/agent')
+    else
+      files=("$@")
+    fi
+    scripts=()
+    for file in "${files[@]}"; do
+      case $file in
+        deploy/*.sh) [[ -f $file ]] && scripts+=("$file") ;;
+      esac
+    done
+    if ((${#scripts[@]})); then
+      run shellcheck "${scripts[@]}"
+    fi
+    run ruff check deploy
+    run ruff format --check deploy
+    # Env files exist only on the boxes, so don't read them.
+    run docker compose -f deploy/tunnel/compose.yaml config --quiet --no-env-resolution
+    for file in deploy/hosts/*/compose.yaml; do
+      run docker compose -f "$file" config --quiet --no-env-resolution
+    done

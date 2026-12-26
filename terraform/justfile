@@ -1,0 +1,16 @@
+# Checks for terraform. `just check` runs them from the repo root.
+
+triggers:
+    @:
+
+[positional-arguments]
+check *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run() {
+      echo "+ $*"
+      "$@"
+    }
+    run terraform -chdir=terraform fmt -check -recursive
+    run terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+    run terraform -chdir=terraform validate

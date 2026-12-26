@@ -1,0 +1,19 @@
+# Checks for the github-pages app. `just check` runs them from the repo root.
+
+triggers:
+    @echo deploy/age.recipient
+
+[positional-arguments]
+check *files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    run() {
+      echo "+ $*"
+      "$@"
+    }
+    if [[ ! apps/github-pages/node_modules/.package-lock.json -nt apps/github-pages/package-lock.json ]]; then
+      run npm --prefix apps/github-pages ci --ignore-scripts
+    fi
+    run npm --prefix apps/github-pages run check
+    run npm --prefix apps/github-pages test
+    run npm --prefix apps/github-pages run build

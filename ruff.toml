@@ -1,6 +1,5 @@
-# Python runs on the VMs: deploy/agent/runner.py.
+# The Python version comes from requires-python in pyproject.toml.
 line-length = 100
-target-version = "py312"
 
 [lint]
 # Every rule, so that new ones apply as ruff is updated.

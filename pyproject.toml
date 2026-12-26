@@ -3,6 +3,7 @@
 [project]
 name = "lab"
 version = "0"
+# The VMs have 3.12, and run runner.py with it. .python-version pins it here.
 requires-python = ">=3.12"
 
 [dependency-groups]

@@ -11,18 +11,18 @@ so the ciphertext has to resist being copied now and decrypted later.
 
 ## What this does and does not give you
 
-- **Claude can add and rotate the files, but not read existing values.** Claude
-  holds no private key.
+- **Agents can add and rotate the files, but not read existing values.** They
+  hold no private key.
 - **For secrets someone else issues, such as the Discord token, you encrypt
-  them.** Whoever encrypts sees the plaintext. Claude writes the tooling and the
+  them.** Whoever encrypts sees the plaintext. An agent writes the tooling and the
   compose change; you run one command locally.
 - **Random secrets can be generated straight into `age`** without being printed.
-  If Claude runs that command, not seeing the value is a habit, not a guarantee:
-  it passes through Claude's machine.
+  If an agent runs that command, not seeing the value is a habit, not a
+  guarantee: it passes through the agent's machine.
 - **Write access controls the VMs, and this is accepted.** A pull request needs
   0 approvals, so any credential with write access can merge, and root on a box
-  can read its private key. "Claude cannot read secrets" therefore rests on
-  what Claude does, not on anything that stops it.
+  can read its private key. "Agents cannot read secrets" therefore rests on
+  what they do, not on anything that stops them.
 - **Public forever:** variable names, app names, value lengths (ciphertext size
   grows byte for byte) and when each was rotated.
 - **No proof of origin.** The recipient is public, so anyone can make a valid

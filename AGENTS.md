@@ -22,6 +22,8 @@ Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
 
 - Spend no money. Use free tiers only.
 - Keep this file terse.
+- Layout descriptions don't list subfolders.
+- In the repo, say "agents", not the name of one.
 - The repo and CI logs are public.
 - Merging `deploy/` runs it as root on the VMs, without approval.
 - The owner develops from a phone. Don't require a local terminal.

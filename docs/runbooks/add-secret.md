@@ -18,8 +18,8 @@ When done, the VM has decrypted it and the app uses it.
    so the app is down until the VM deploys.
 2. Open `https://coltonb.github.io/lab/`.
 3. Enter the value, select **Encrypt**, then **Copy**.
-4. Give the text to Claude and say which app and variable it is for. Claude
-   decodes it from base64 into
+4. Give the text to an agent and say which app and variable it is for, or commit
+   it yourself: decode it from base64 into
    `deploy/hosts/<box>/secrets/<app>/<VARIABLE>.age`.
 5. Merge the pull request. Only merge values you encrypted: anyone can encrypt to
    a public key.

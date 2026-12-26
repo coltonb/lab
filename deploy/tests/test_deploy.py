@@ -1,10 +1,6 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = []
-# ///
 """Tests for runner.py and how the poller calls it.
 
-Run them with: uv run --script <this file>
+Run them with: just deploy/test
 
 Uses real git and bash on a throwaway repo, with a stand-in for docker.
 """
@@ -406,7 +402,3 @@ class Repo(unittest.TestCase):
         for script in MIGRATIONS.rglob("*.sh"):
             self.assertIn(script.parent.name, ("all", "lab", "lab-micro"), script)
             self.assertRegex(script.name, r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.sh$")
-
-
-if __name__ == "__main__":
-    unittest.main()

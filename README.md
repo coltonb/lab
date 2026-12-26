@@ -1,15 +1,15 @@
 # lab
 
-Small personal projects (a Discord bot, one-off websites) on an Oracle Cloud
-Always Free VM, exposed through Cloudflare and managed entirely from this repo.
+A personal lab for trying out technologies, cloud services and ideas.
 
-Changes go through pull requests. Merging to `main` waits for approval, then
-GitHub Actions applies them. Changes under `deploy/` are different: the VMs
-pull them from `main` without that approval.
-Approval comes before the Terraform plan, so review the diff before approving.
+## How changes land
 
-`terraform/quota.tf` caps compute and block storage at the Always Free allowance.
-It doesn't cover every billable service, and the CI key can change it.
+- Work on a branch and open a pull request. Merging to `main` waits for your
+  approval, then GitHub Actions runs Terraform. Review the plan before you
+  approve.
+- Changes under `deploy/` skip that approval. The VMs pull `main` every 15
+  minutes and apply it as root. Merging there is the same as running code on the
+  VMs, so review those changes as carefully as a deploy.
 
 ## Layout
 

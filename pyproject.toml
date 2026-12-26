@@ -3,8 +3,8 @@
 [project]
 name = "lab"
 version = "0"
-# The VMs have 3.12, and run runner.py with it. .python-version pins it here.
-requires-python = ">=3.12"
+# For apps. deploy/ stays on the VMs' Python: see deploy/.python-version.
+requires-python = ">=3.14"
 
 [dependency-groups]
 dev = ["ruff==0.17.8", "ty==1.5.0"]

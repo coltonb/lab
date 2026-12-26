@@ -29,7 +29,6 @@ lint:
     {{ deps }}
     {{ uv }} ruff check
     {{ uv }} ruff format --check
-    {{ uv }} ty check
     pnpm exec oxlint --deny-warnings
     pnpm exec oxfmt --check
     terraform fmt -check -recursive

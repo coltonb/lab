@@ -7,7 +7,6 @@ set -euo pipefail
 bin_dir=${LAB_BIN_DIR:-/usr/local/sbin}
 unit_dir=${LAB_UNIT_DIR:-/etc/systemd/system}
 host_file=${LAB_HOST_FILE:-/etc/lab/host}
-token_file=${LAB_TOKEN_FILE:-/etc/cloudflared/token}
 aqua_root=${LAB_AQUA_ROOT:-/opt/lab/aqua}
 tool_dir=${LAB_TOOL_DIR:-/usr/local/bin}
 state=${LAB_STATE_DIR:-/var/lib/lab-deploy}
@@ -77,14 +76,6 @@ record_migrated() {
   echo "$commit" > "$state/migrated"
 }
 
-# cloud-init writes the tunnel token; give it to cloudflared alone.
-protect_token() {
-  [[ -s $token_file ]] || die "no tunnel token in $token_file"
-  # The user that the cloudflared image runs as.
-  chown 65532:65532 "$token_file"
-  chmod 0400 "$token_file"
-}
-
 [[ $EUID -eq 0 ]] || die "run as root"
 
 if [[ ${1-} == --update ]]; then
@@ -106,7 +97,6 @@ command -v git >/dev/null || die "git is not installed"
 docker compose version >/dev/null || die "docker compose is not installed"
 systemctl enable --now docker
 
-protect_token
 install -d -m 0755 "$(dirname "$host_file")"
 echo "$host" > "$host_file"
 # Before the first deploy, which runs migrations.

@@ -59,8 +59,8 @@ instance metadata service, which is what would let them read it too.
 ## Tunnel token
 
 `hosts/<box>/secrets/tunnel/TUNNEL_TOKEN.age` is the box's tunnel token, so
-`tunnel` can't be the name of an app. Without it, `cloudflared` reads
-`/etc/cloudflared/token`, which cloud-init wrote from Terraform. See
+`tunnel` can't be the name of an app. It is the only way a box gets one, so a new
+box has no tunnel until it has fetched the [age key](#secrets-key). See
 [rotate a tunnel token](../docs/runbooks/rotate-tunnel-token.md).
 
 ## Migrations

@@ -52,6 +52,9 @@ vaults, keys, secrets, dynamic groups and policies.
     `github-pages`, add yourself as a required reviewer and limit deployments to
     `main`. Then run Actions > **github pages** > **Run workflow**. Not tried
     yet.
+12. For each VM, [add its tunnel's token](rotate-tunnel-token.md). A VM has no
+    tunnel until then. In a fork, delete the committed `deploy/hosts/*/secrets/`
+    first: they are encrypted to another key.
 
 ## Verify
 
@@ -65,4 +68,4 @@ vaults, keys, secrets, dynamic groups and policies.
   before the first VM exists.
 - 403 on `cloudflare_bot_management`: the token lacks **Bot Management**.
 
-Keep the state bucket private: the state holds the tunnel tokens.
+Keep the state bucket private: the state holds secrets.

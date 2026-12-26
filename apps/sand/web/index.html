@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!-- 'wasm-unsafe-eval' lets WebAssembly compile. It does not allow eval. -->
     <meta
       http-equiv="Content-Security-Policy"
@@ -13,32 +13,64 @@
     <script type="module" src="main.js"></script>
   </head>
   <body>
-    <p><a href="../">All apps</a></p>
-    <canvas id="canvas" width="800" height="960" aria-label="The sandbox"></canvas>
-    <div id="materials">
-      <button type="button" data-material="move">Move</button>
-      <button type="button" data-material="sand" aria-pressed="true">Sand</button>
-      <button type="button" data-material="water">Water</button>
-      <button type="button" data-material="oil">Oil</button>
-      <button type="button" data-material="acid">Acid</button>
-      <button type="button" data-material="lava">Lava</button>
-      <button type="button" data-material="fire">Fire</button>
-      <button type="button" data-material="powder">Powder</button>
-      <button type="button" data-material="plant">Plant</button>
-      <button type="button" data-material="wood">Wood</button>
-      <button type="button" data-material="ice">Ice</button>
-      <button type="button" data-material="metal">Metal</button>
-      <button type="button" data-material="stone">Stone</button>
-      <button type="button" data-material="wall">Wall</button>
-      <button type="button" data-material="erase">Erase</button>
-    </div>
-    <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
-    <div id="controls">
-      <button id="heat" type="button" aria-pressed="false">Heat view</button>
+    <canvas id="canvas" aria-label="The sandbox"></canvas>
+
+    <header class="hud">
+      <button id="open-menu" type="button" class="glass icon" aria-label="Menu">☰</button>
+      <span id="mode" class="glass chip">Offline</span>
+    </header>
+    <footer class="hud">
+      <p id="message" class="glass chip" role="status">Loading…</p>
+      <div class="glass toolbar">
+        <button id="open-picker" type="button">
+          <span id="swatch" class="swatch" data-material="sand"></span>
+          <span id="current">Sand</span>
+        </button>
+        <button id="move" type="button" aria-pressed="false">Move</button>
+        <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
+      </div>
+    </footer>
+
+    <dialog id="start" aria-labelledby="start-title">
+      <h1 id="start-title">Sandbox</h1>
+      <p>Touch and hold to pour. Use Move, or two fingers, to explore.</p>
+      <button type="button" data-play="offline" disabled>
+        <strong>Play offline</strong><small>Your own endless world</small>
+      </button>
+      <button type="button" data-play="online" disabled>
+        <strong>Play online</strong><small>One world, shared with everyone</small>
+      </button>
+      <p><a href="../">All apps</a></p>
+    </dialog>
+
+    <dialog id="menu" aria-labelledby="menu-title">
+      <h2 id="menu-title">Menu</h2>
+      <button type="button" data-close>Resume</button>
       <button id="pause" type="button" aria-pressed="false">Pause</button>
-      <button id="reset" type="button">Reset</button>
-      <button id="join" type="button">Join shared world</button>
-    </div>
-    <p id="message" role="status">Loading…</p>
+      <button id="heat" type="button" aria-pressed="false">Heat view</button>
+      <button id="reset" type="button">Reset world</button>
+      <button id="switch" type="button">Play online</button>
+      <p id="stats"></p>
+      <p><a href="../">All apps</a></p>
+    </dialog>
+
+    <dialog id="picker" aria-label="Materials">
+      <div class="materials">
+        <button type="button" data-pick="sand" aria-pressed="true">Sand</button>
+        <button type="button" data-pick="water">Water</button>
+        <button type="button" data-pick="oil">Oil</button>
+        <button type="button" data-pick="acid">Acid</button>
+        <button type="button" data-pick="lava">Lava</button>
+        <button type="button" data-pick="fire">Fire</button>
+        <button type="button" data-pick="powder">Powder</button>
+        <button type="button" data-pick="plant">Plant</button>
+        <button type="button" data-pick="wood">Wood</button>
+        <button type="button" data-pick="ice">Ice</button>
+        <button type="button" data-pick="metal">Metal</button>
+        <button type="button" data-pick="stone">Stone</button>
+        <button type="button" data-pick="wall">Wall</button>
+        <button type="button" data-pick="erase">Erase</button>
+      </div>
+    </dialog>
   </body>
 </html>

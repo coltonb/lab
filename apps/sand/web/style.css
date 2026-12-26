@@ -1,55 +1,276 @@
+/* The sandbox fills the screen, and everything else floats over it. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   font-family: system-ui, sans-serif;
+  --glass: rgb(20 20 30 / 0.55);
+  --line: rgb(255 255 255 / 0.18);
+  --gap: 0.75rem;
 }
 
+html,
 body {
-  max-width: 28rem;
-  margin: 0 auto;
-  padding: 0.5rem;
-}
-
-body > p {
-  margin: 0.25rem 0;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: rgb(16 16 24);
+  color: #eee;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 canvas {
-  display: block;
-  /* Leaves room for the controls, at the canvas's 5 to 6 shape. */
-  width: min(100%, 50dvh * 5 / 6);
-  margin: 0 auto;
+  position: fixed;
+  top: 0;
+  left: 0;
   image-rendering: pixelated;
   touch-action: none;
 }
 
-#materials,
-#controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(3.9rem, 1fr));
-  gap: 0.25rem;
-  margin: 0.5rem 0;
+button,
+input {
+  font: inherit;
+  color: inherit;
 }
 
 button {
-  padding: 0.35rem 0;
-  font: inherit;
-  font-size: 0.85rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 0.08);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 button[aria-pressed="true"] {
-  outline: 3px solid;
-  font-weight: bold;
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.28);
+}
+
+.glass {
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* The strips don't take touches, only what is in them. */
+.hud {
+  position: fixed;
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: var(--gap);
+  padding: var(--gap);
+  pointer-events: none;
+}
+
+.hud > * {
+  pointer-events: auto;
+}
+
+header {
+  top: env(safe-area-inset-top);
+  justify-content: space-between;
+  align-items: start;
+}
+
+footer {
+  bottom: env(safe-area-inset-bottom);
+  flex-direction: column;
+  align-items: center;
+}
+
+.icon {
+  width: 2.75rem;
+  padding: 0;
+  font-size: 1.4rem;
+}
+
+.chip {
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+#message:empty {
+  display: none;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+}
+
+#open-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 6.5rem;
 }
 
 label {
   display: flex;
-  gap: 0.5rem;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 input {
-  flex: 1;
+  width: 100%;
+  accent-color: #fff;
 }
 
-#join {
-  grid-column: span 2;
+.swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(22rem, 100% - 2rem);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: rgb(20 20 30 / 0.85);
+  color: inherit;
+  text-align: center;
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+dialog :is(h1, h2, p) {
+  margin: 0;
+}
+
+dialog a {
+  color: inherit;
+}
+
+#start button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.6rem;
+}
+
+small,
+#stats {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+/* The picker is a sheet from the bottom. */
+#picker {
+  width: min(30rem, 100% - 1rem);
+  margin-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+.materials {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.4rem;
+}
+
+.materials button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0;
+  font-size: 0.8rem;
+}
+
+.materials button::before {
+  content: "";
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--colour);
+}
+
+.swatch {
+  background: var(--colour);
+}
+
+:is([data-pick="sand"], [data-material="sand"]) {
+  --colour: rgb(220 190 110);
+}
+
+:is([data-pick="water"], [data-material="water"]) {
+  --colour: rgb(50 110 220);
+}
+
+:is([data-pick="oil"], [data-material="oil"]) {
+  --colour: rgb(110 80 40);
+}
+
+:is([data-pick="acid"], [data-material="acid"]) {
+  --colour: rgb(150 240 60);
+}
+
+:is([data-pick="lava"], [data-material="lava"]) {
+  --colour: rgb(250 100 20);
+}
+
+:is([data-pick="fire"], [data-material="fire"]) {
+  --colour: rgb(255 170 40);
+}
+
+:is([data-pick="powder"], [data-material="powder"]) {
+  --colour: rgb(90 90 90);
+}
+
+:is([data-pick="plant"], [data-material="plant"]) {
+  --colour: rgb(60 170 70);
+}
+
+:is([data-pick="wood"], [data-material="wood"]) {
+  --colour: rgb(130 85 45);
+}
+
+:is([data-pick="ice"], [data-material="ice"]) {
+  --colour: rgb(170 215 250);
+}
+
+:is([data-pick="metal"], [data-material="metal"]) {
+  --colour: rgb(170 185 200);
+}
+
+:is([data-pick="stone"], [data-material="stone"]) {
+  --colour: rgb(105 100 95);
+}
+
+:is([data-pick="wall"], [data-material="wall"]) {
+  --colour: rgb(120 120 130);
+}
+
+:is([data-pick="erase"], [data-material="erase"]) {
+  --colour: rgb(16 16 24);
 }

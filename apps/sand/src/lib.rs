@@ -9,7 +9,7 @@ use web_sys::HtmlCanvasElement;
 
 use remote::Remote;
 use sand_core::map::Map;
-use sand_core::protocol::{MAX_RADIUS, Request};
+use sand_core::protocol::{MAX_RADIUS, MAX_VIEW, Request};
 use sand_core::world::{self, Material};
 use screen::Screen;
 
@@ -19,33 +19,55 @@ pub struct Sandbox {
     /// Set while showing the shared world instead of this page's own.
     remote: Option<Remote>,
     screen: Screen,
-    size: (i32, i32),
+    size: (u16, u16),
     cells: Vec<u8>,
+}
+
+/// A view the server and the GPU will take.
+fn view_size(width: u16, height: u16) -> (u16, u16) {
+    (width.clamp(1, MAX_VIEW), height.clamp(1, MAX_VIEW))
+}
+
+fn cells_for((width, height): (u16, u16)) -> Vec<u8> {
+    vec![0; usize::from(width) * usize::from(height) * 4]
 }
 
 #[wasm_bindgen]
 impl Sandbox {
-    /// Show `width` by `height` cells of the world on the canvas. They must be
-    /// the protocol's `VIEW` to join the shared one.
+    /// Show `width` by `height` cells of the world on the canvas, each at most
+    /// the protocol's `MAX_VIEW`.
     ///
     /// # Errors
     ///
     /// If the browser has no WebGL 2, or rejects a shader.
     #[wasm_bindgen(constructor)]
-    pub fn new(canvas: &HtmlCanvasElement, width: u16, height: u16) -> Result<Sandbox, JsError> {
-        let size = (i32::from(width), i32::from(height));
+    pub fn new(canvas: HtmlCanvasElement, width: u16, height: u16) -> Result<Sandbox, JsError> {
+        let size = view_size(width, height);
         Ok(Sandbox {
-            map: Map::new(size.0, size.1),
+            map: Map::new(size.0.into(), size.1.into()),
             remote: None,
-            screen: Screen::new(canvas, size.0, size.1)?,
+            screen: Screen::new(canvas, size)?,
             size,
-            cells: vec![0; usize::from(width) * usize::from(height) * 4],
+            cells: cells_for(size),
         })
+    }
+
+    /// Show another number of cells, as when the screen turns. Returns what to
+    /// tell the server, when joined.
+    pub fn resize(&mut self, width: u16, height: u16) -> Option<Vec<u8>> {
+        self.size = view_size(width, height);
+        self.cells = cells_for(self.size);
+        self.screen.resize(self.size);
+        self.map.resize(self.size.0.into(), self.size.1.into());
+        if let Some(remote) = &mut self.remote {
+            remote.resize(self.size);
+        }
+        self.look()
     }
 
     /// Show the shared world. Returns the first message to send the server.
     pub fn join(&mut self) -> Vec<u8> {
-        let remote = Remote::default();
+        let remote = Remote::new(self.size);
         let message = remote.look().encode();
         self.remote = Some(remote);
         message
@@ -124,7 +146,7 @@ impl Sandbox {
 
     /// Start this page's own world again.
     pub fn reset(&mut self) {
-        self.map = Map::new(self.size.0, self.size.1);
+        self.map = Map::new(self.size.0.into(), self.size.1.into());
     }
 
     /// Where the view is, and how much of the grid is being simulated.
@@ -153,11 +175,8 @@ impl Sandbox {
             remote.view(&mut self.cells);
         } else {
             let (left, top) = self.map.corner();
-            if let (Ok(left), Ok(top), Ok(width)) = (
-                usize::try_from(left),
-                usize::try_from(top),
-                usize::try_from(self.size.0),
-            ) {
+            if let (Ok(left), Ok(top)) = (usize::try_from(left), usize::try_from(top)) {
+                let width = usize::from(self.size.0);
                 self.map.world.view(left, top, width, &mut self.cells);
             }
         }

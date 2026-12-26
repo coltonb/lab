@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-tools
       # No install scripts: what ends up in the page sees the secrets.
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages --filter sand
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm --filter github-pages run build

@@ -1,8 +1,8 @@
 # sand
 
 A falling-sand toy with heat, in an endless world, at
-<https://lab-pages.coltonb.net/sand/>. It is all Rust but for the input and the
-frame loop:
+<https://lab-pages.coltonb.net/sand/>. Rust simulates and draws, and the page around
+it is TypeScript:
 
 - [`core/src/world.rs`](core/src/world.rs) simulates a grid. Each tick it
   spreads heat, then lets cells react and move, but only in chunks where
@@ -12,13 +12,14 @@ frame loop:
   closed.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it.
+- [`web/`](web/src/main.ts) holds the menus, takes the touches and keeps time.
 
 It shares a site with the page that [encrypts secrets](../github-pages/README.md),
 so review any dependency as closely as one of that page's.
 
 ## Shared world
 
-**Join shared world** connects to `wss://lab.coltonb.net/sand`, which
+**Play online** connects to `wss://lab.coltonb.net/sand`, which
 [nginx on `lab`](../../deploy/hosts/lab/nginx/default.conf) passes to the server.
 [`server/`](server/src/main.rs) simulates one world, smaller than the solo one,
 and streams it over WebSockets, as in
@@ -35,6 +36,7 @@ workflow run's summary shows the `tag@digest` to pin in [the compose file](../..
 ## Run locally
 
 ```sh
+pnpm install
 just apps/sand/build   # writes apps/sand/dist/
 python3 -m http.server -d apps/sand/dist
 ```

@@ -11,7 +11,11 @@ void main() {
     gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0);
 }";
 
+/// Pixels to draw for each cell, across and down.
+const PIXELS: u16 = 3;
+
 pub struct Screen {
+    canvas: HtmlCanvasElement,
     gl: Gl,
     width: i32,
     height: i32,
@@ -19,8 +23,8 @@ pub struct Screen {
 }
 
 impl Screen {
-    /// Draw a view of `width` by `height` cells, filling the canvas.
-    pub fn new(canvas: &HtmlCanvasElement, width: i32, height: i32) -> Result<Self, JsError> {
+    /// Draw a view of `size` cells, filling the canvas.
+    pub fn new(canvas: HtmlCanvasElement, size: (u16, u16)) -> Result<Self, JsError> {
         let gl: Gl = canvas
             .get_context("webgl2")
             .ok()
@@ -60,19 +64,32 @@ impl Screen {
             .flat_map(|material| material.colour().map(|c| f32::from(c) / 255.0))
             .collect();
         gl.uniform3fv_with_f32_array(location("palette").as_ref(), &palette);
-        let scale = u16::try_from(canvas.width()).map_err(|_| JsError::new("too wide"))?;
-        let across = u16::try_from(width).map_err(|_| JsError::new("too wide"))?;
-        gl.uniform1f(
-            location("scale").as_ref(),
-            f32::from(scale) / f32::from(across),
-        );
+        gl.uniform1f(location("scale").as_ref(), f32::from(PIXELS));
         let thermal = location("thermal");
-        Ok(Self {
+        let mut screen = Self {
+            canvas,
             gl,
-            width,
-            height,
+            width: 0,
+            height: 0,
             thermal,
-        })
+        };
+        screen.resize(size);
+        Ok(screen)
+    }
+
+    /// Change the number of cells shown, and the canvas's pixels with it.
+    pub fn resize(&mut self, (width, height): (u16, u16)) {
+        self.width = width.into();
+        self.height = height.into();
+        let pixels = |cells: u16| u32::from(cells) * u32::from(PIXELS);
+        self.canvas.set_width(pixels(width));
+        self.canvas.set_height(pixels(height));
+        self.gl.viewport(
+            0,
+            0,
+            self.width * i32::from(PIXELS),
+            self.height * i32::from(PIXELS),
+        );
     }
 
     pub fn draw(&self, cells: &[u8], thermal: bool) -> Result<(), JsError> {

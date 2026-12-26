@@ -18,8 +18,8 @@ down, because they pull straight from GitHub.
 ## If it fails
 
 A change to `deploy/agent/` can stop the poller, so it never sees the revert.
-There is no fix through git yet ([#29](https://github.com/coltonb/lab/issues/29), [#32](https://github.com/coltonb/lab/issues/32)). After reverting,
-[SSH](ssh.md) into each VM and run:
+There is no fix through git yet ([#29](https://github.com/coltonb/lab/issues/29)). After reverting,
+[rotate each VM](rotate-vm.md), or [SSH](ssh.md) into it and run:
 
 ```sh
 sudo git -C /opt/lab/repo fetch --depth=1 https://github.com/coltonb/lab.git main

@@ -48,7 +48,7 @@ Then run Actions > **terraform** > **Run workflow** and approve it.
 
 ## If it fails
 
-A VM that can't be fixed needs replacing ([#32](https://github.com/coltonb/lab/issues/32)). Reading logs without SSH
-is [#25](https://github.com/coltonb/lab/issues/25).
+If a VM can't be fixed, [rotate it](rotate-vm.md). Reading logs without SSH is
+[#25](https://github.com/coltonb/lab/issues/25).
 
 When done, remove `ADMIN_SSH_CIDR` if you set it, and run the workflow again.

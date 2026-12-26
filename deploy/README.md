@@ -57,6 +57,7 @@ restarting. Nothing sends an alert yet
 
 - [Add or remove an app](../docs/runbooks/add-app.md)
 - [Roll back](../docs/runbooks/roll-back.md)
+- [Rotate a VM](../docs/runbooks/rotate-vm.md)
 - [Create or rotate the age key](../docs/runbooks/age-key.md)
 - [SSH (breakglass)](../docs/runbooks/ssh.md)
 

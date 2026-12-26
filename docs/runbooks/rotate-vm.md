@@ -8,7 +8,8 @@ It keeps the tunnel token. If the VM was compromised, also
 [rotate the token](rotate-tunnel-token.md), the [age key](age-key.md) and every
 [secret](add-secret.md).
 
-**Not tried yet.** Do one VM at a time, `lab-micro` first.
+**Tried on `lab-micro`, not on `lab`.** The site was back about 13 minutes after
+the old VM was terminated. Do one VM at a time.
 
 ## Before you start
 

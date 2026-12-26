@@ -4,8 +4,10 @@ build:
     rm -rf dist
     mkdir dist
     cp web/* dist/
-    wasm-bindgen --target web --no-typescript --out-dir dist --out-name demo \
-        ../../target/wasm32-unknown-unknown/release/wasm_demo.wasm
+    cargo run --quiet --locked --release --package wasm-bindgen-tool -- \
+        ../../target/wasm32-unknown-unknown/release/wasm_demo.wasm dist demo
 
 test: build
+    # The page calls init() with no path, so demo.js needs its default one.
+    grep -q demo_bg.wasm dist/demo.js
     cargo test --quiet --locked --package wasm-demo

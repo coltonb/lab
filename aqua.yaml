@@ -3,7 +3,6 @@
 # Install (Linux; on macOS, `brew install aqua`, then only the last two commands):
 #   bash deploy/agent/install-aqua.sh ~/.local/bin
 #   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$HOME/.cargo/bin:$PATH"
-#   aqua policy allow aqua-policy.yaml
 #   aqua install
 #   rustup-init -y --no-modify-path --default-toolchain none  # adds cargo
 #   lefthook install  # once per clone, adds the git pre-commit hook
@@ -24,9 +23,6 @@ checksum:
 registries:
   - type: standard
     ref: v4.610.0
-  - name: local
-    type: local
-    path: aqua-registry.yaml
 packages:
   - import: deploy/agent/aqua.yaml
   - name: koalaman/shellcheck@v0.11.0
@@ -35,5 +31,3 @@ packages:
   - name: pnpm/pnpm@v12.31.0
   - name: evilmartians/lefthook@v2.3.3
   - name: rust-lang/rustup@1.29.2
-  - name: wasm-bindgen/wasm-bindgen@0.2.131
-    registry: local

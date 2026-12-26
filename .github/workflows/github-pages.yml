@@ -8,6 +8,7 @@ on:
     paths:
       - apps/github-pages/**
       - apps/wasm-demo/**
+      - tools/wasm-bindgen/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -15,9 +16,6 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - aqua.yaml
-      - aqua-checksums.json
-      - aqua-policy.yaml
-      - aqua-registry.yaml
       - deploy/age.recipient
       - .github/workflows/github-pages.yml
   workflow_dispatch:

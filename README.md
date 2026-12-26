@@ -17,6 +17,7 @@ A personal lab for trying out technologies, cloud services and ideas.
 | -------------------- | ------------------------------------------------------------------------------------------ |
 | `terraform/`         | `arm.tf` and `micro.tf` (one per VM, with its tunnel), plus shared network, WAF and budget |
 | `apps/`              | Source for our own apps, one self-contained directory each                                 |
+| `tools/`             | Build tools that are part of the Cargo workspace                                           |
 | `deploy/`            | [What runs on each VM](deploy/README.md), pulled from `main`                               |
 | `.github/workflows/` | Checks on pull requests, apply from `main`                                                 |
 | `docs/`              | Documentation, starting with [setup](docs/runbooks/setup.md)                               |

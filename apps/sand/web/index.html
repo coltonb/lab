@@ -14,8 +14,9 @@
   </head>
   <body>
     <p><a href="../">All apps</a></p>
-    <canvas id="canvas" width="200" height="240" aria-label="The sandbox"></canvas>
+    <canvas id="canvas" width="800" height="960" aria-label="The sandbox"></canvas>
     <div id="materials">
+      <button type="button" data-material="move">Move</button>
       <button type="button" data-material="sand" aria-pressed="true">Sand</button>
       <button type="button" data-material="water">Water</button>
       <button type="button" data-material="oil">Oil</button>
@@ -35,7 +36,7 @@
     <div id="controls">
       <button id="heat" type="button" aria-pressed="false">Heat view</button>
       <button id="pause" type="button" aria-pressed="false">Pause</button>
-      <button id="clear" type="button">Clear</button>
+      <button id="reset" type="button">Reset</button>
     </div>
     <p id="message" role="status">Loading…</p>
   </body>

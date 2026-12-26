@@ -1,9 +1,15 @@
-//! A grid of cells, each a material with a temperature.
+//! A grid of cells, each a material with a temperature. It is divided into
+//! chunks, and only those where something is going on are simulated.
 
 /// Degrees Celsius.
 const ROOM: f32 = 20.0;
+/// The side of a chunk, in cells.
+pub const CHUNK: usize = 32;
+/// A chunk stays awake while a temperature in it changes this much in a tick.
+const STILL: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum Material {
     Empty,
     Wall,
@@ -41,6 +47,12 @@ enum Kind {
 }
 
 impl Material {
+    /// All of them, each at the index of its number.
+    pub const ALL: [Self; 17] = [
+        Empty, Wall, Stone, Metal, Glass, Wood, Plant, Ice, Sand, Powder, Water, Oil, Acid, Lava,
+        Fire, Smoke, Steam,
+    ];
+
     /// The one the page calls `name`.
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
@@ -110,7 +122,7 @@ impl Material {
         }
     }
 
-    fn colour(self) -> [u8; 3] {
+    pub fn colour(self) -> [u8; 3] {
         match self {
             Empty => [16, 16, 24],
             Wall => [120, 120, 130],
@@ -141,7 +153,43 @@ struct Cell {
     /// A fixed random number, for the grain in the colour.
     shade: u8,
     /// The tick this cell last moved in, so that it moves once a tick.
-    moved: bool,
+    moved: u32,
+}
+
+const NOTHING: Cell = Cell {
+    material: Empty,
+    life: 0,
+    shade: 0,
+    moved: 0,
+};
+
+/// The contents of one chunk, to keep while it is out of the grid.
+pub struct Chunk {
+    cells: Vec<Cell>,
+    heat: Vec<f32>,
+    awake: bool,
+}
+
+impl Chunk {
+    /// A new chunk, asleep, of what `material` says is at each of its cells.
+    pub fn generate(mut material: impl FnMut(usize, usize) -> (Material, u8)) -> Self {
+        let cells: Vec<Cell> = (0..CHUNK * CHUNK)
+            .map(|at| {
+                let (material, shade) = material(at % CHUNK, at / CHUNK);
+                Cell {
+                    material,
+                    shade,
+                    ..NOTHING
+                }
+            })
+            .collect();
+        let heat = cells.iter().map(|c| c.material.starts_at()).collect();
+        Self {
+            cells,
+            heat,
+            awake: false,
+        }
+    }
 }
 
 pub struct World {
@@ -150,26 +198,29 @@ pub struct World {
     cells: Vec<Cell>,
     heat: Vec<f32>,
     next_heat: Vec<f32>,
+    /// Chunks to simulate this tick, and those to in the next.
+    awake: Vec<bool>,
+    woken: Vec<bool>,
+    /// Chunks that are no longer as they were generated.
+    touched: Vec<bool>,
     random: u32,
-    tick: bool,
+    tick: u32,
 }
 
 impl World {
     pub fn new(width: usize, height: usize) -> Self {
-        let empty = Cell {
-            material: Empty,
-            life: 0,
-            shade: 0,
-            moved: false,
-        };
+        let chunks = width.div_ceil(CHUNK) * height.div_ceil(CHUNK);
         Self {
             width,
             height,
-            cells: vec![empty; width * height],
+            cells: vec![NOTHING; width * height],
             heat: vec![ROOM; width * height],
             next_heat: vec![ROOM; width * height],
+            awake: vec![false; chunks],
+            woken: vec![false; chunks],
+            touched: vec![false; chunks],
             random: 0x9e37_79b9,
-            tick: false,
+            tick: 0,
         }
     }
 
@@ -177,8 +228,57 @@ impl World {
         self.width
     }
 
-    pub fn clear(&mut self) {
-        *self = Self::new(self.width, self.height);
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// How many chunks the last tick simulated.
+    pub fn awake(&self) -> usize {
+        self.awake.iter().filter(|&&awake| awake).count()
+    }
+
+    fn across(&self) -> usize {
+        self.width.div_ceil(CHUNK)
+    }
+
+    /// Simulate the chunk of `at` next tick, and any that `at` borders.
+    fn wake(&mut self, at: usize) {
+        let (x, y) = (at % self.width, at / self.width);
+        let across = self.across();
+        for row in y.saturating_sub(1) / CHUNK..=(y + 1).min(self.height - 1) / CHUNK {
+            for column in x.saturating_sub(1) / CHUNK..=(x + 1).min(self.width - 1) / CHUNK {
+                self.woken[row * across + column] = true;
+                self.touched[row * across + column] = true;
+            }
+        }
+    }
+
+    /// The indices of the cells in a chunk of a grid made of whole chunks.
+    fn rows(&self, column: usize, row: usize) -> impl Iterator<Item = usize> + use<> {
+        let width = self.width;
+        (0..CHUNK * CHUNK)
+            .map(move |i| (row * CHUNK + i / CHUNK) * width + column * CHUNK + i % CHUNK)
+    }
+
+    /// Copy a chunk out, if it has changed since it was generated.
+    pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
+        let chunk = row * self.across() + column;
+        self.touched[chunk].then(|| Chunk {
+            cells: self.rows(column, row).map(|at| self.cells[at]).collect(),
+            heat: self.rows(column, row).map(|at| self.heat[at]).collect(),
+            awake: self.woken[chunk],
+        })
+    }
+
+    /// Replace a chunk. `touched` says that it has to be kept.
+    pub fn put(&mut self, column: usize, row: usize, chunk: &Chunk, touched: bool) {
+        for (i, at) in self.rows(column, row).enumerate() {
+            self.cells[at] = chunk.cells[i];
+            self.heat[at] = chunk.heat[i];
+        }
+        let index = row * self.across() + column;
+        self.woken[index] = chunk.awake;
+        self.touched[index] = touched;
     }
 
     /// Xorshift: fast, and good enough to look random.
@@ -194,6 +294,7 @@ impl World {
     }
 
     fn set(&mut self, at: usize, material: Material) {
+        self.wake(at);
         let [shade, life, ..] = self.random().to_le_bytes();
         self.cells[at] = Cell {
             material,
@@ -246,27 +347,53 @@ impl World {
     }
 
     pub fn step(&mut self) {
-        self.tick = !self.tick;
+        self.tick = self.tick.wrapping_add(1);
+        std::mem::swap(&mut self.awake, &mut self.woken);
+        self.woken.fill(false);
         self.conduct();
         // From the bottom up, so that a column falls together. The sideways
         // order alternates, so that nothing drifts one way.
+        let across = self.across();
         for y in (0..self.height).rev() {
-            for i in 0..self.width {
-                let x = if self.tick { i } else { self.width - 1 - i };
-                let at = y * self.width + x;
-                if self.cells[at].moved != self.tick {
-                    self.cells[at].moved = self.tick;
-                    if self.react(at) {
-                        self.fall(at);
+            for i in 0..across {
+                let forwards = self.tick.is_multiple_of(2);
+                let column = if forwards { i } else { across - 1 - i };
+                if !self.awake[y / CHUNK * across + column] {
+                    continue;
+                }
+                let span = column * CHUNK..((column + 1) * CHUNK).min(self.width);
+                for j in 0..span.len() {
+                    let x = if forwards {
+                        span.start + j
+                    } else {
+                        span.end - 1 - j
+                    };
+                    let at = y * self.width + x;
+                    if self.cells[at].moved != self.tick {
+                        self.cells[at].moved = self.tick;
+                        if self.react(at) {
+                            self.fall(at);
+                        }
                     }
                 }
             }
         }
     }
 
+    /// The cells of the awake chunks.
+    fn awake_cells(&self) -> impl Iterator<Item = usize> + use<> {
+        let (width, height, across) = (self.width, self.height, self.across());
+        let chunks: Vec<usize> = (0..self.awake.len()).filter(|&c| self.awake[c]).collect();
+        chunks.into_iter().flat_map(move |chunk| {
+            let (left, top) = (chunk % across * CHUNK, chunk / across * CHUNK);
+            (top..(top + CHUNK).min(height))
+                .flat_map(move |y| (left..(left + CHUNK).min(width)).map(move |x| y * width + x))
+        })
+    }
+
     /// Spread heat between neighbours.
     fn conduct(&mut self) {
-        for at in 0..self.cells.len() {
+        for at in self.awake_cells() {
             let own = self.cells[at].material.conducts();
             let temperature = self.heat[at];
             let mut change = 0.0;
@@ -280,7 +407,12 @@ impl World {
             }
             self.next_heat[at] = temperature + change;
         }
-        std::mem::swap(&mut self.heat, &mut self.next_heat);
+        for at in self.awake_cells() {
+            if (self.next_heat[at] - self.heat[at]).abs() > STILL {
+                self.wake(at);
+            }
+            self.heat[at] = self.next_heat[at];
+        }
     }
 
     /// Change the cell if its heat or neighbours call for it. Returns whether it
@@ -313,12 +445,20 @@ impl World {
             return false;
         }
 
+        // These change by chance, so look again next tick.
+        if matches!(material, Fire | Smoke | Steam | Lava) || (material == Wood && heat > 300.0) {
+            self.wake(at);
+        }
+
         match material {
             Fire | Smoke => return self.burn(at),
             Plant => {
                 for other in self.neighbours(at) {
-                    if self.cells[other].material == Water && self.chance(30) {
-                        self.set(other, Plant);
+                    if self.cells[other].material == Water {
+                        self.wake(at);
+                        if self.chance(30) {
+                            self.set(other, Plant);
+                        }
                     }
                 }
             }
@@ -328,6 +468,9 @@ impl World {
                         self.cells[other].material,
                         Stone | Metal | Wood | Plant | Sand | Powder | Ice
                     );
+                    if eats {
+                        self.wake(at);
+                    }
                     if eats && self.chance(25) {
                         self.set(other, Empty);
                         if self.chance(3) {
@@ -401,47 +544,25 @@ impl World {
                 self.cells.swap(at, to);
                 self.heat.swap(at, to);
                 self.cells[to].moved = self.tick;
+                self.wake(at);
+                self.wake(to);
                 return;
             }
         }
     }
 
-    /// Write the grid as RGBA pixels.
-    pub fn render(&self, pixels: &mut [u8], heat: bool) {
-        for ((pixel, cell), &temperature) in pixels
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(&self.cells)
-            .zip(&self.heat)
-        {
-            let [r, g, b] = if heat {
-                thermal(temperature)
-            } else if cell.material == Empty {
-                Empty.colour()
-            } else {
-                // Lighten or darken by up to 12, so that it looks grainy.
-                cell.material
-                    .colour()
-                    .map(|c| c.saturating_sub(12).saturating_add(cell.shade % 25))
-            };
-            *pixel = [r, g, b, 255];
+    /// Describe the cells from `left` and `top` for the shader, four bytes each:
+    /// material, shade, and temperature plus 1000 as a big-endian number.
+    pub fn view(&self, left: usize, top: usize, width: usize, pixels: &mut [u8]) {
+        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let at = (top + i / width) * self.width + left + i % width;
+            // `as` from float to u16 keeps to its range.
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let [high, low] = ((self.heat[at] + 1000.0) as u16).to_be_bytes();
+            let cell = self.cells[at];
+            *pixel = [cell.material as u8, cell.shade, high, low];
         }
     }
-}
-
-/// Blue when cold, dark at room temperature, then red, yellow and white.
-fn thermal(temperature: f32) -> [u8; 3] {
-    // `as` from float to u8 keeps to 0 to 255.
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let byte = |value: f32| value as u8;
-    let hot = (temperature - ROOM).max(0.0).sqrt() * 22.0;
-    let cold = (ROOM - temperature).max(0.0) * 5.0;
-    [
-        byte(20.0 + hot),
-        byte(20.0 + hot - 255.0),
-        byte(30.0 + cold + (hot - 510.0).max(0.0)),
-    ]
 }
 
 #[cfg(test)]

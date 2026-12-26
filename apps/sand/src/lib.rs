@@ -1,62 +1,96 @@
-//! A falling-sand toy with heat. `world` is the simulation, in plain Rust; this
-//! is what the page sees of it.
+//! A falling-sand toy with heat, in an endless world. `world` and `map` are the
+//! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
+mod map;
+mod screen;
 mod world;
 
-use wasm_bindgen::{Clamped, JsError, JsValue, prelude::wasm_bindgen};
-use web_sys::{CanvasRenderingContext2d, ImageData};
+use wasm_bindgen::{JsError, prelude::wasm_bindgen};
+use web_sys::HtmlCanvasElement;
 
-use world::{Material, World};
+use map::Map;
+use screen::Screen;
+use world::Material;
 
 #[wasm_bindgen]
 pub struct Sandbox {
-    world: World,
-    pixels: Vec<u8>,
+    map: Map,
+    screen: Screen,
+    size: (i32, i32),
+    cells: Vec<u8>,
 }
 
 #[wasm_bindgen]
 impl Sandbox {
-    #[must_use]
+    /// Show `width` by `height` cells of the world on the canvas.
+    ///
+    /// # Errors
+    ///
+    /// If the browser has no WebGL 2, or rejects a shader.
     #[wasm_bindgen(constructor)]
-    pub fn new(width: usize, height: usize) -> Sandbox {
-        Sandbox {
-            world: World::new(width, height),
-            pixels: vec![0; width * height * 4],
-        }
+    pub fn new(canvas: &HtmlCanvasElement, width: u16, height: u16) -> Result<Sandbox, JsError> {
+        let size = (i32::from(width), i32::from(height));
+        Ok(Sandbox {
+            map: Map::new(size.0, size.1),
+            screen: Screen::new(canvas, size.0, size.1)?,
+            size,
+            cells: vec![0; usize::from(width) * usize::from(height) * 4],
+        })
     }
 
     /// Move everything on by one tick.
     pub fn step(&mut self) {
-        self.world.step();
+        self.map.world.step();
     }
 
-    /// Fill a circle with the material of that name.
+    /// Fill a circle, at a cell of the view, with the material of that name.
     ///
     /// # Errors
     ///
     /// If there is no material of that name.
     pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: &str) -> Result<(), JsError> {
         let material = Material::named(material).ok_or_else(|| JsError::new("no such material"))?;
-        self.world.paint(x, y, radius, material);
+        let (left, top) = self.map.corner();
+        self.map.world.paint(left + x, top + y, radius, material);
         Ok(())
     }
 
-    pub fn clear(&mut self) {
-        self.world.clear();
+    /// Move the view by that many cells.
+    pub fn pan(&mut self, dx: i32, dy: i32) {
+        self.map.pan(dx, dy);
     }
 
-    /// Draw the materials, or with `heat` their temperatures, on a canvas the
-    /// size of the world.
+    /// Start the world again.
+    pub fn reset(&mut self) {
+        self.map = Map::new(self.size.0, self.size.1);
+    }
+
+    /// Where the view is, and how much of the grid is being simulated.
+    #[must_use]
+    pub fn status(&self) -> String {
+        let (x, y) = self.map.camera();
+        let chunks =
+            self.map.world.width() * self.map.world.height() / (world::CHUNK * world::CHUNK);
+        format!(
+            "at {x}, {y}, {} of {chunks} chunks awake",
+            self.map.world.awake()
+        )
+    }
+
+    /// Draw the materials, or with `heat` their temperatures.
     ///
     /// # Errors
     ///
-    /// If the canvas rejects the image.
-    pub fn draw(&mut self, context: &CanvasRenderingContext2d, heat: bool) -> Result<(), JsValue> {
-        self.world.render(&mut self.pixels, heat);
-        let image = ImageData::new_with_u8_clamped_array(
-            Clamped(&self.pixels),
-            u32::try_from(self.world.width()).map_err(|_| JsValue::from("too wide"))?,
-        )?;
-        context.put_image_data(&image, 0.0, 0.0)
+    /// If the GPU rejects the cells.
+    pub fn draw(&mut self, heat: bool) -> Result<(), JsError> {
+        let (left, top) = self.map.corner();
+        if let (Ok(left), Ok(top), Ok(width)) = (
+            usize::try_from(left),
+            usize::try_from(top),
+            usize::try_from(self.size.0),
+        ) {
+            self.map.world.view(left, top, width, &mut self.cells);
+        }
+        self.screen.draw(&self.cells, heat)
     }
 }

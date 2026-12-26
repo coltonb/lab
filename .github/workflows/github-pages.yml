@@ -1,13 +1,12 @@
 name: github pages
 
 # Publishes apps/github-pages to GitHub Pages, with deploy/age.recipient built in,
-# apps/wasm-demo under /wasm/ and apps/sand under /sand/.
+# and apps/sand under /sand/.
 on:
   push:
     branches: [main]
     paths:
       - apps/github-pages/**
-      - apps/wasm-demo/**
       - apps/sand/**
       - tools/wasm-bindgen/**
       - Cargo.toml
@@ -43,8 +42,6 @@ jobs:
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - run: |
-          just apps/wasm-demo/build
-          cp -r apps/wasm-demo/dist apps/github-pages/dist/wasm
           just apps/sand/build
           cp -r apps/sand/dist apps/github-pages/dist/sand
         env:

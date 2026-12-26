@@ -9,7 +9,14 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 wasm-bindgen.workspace = true
-web-sys = { workspace = true, features = ["CanvasRenderingContext2d", "ImageData"] }
+web-sys = { workspace = true, features = [
+  "HtmlCanvasElement",
+  "WebGl2RenderingContext",
+  "WebGlProgram",
+  "WebGlShader",
+  "WebGlTexture",
+  "WebGlUniformLocation",
+] }
 
 [lints]
 workspace = true

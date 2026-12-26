@@ -7,7 +7,7 @@ A personal lab for trying out technologies, cloud services and ideas.
 - Work on a branch and open a pull request. Merging to `main` waits for your
   approval, then GitHub Actions runs Terraform. Review the plan before you
   approve.
-- Changes under `deploy/` skip that approval. The VMs pull `main` every 15
+- Changes under `deploy/` skip that approval. The VMs pull `main` every 3
   minutes and apply it as root. Merging there is the same as running code on the
   VMs, so review those changes as carefully as a deploy.
 

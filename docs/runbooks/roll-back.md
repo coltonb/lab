@@ -12,7 +12,7 @@ The pull request that caused it.
 
 ## Verify
 
-The VMs pick it up within about 20 minutes, even if the bad change took a tunnel
+The VMs pick it up within about 5 minutes, even if the bad change took a tunnel
 down, because they pull straight from GitHub. Then
 [check on them](check-vms.md).
 

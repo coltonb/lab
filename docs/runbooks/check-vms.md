@@ -16,7 +16,7 @@ A browser. Nothing to sign in to.
 
 ## Verify
 
-`result` is `ok`, `time` is under 30 minutes old, and `commit` is the latest on
+`result` is `ok`, `time` is under 10 minutes old, and `commit` is the latest on
 `main`.
 
 ## If it fails

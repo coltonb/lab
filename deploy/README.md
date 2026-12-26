@@ -1,6 +1,6 @@
 # What runs on the VMs
 
-Each VM pulls public `main` every 15 minutes (plus up to 5 minutes of jitter)
+Each VM pulls public `main` every 3 minutes (plus a few seconds of jitter)
 and applies only what belongs to it. Nothing connects in to deploy.
 
 | Path | Applied to | Compose project |
@@ -95,7 +95,7 @@ Each run writes `status.json`, which `nginx` serves at
 
 | Field | Meaning |
 | --- | --- |
-| `time` | when the last run ended; over 30 minutes old means the box stopped polling |
+| `time` | when the last run ended; over 10 minutes old means the box stopped polling |
 | `commit` | what is checked out |
 | `result` | `ok` or `failed`, for the whole run |
 | `parts` | `ok` if that part of the checked out commit is applied |

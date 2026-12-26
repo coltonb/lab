@@ -1,6 +1,6 @@
 # Add or remove an app
 
-The VMs pick up the change within about 20 minutes of merging.
+The VMs pick up the change within about 5 minutes of merging.
 
 ## Before you start
 

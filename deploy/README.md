@@ -18,6 +18,13 @@ applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
 
+## Reboots
+
+`unattended-upgrades` installs updates but does not reboot. `lab-reboot.timer`
+reboots each box at 09:00 UTC on Tuesdays, only if `/var/run/reboot-required`
+exists. It waits for a poller run in progress. Both boxes reboot at the same
+time, so both apps are down together for a few minutes.
+
 ## Trust boundary
 
 The poller runs as root. **Anyone who can merge to `main` gets root on both

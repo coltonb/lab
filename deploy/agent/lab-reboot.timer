@@ -1,0 +1,9 @@
+[Unit]
+Description=Reboot on Tuesdays at 09:00 UTC if an update needs it
+
+[Timer]
+# Not Persistent: a box that was off on Tuesday waits for the next one.
+OnCalendar=Tue *-*-* 09:00:00 UTC
+
+[Install]
+WantedBy=timers.target

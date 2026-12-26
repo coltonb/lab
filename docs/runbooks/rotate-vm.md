@@ -9,7 +9,9 @@ It keeps the tunnel token. If the VM was compromised, also
 [secret](add-secret.md).
 
 **Tried on `lab-micro`, not on `lab`.** The site was back about 13 minutes after
-the old VM was terminated. Do one VM at a time.
+the old VM was terminated. Until then Cloudflare shows error 1033: that is
+normal, so don't run the workflow again or change the token. Do one VM at a
+time.
 
 ## Before you start
 

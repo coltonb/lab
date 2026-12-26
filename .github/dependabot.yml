@@ -30,6 +30,18 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  # The Cargo workspace.
+  - package-ecosystem: cargo
+    directory: /
+    # These have to stay on the same version.
+    groups:
+      wasm-bindgen:
+        patterns: [wasm-bindgen*, web-sys, js-sys]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
   # The Rust version in rust-toolchain.toml.
   - package-ecosystem: rust-toolchain
     directory: /

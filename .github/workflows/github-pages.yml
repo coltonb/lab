@@ -1,11 +1,17 @@
 name: github pages
 
-# Publishes apps/github-pages to GitHub Pages, with deploy/age.recipient built in.
+# Publishes apps/github-pages to GitHub Pages, with deploy/age.recipient built in,
+# and apps/wasm-demo under /wasm/.
 on:
   push:
     branches: [main]
     paths:
       - apps/github-pages/**
+      - apps/wasm-demo/**
+      - tools/wasm-bindgen/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -27,12 +33,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/aqua
+      - uses: ./.github/actions/setup-tools
       # No install scripts: what ends up in the page sees the secrets.
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm --filter github-pages run build
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      - run: |
+          just apps/wasm-demo/build
+          cp -r apps/wasm-demo/dist apps/github-pages/dist/wasm
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

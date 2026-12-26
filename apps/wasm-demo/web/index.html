@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 'wasm-unsafe-eval' lets WebAssembly compile. It does not allow eval. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Rust WASM demo</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <p><a href="../">All apps</a></p>
+    <h1>Rust WASM demo</h1>
+    <p>An endless zoom into the Mandelbrot set, drawn by Rust on this device.</p>
+    <canvas id="canvas" width="360" height="360" aria-label="The Mandelbrot set"></canvas>
+    <button id="pause" type="button">Pause</button>
+    <p id="message" role="status">Loading…</p>
+  </body>
+</html>

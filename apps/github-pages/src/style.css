@@ -28,3 +28,16 @@ textarea {
   font-size: 0.8rem;
   word-break: break-all;
 }
+
+.apps {
+  padding: 0;
+  list-style: none;
+}
+
+.apps a {
+  display: block;
+  margin: 0.75rem 0;
+  padding: 0.9rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+}

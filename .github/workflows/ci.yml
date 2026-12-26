@@ -28,12 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/aqua
-      # Replaces the runner's rustup with the one in aqua.yaml. The toolchain
-      # comes from rust-toolchain.toml on the first cargo command.
-      - run: |
-          rustup-init -y --no-modify-path --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-tools
       - run: just check
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}

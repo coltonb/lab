@@ -1,11 +1,16 @@
 # github-pages
 
-This repo's whole GitHub Pages site: one page that encrypts a secret to
-`deploy/age.recipient` in your browser, so that it can be committed from a
-phone. It has no server. To use it, see
-[add a secret](../../docs/runbooks/add-secret.md).
+This repo's GitHub Pages site. It has no server.
 
-What ends up in the page can read what is typed into it, so keep the
+| Path        | App                                                                          |
+| ----------- | ---------------------------------------------------------------------------- |
+| `/`         | A list of the apps                                                           |
+| `/encrypt/` | Encrypts a secret to `deploy/age.recipient`, so it can be committed by phone |
+| `/wasm/`    | The [WASM demo](../wasm-demo/README.md)                                      |
+
+To encrypt one, see [add a secret](../../docs/runbooks/add-secret.md).
+
+The apps share one origin. What ends up in the encryption page can read what is typed into it, so keep the
 dependencies few, and review changes to them.
 
 ## Run locally

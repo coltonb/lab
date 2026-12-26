@@ -47,8 +47,7 @@ A Rust app is a member of the Cargo workspace: add it to `members` in the root
 `publish.workspace = true` and `[lints] workspace = true`, run
 `cargo generate-lockfile`, and run `cargo test --locked` in the `test` recipe of
 its `justfile`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
-also builds from the root. With the first one, add a `cargo` entry to
-`.github/dependabot.yml`.
+also builds from the root.
 
 ## Verify
 

@@ -24,7 +24,8 @@ Add new checks to `justfile`, not `ci.yml`; CI runs `just check`.
 - Keep this file terse.
 - The repo and CI logs are public.
 - Merging `deploy/` runs it as root on the VMs, without approval.
-- VMs are replaceable and the owner has no SSH. Deploy, migrate and roll back
-  through git only.
+- The owner develops from a phone. Don't require a local terminal.
+- VMs are replaceable. Deploy, migrate and roll back through git only. SSH is
+  breakglass, never part of a normal change.
 - Finish a feature or leave it out, and file an issue.
 - Update the runbooks a change affects. See `docs/AGENTS.md`.

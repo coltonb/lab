@@ -54,6 +54,8 @@ list it in that job's `needs`.
 
 ## SSH
 
+SSH is breakglass, for when something can't be fixed through git.
+
 Setting `SSH_ACCESS_EMAIL` serves SSH at `ssh-lab.<your domain>` (Arm VM) and
 `ssh-micro-lab.<your domain>` (micro VM). Cloudflare Access lets in only that
 email, with a 24-hour session.

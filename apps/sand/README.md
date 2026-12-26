@@ -4,16 +4,31 @@ A falling-sand toy with heat, in an endless world, at
 <https://lab-pages.coltonb.net/sand/>. It is all Rust but for the input and the
 frame loop:
 
-- [`src/world.rs`](src/world.rs) simulates a grid. Each tick it spreads heat,
-  then lets cells react and move, but only in chunks where something is
-  happening.
-- [`src/map.rs`](src/map.rs) keeps that grid around the view, generates terrain,
-  and remembers the chunks you change until the page is closed.
+- [`core/src/world.rs`](core/src/world.rs) simulates a grid. Each tick it
+  spreads heat, then lets cells react and move, but only in chunks where
+  something is happening.
+- [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
+  generates terrain, and remembers the chunks you change until the page is
+  closed.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it.
 
 It shares a site with the page that [encrypts secrets](../github-pages/README.md),
 so review any dependency as closely as one of that page's.
+
+## Shared world
+
+[`server/`](server/src/main.rs) simulates one world, smaller than the solo one,
+and streams it over WebSockets, as in
+[`core/src/protocol.rs`](core/src/protocol.rs). Anyone can join, so it limits
+players, message sizes and pouring. The world is new after a restart.
+
+| Variable      | Value                                                      |
+| ------------- | ---------------------------------------------------------- |
+| `SAND_ORIGIN` | the only website whose pages may connect; unset allows any |
+
+A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
+workflow run's summary shows the `tag@digest` to pin in a compose file.
 
 ## Run locally
 

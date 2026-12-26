@@ -1,4 +1,4 @@
-# For apps/adonis/Dockerfile, the only image built here: send only what it copies.
+# Send only what the images built here copy: apps/adonis and apps/sand/server.
 *
 !package.json
 !pnpm-lock.yaml
@@ -6,3 +6,11 @@
 !apps/adonis/package.json
 !apps/adonis/tsconfig.json
 !apps/adonis/src
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!apps/sand
+!apps/sand/**
+!tools/wasm-bindgen
+!tools/wasm-bindgen/**
+apps/sand/dist

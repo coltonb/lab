@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::protocol::SHARED;
 use crate::world::{CHUNK, Chunk, Material, World};
 
 /// The grid, in chunks.
@@ -23,6 +24,7 @@ pub struct Map {
 }
 
 impl Map {
+    #[must_use]
     pub fn new(width: i32, height: i32) -> Self {
         // Starts with the ground two thirds of the way down the view.
         let camera = (-width / 2, ground(0) - height * 2 / 3);
@@ -87,6 +89,7 @@ impl Map {
     }
 
     /// Where the view starts in the grid.
+    #[must_use]
     pub fn corner(&self) -> (i32, i32) {
         (
             self.camera.0 - self.origin.0 * SIDE,
@@ -94,9 +97,25 @@ impl Map {
         )
     }
 
+    #[must_use]
     pub fn camera(&self) -> (i32, i32) {
         self.camera
     }
+}
+
+/// The world that players share: all of it at once, with the surface near the
+/// middle, and edges like walls.
+#[must_use]
+pub fn shared() -> World {
+    let (across, down) = (usize::from(SHARED.0), usize::from(SHARED.1));
+    let mut world = World::new(across * CHUNK, down * CHUNK);
+    for row in 0..SHARED.1 {
+        for column in 0..SHARED.0 {
+            let place = (i32::from(column), i32::from(row) - i32::from(SHARED.1) / 2);
+            world.put(column.into(), row.into(), &terrain(place), false);
+        }
+    }
+    world
 }
 
 /// A random-looking number for a place, the same every time.

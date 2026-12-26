@@ -1,0 +1,46 @@
+name: sand server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/sand/core/**
+      - apps/sand/server/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .dockerignore
+      - .github/workflows/sand-server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    # arm64, like the VM that runs it.
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    concurrency: sand-server-publish
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/sand-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE:$GITHUB_SHA" --file apps/sand/server/Dockerfile .
+      - name: Push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "Pin in compose: \`$IMAGE:$GITHUB_SHA@${ref#*@}\`" >> "$GITHUB_STEP_SUMMARY"

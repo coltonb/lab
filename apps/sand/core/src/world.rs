@@ -54,6 +54,7 @@ impl Material {
     ];
 
     /// The one the page calls `name`.
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
             "erase" => Empty,
@@ -122,6 +123,7 @@ impl Material {
         }
     }
 
+    #[must_use]
     pub fn colour(self) -> [u8; 3] {
         match self {
             Empty => [16, 16, 24],
@@ -208,6 +210,7 @@ pub struct World {
 }
 
 impl World {
+    #[must_use]
     pub fn new(width: usize, height: usize) -> Self {
         let chunks = width.div_ceil(CHUNK) * height.div_ceil(CHUNK);
         Self {
@@ -224,15 +227,18 @@ impl World {
         }
     }
 
+    #[must_use]
     pub fn width(&self) -> usize {
         self.width
     }
 
+    #[must_use]
     pub fn height(&self) -> usize {
         self.height
     }
 
     /// How many chunks the last tick simulated.
+    #[must_use]
     pub fn awake(&self) -> usize {
         self.awake.iter().filter(|&&awake| awake).count()
     }
@@ -260,7 +266,14 @@ impl World {
             .map(move |i| (row * CHUNK + i / CHUNK) * width + column * CHUNK + i % CHUNK)
     }
 
+    /// The material and temperature of each cell of a chunk.
+    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, f32)> {
+        self.rows(column, row)
+            .map(|at| (self.cells[at].material, self.heat[at]))
+    }
+
     /// Copy a chunk out, if it has changed since it was generated.
+    #[must_use]
     pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
         let chunk = row * self.across() + column;
         self.touched[chunk].then(|| Chunk {

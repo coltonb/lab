@@ -49,7 +49,7 @@ vaults, keys, secrets, dynamic groups and policies.
 10. [Create the age key](age-key.md).
 11. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,
     set **Source** to **GitHub Actions** and **Custom domain** to
-    `pages.lab.<your domain>`. Once GitHub has issued the certificate, which can
+    `lab-pages.<your domain>`. Once GitHub has issued the certificate, which can
     take an hour, check **Enforce HTTPS**. Under Settings > Environments >
     `github-pages`, add yourself as a required reviewer and limit deployments to
     `main`. Then run Actions > **github pages** > **Run workflow**. In a fork,

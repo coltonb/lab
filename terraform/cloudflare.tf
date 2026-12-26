@@ -26,7 +26,7 @@ resource "cloudflare_ruleset" "waf" {
 # certificate and Cloudflare can't add scripts to a page that reads secrets.
 resource "cloudflare_dns_record" "pages" {
   zone_id = var.cloudflare_zone_id
-  name    = "pages.lab.${var.domain}"
+  name    = "lab-pages.${var.domain}"
   content = "coltonb.github.io"
   type    = "CNAME"
   ttl     = 1

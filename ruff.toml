@@ -17,3 +17,7 @@ ignore = [
 [lint.per-file-ignores]
 # The tests use unittest, so that they need nothing downloaded.
 "deploy/tests/*" = ["PT009", "PT027"]
+
+[lint.pydocstyle]
+# Google style: Args, Returns and Raises sections, and the docstring rules Google turns off.
+convention = "google"

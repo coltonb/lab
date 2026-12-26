@@ -18,6 +18,8 @@ so review any dependency as closely as one of that page's.
 
 ## Shared world
 
+**Join shared world** connects to `wss://lab.coltonb.net/sand`, which
+[nginx on `lab`](../../deploy/hosts/lab/nginx/default.conf) passes to the server.
 [`server/`](server/src/main.rs) simulates one world, smaller than the solo one,
 and streams it over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs). Anyone can join, so it limits
@@ -28,7 +30,7 @@ players, message sizes and pouring. The world is new after a restart.
 | `SAND_ORIGIN` | the only website whose pages may connect; unset allows any |
 
 A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
-workflow run's summary shows the `tag@digest` to pin in a compose file.
+workflow run's summary shows the `tag@digest` to pin in [the compose file](../../deploy/hosts/lab/compose.yaml).
 
 ## Run locally
 

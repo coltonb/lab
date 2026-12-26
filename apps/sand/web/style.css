@@ -49,3 +49,7 @@ label {
 input {
   flex: 1;
 }
+
+#join {
+  grid-column: span 2;
+}

@@ -64,7 +64,8 @@ lint *files:
     if [[ $lefthook ]]; then run lefthook validate; fi
     if ((${#present[@]})); then
       # oxfmt picks out the types it knows, and .oxfmtrc.json what it skips.
-      run oxfmt --check --no-error-on-unmatched-pattern "${present[@]}"
+      echo "+ oxfmt --check"
+      oxfmt --check --no-error-on-unmatched-pattern "${present[@]}" || failed=1
       echo "+ check-secrets.sh"
       bash .github/scripts/check-secrets.sh "${present[@]}" || failed=1
     fi

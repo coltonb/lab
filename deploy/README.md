@@ -58,7 +58,6 @@ restarting. Nothing sends an alert yet
 - [Add or remove an app](../docs/runbooks/add-app.md)
 - [Roll back](../docs/runbooks/roll-back.md)
 - [Create or rotate the age key](../docs/runbooks/age-key.md)
-- [Rotate a tunnel token](../docs/runbooks/rotate-tunnel-token.md)
 - [SSH (breakglass)](../docs/runbooks/ssh.md)
 
 New VMs install all of this from cloud-init.

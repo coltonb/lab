@@ -192,10 +192,6 @@ dialog :is(h1, h2, p) {
   margin: 0;
 }
 
-dialog a {
-  color: inherit;
-}
-
 #start button {
   display: flex;
   flex-direction: column;

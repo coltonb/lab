@@ -5,6 +5,7 @@ import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
 import { clampZoom, fit } from "./view.ts";
+import { previewTransform, zoomShift } from "./zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
@@ -57,18 +58,7 @@ async function main() {
   function zoom({ by, at }: Pinch) {
     const before = view;
     refit(clampZoom(before.zoom * by));
-    // The cell at that point, then and now. Resizing keeps the middle cell.
-    const moved = (point: number, from: number, to: number) =>
-      Math.round(
-        point / before.scale +
-          before.margin -
-          Math.trunc((from - to) / 2) -
-          point / view.scale -
-          view.margin,
-      );
-    const dx = moved(at.x, before.width, view.width);
-    const dy = moved(at.y, before.height, view.height);
-    online.send(sandbox.pan(dx, dy));
+    online.send(sandbox.pan(...zoomShift(before, view, at)));
   }
   // A trackpad's pinch comes as a wheel with Ctrl.
   canvas.addEventListener(
@@ -87,10 +77,9 @@ async function main() {
       canvas.style.transform = "";
       return;
     }
-    const by = clampZoom(view.zoom * pinch.by) / view.zoom;
-    const edge = view.margin * view.scale;
-    canvas.style.transformOrigin = `${pinch.at.x + edge}px ${pinch.at.y + edge}px`;
-    canvas.style.transform = `scale(${by})`;
+    const { origin, transform } = previewTransform(view, pinch);
+    canvas.style.transformOrigin = origin;
+    canvas.style.transform = transform;
   }
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");

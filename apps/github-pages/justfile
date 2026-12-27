@@ -4,8 +4,8 @@ test:
     pnpm test
     pnpm run build
 
-# Drive the built site in a browser, and leave screenshots in screenshots/. For
-# development: too slow for `just check`, so CI does not run it.
+# Drive the built site in a browser, and leave screenshots in screenshots/. Too
+# slow for `just check`, so CI runs it nightly, not on pull requests.
 ui:
     pnpm install --frozen-lockfile --reporter=silent
     pnpm run build

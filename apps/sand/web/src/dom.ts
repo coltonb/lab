@@ -1,9 +1,6 @@
-/** The element with that id, which index.html must have. */
-export function element<T extends HTMLElement>(id: string, kind: new () => T): T {
-  const found = document.getElementById(id);
-  if (!(found instanceof kind)) throw new Error(`no ${kind.name} called ${id}`);
-  return found;
-}
+import { element } from "dom";
+
+export { element };
 
 export function openDialog(id: string): void {
   element(id, HTMLDialogElement).showModal();

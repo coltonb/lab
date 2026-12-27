@@ -14,6 +14,17 @@ void main() {
 /// Pixels to draw for each cell, across and down.
 const PIXELS: u16 = 3;
 
+/// `draw.glsl`, after what it needs to know of the materials.
+fn fragment() -> String {
+    format!(
+        "#version 300 es\n#define MATERIALS {}\n#define LAVA {}u\n#define FIRE {}u\n{}",
+        Material::ALL.len(),
+        Material::Lava as u8,
+        Material::Fire as u8,
+        include_str!("draw.glsl"),
+    )
+}
+
 pub struct Screen {
     canvas: HtmlCanvasElement,
     gl: Gl,
@@ -36,7 +47,7 @@ impl Screen {
             .ok_or_else(|| JsError::new("no program"))?;
         for (kind, source) in [
             (Gl::VERTEX_SHADER, VERTEX),
-            (Gl::FRAGMENT_SHADER, include_str!("draw.glsl")),
+            (Gl::FRAGMENT_SHADER, &fragment()),
         ] {
             let shader = gl
                 .create_shader(kind)

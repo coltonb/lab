@@ -1,12 +1,11 @@
+// What the image is built from. tsconfig.test.json checks the tests too.
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "es2024",
-    "module": "nodenext",
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
     "rootDir": "src",
-    "outDir": "dist",
-    "types": ["node"],
-    "strict": true,
-    "skipLibCheck": true
+    "outDir": "dist"
   },
   "include": ["src"]
 }

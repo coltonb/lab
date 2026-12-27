@@ -166,6 +166,18 @@ compose_apps() {
   compose_up lab-apps "$file"
 }
 
+# Images built in this repo run as `latest`, which moves without git changing, so
+# their services have `pull_policy: always` and are brought up at every run.
+# Compose recreates a container only if its image or service changed.
+update_images() {
+  local file=$checkout/deploy/hosts/$host/compose.yaml
+  grep -q '^ *pull_policy: always$' "$file" || return 0
+  docker compose -p lab-apps -f "$file" up -d --quiet-pull || return 1
+  # What `latest` was before, which nothing names now.
+  docker image prune --force \
+    --filter label=org.opencontainers.image.source=https://github.com/coltonb/lab > /dev/null
+}
+
 # apply <part> <path in repo> [other paths the part is made from]
 # A change to any of the paths applies the part again.
 apply() {
@@ -193,10 +205,53 @@ apply() {
   echo "Applied $part."
 }
 
+# restart_unhealthy <container>
+# Docker only restarts a container that exits, not one that fails its
+# healthcheck. The wait before the next restart doubles from 3 minutes up to an
+# hour, so that a bad one doesn't loop, and one that was waiting on something
+# else still recovers. A redeploy makes a new container, which starts again.
+restart_unhealthy() {
+  local name=$1 id record now count=0 last=0 wait=180
+  id=$(docker inspect --type container --format '{{.Id}}' "$name") || return 1
+  record=${state:?}/restarts/$id
+  now=$(date +%s) || return 1
+  mkdir -p "$state/restarts" || return 1
+  # How often it has been restarted, and when last.
+  [[ ! -f $record ]] || read -r count last < "$record" || return 1
+  if ((count > 0)); then
+    wait=$((count < 6 ? 180 << (count - 1) : 3600))
+    # Less a little, as runs are not exactly 3 minutes apart.
+    if ((now - last < wait - 30)); then
+      echo "$name is still unhealthy; not restarting it again yet."
+      return
+    fi
+  fi
+  # Recorded first, so that a restart that fails counts too.
+  echo "$((count + 1)) $now" > "$record" || return 1
+  echo "Restarting $name, which is unhealthy."
+  docker restart "$name" > /dev/null
+}
+
+# Start from the shortest wait again for a container that is healthy 10 minutes
+# after its last restart, and drop the records of containers that are gone.
+forget_restarts() {
+  local record count last now health
+  now=$(date +%s) || return 1
+  for record in "${state:?}"/restarts/*; do
+    [[ -f $record ]] || continue
+    read -r count last < "$record" || continue
+    ((now - last >= 600)) || continue
+    health=$(docker inspect --type container --format '{{.State.Health.Status}}' \
+      "${record##*/}" 2> /dev/null) || health=gone
+    [[ $health != healthy && $health != gone ]] || rm -f -- "$record"
+  done
+}
+
 # A part is applied once, so this is what notices a container that goes bad
 # later, such as one whose token was revoked.
 check_health() {
-  local project filter found failed=0
+  local project filter found name failed=0
+  forget_restarts || failed=1
   for project in lab-tunnel lab-apps; do
     for filter in health=unhealthy status=restarting; do
       found=$(docker ps --filter "label=com.docker.compose.project=$project" \
@@ -204,6 +259,11 @@ check_health() {
       if [[ -n $found ]]; then
         echo "ERROR: $project has containers with $filter: ${found//$'\n'/ }" >&2
         failed=1
+      fi
+      if [[ $filter == health=unhealthy ]]; then
+        for name in $found; do
+          restart_unhealthy "$name" || echo "ERROR: could not restart $name." >&2
+        done
       fi
     done
   done
@@ -265,6 +325,7 @@ main() {
   fi
   apply tunnel deploy/tunnel "deploy/hosts/$host/secrets/tunnel" || failed=1
   apply apps "deploy/hosts/$host" || failed=1
+  update_images || failed=1
   # After applying, so that a migration can check that what replaces the old
   # state is in place.
   runner migrate || failed=1

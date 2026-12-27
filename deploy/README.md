@@ -18,6 +18,14 @@ applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
 
+## Images
+
+Third-party images are pinned as `tag@digest`, and change only through git. Images
+built in this repo run as `latest`, with `pull_policy: always`: the poller pulls
+them at every run and recreates a container whose image has changed. So merging an
+app's source deploys it. `images` in the [status](#status) says which commit each
+one was built from.
+
 ## Reboots
 
 `unattended-upgrades` installs updates but does not reboot. `lab-reboot.timer`
@@ -29,6 +37,10 @@ time, so both apps are down together for a few minutes.
 
 The poller runs as root. **Anyone who can merge to `main` gets root on both
 VMs.** Nothing asks for approval after the merge.
+
+The [images built here](#images) are a second way in: whoever can push their
+`latest` tag runs code in that app's container, with its secrets, and that
+includes a workflow on any branch of this repo that asks for `packages: write`.
 
 ## Tools
 
@@ -75,7 +87,7 @@ migrations/lab/2026-12-26-name.sh    one box
 After applying, `agent/runner.py` runs the scripts added since the commit in
 `/var/lib/lab-deploy/migrated`, in file name order, each for at most 5 minutes.
 Exit 0 means done, 75 means waiting for a precondition, and anything else fails
-the run. It stops at the first script that does not exit 0, and moves the record
+the run. So does waiting for more than a day. It stops at the first script that does not exit 0, and moves the record
 only once all have, so **every script must be safe to run again**.
 
 - Scripts run as root from the checkout, with `LAB_HOST` set.
@@ -83,6 +95,7 @@ only once all have, so **every script must be safe to run again**.
   So **the install and the normal deploy alone must leave a box working**.
 - Editing a script only affects boxes that have not passed it. Renaming one runs
   it again.
+- Delete a script once every box's `migrated` commit is past it.
 - Reverting a commit does not undo a migration. Check that a replacement works
   before deleting anything.
 
@@ -99,9 +112,11 @@ Each run writes `status.json`, which `nginx` serves at
 | `result`          | `ok` or `failed`, for the whole run                                        |
 | `parts`           | `ok` if that part of the checked out commit is applied                     |
 | `key`             | the secrets key: `ok`, `missing`, or `unused` if none is committed         |
+| `images`          | the commit that each running image built here comes from                   |
 | `unhealthy`       | containers that are unhealthy or restarting                                |
 | `migrated`        | the recorded commit; `null` until every migration has succeeded            |
 | `pending`         | migrations still to run: `waiting`, `failed` or `queued`                   |
+| `waiting_since`   | when the `waiting` one was first found so                                  |
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 
@@ -110,7 +125,9 @@ Bot Fight Mode may challenge scripts that fetch it, so open it in a browser.
 ## Failed runs
 
 A run fails if a part cannot be applied, a migration fails, or a container is
-unhealthy or restarting. Nothing sends an alert yet
+unhealthy or restarting. The poller restarts an unhealthy container, as Docker
+only restarts one that exits. The wait between restarts doubles from 3 minutes to
+an hour, and starts again once it has stayed healthy. Nothing sends an alert yet
 ([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Operations

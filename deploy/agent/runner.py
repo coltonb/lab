@@ -34,6 +34,9 @@ HOST_FILE = Path(os.environ.get("LAB_HOST_FILE", "/etc/lab/host"))
 REPO_URL = os.environ.get("LAB_REPO_URL", "https://github.com/coltonb/lab.git")
 REBOOT_REQUIRED = Path(os.environ.get("LAB_REBOOT_REQUIRED", "/var/run/reboot-required"))
 TIMEOUT = float(os.environ.get("LAB_MIGRATION_TIMEOUT", "300"))
+# How long a migration may wait before that fails the run, in seconds.
+WAIT_LIMIT = float(os.environ.get("LAB_MIGRATION_WAIT_LIMIT", "86400"))
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 log = logging.getLogger("runner")
 
@@ -112,11 +115,22 @@ def run_script(path: Path) -> int:
         return 1
 
 
+def waiting_since(name: str) -> datetime:
+    """Return when this migration was first found waiting, recording it if now."""
+    recorded = read(STATE / "waiting").split()
+    if recorded[:1] == [name]:
+        return datetime.strptime(recorded[1], TIME_FORMAT).replace(tzinfo=UTC)
+    now = datetime.now(UTC)
+    write(STATE / "waiting", f"{name} {now.strftime(TIME_FORMAT)}\n")
+    return now
+
+
 def migrate() -> int:
     """Run what is pending, stopping at the first script that does not succeed.
 
     The record moves to HEAD only once all of them have, so every script must be
-    safe to run again.
+    safe to run again. A script may wait, but not for longer than WAIT_LIMIT
+    without failing the run.
     """
     scripts = pending()
     left = {}
@@ -131,11 +145,19 @@ def migrate() -> int:
             status = run_script(path)
         if status == 0:
             continue
-        failed = status != WAITING
-        left[name] = "failed" if failed else "waiting"
+        left[name] = "waiting" if status == WAITING else "failed"
         left.update({later.stem: "queued" for later in scripts[index + 1 :]})
         log.warning("Migration %s %s; will retry at the next run.", name, left[name])
+        if status == WAITING:
+            waited = (datetime.now(UTC) - waiting_since(name)).total_seconds()
+            failed = waited > WAIT_LIMIT
+            level = logging.ERROR if failed else logging.INFO
+            log.log(level, "Migration %s has waited for %.1f hours.", name, waited / 3600)
+        else:
+            failed = True
         break
+    if "waiting" not in left.values():
+        (STATE / "waiting").unlink(missing_ok=True)
     write(STATE / "pending.json", json.dumps(left))
     if not left:
         write(STATE / "migrated", git("rev-parse", "HEAD") + "\n")
@@ -181,6 +203,22 @@ def unhealthy() -> list[str] | None:
     return sorted(names)
 
 
+def images() -> dict[str, str] | None:
+    """Map each app built here to the commit its running image was built from."""
+    found = output(
+        "docker",
+        "ps",
+        "--filter",
+        "label=com.docker.compose.project=lab-apps",
+        "--format",
+        '{{.Label "com.docker.compose.service"}} {{.Label "org.opencontainers.image.revision"}}',
+    )
+    if found is None:
+        return None
+    lines = (line.partition(" ") for line in found.splitlines())
+    return {service: commit for service, _, commit in lines if SHA.fullmatch(commit)}
+
+
 def status(exit_status: int) -> int:
     """Write the public status file.
 
@@ -191,14 +229,16 @@ def status(exit_status: int) -> int:
     except ValueError:
         left = None
     report = {
-        "time": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "time": datetime.now(UTC).strftime(TIME_FORMAT),
         "commit": output("git", "-C", str(CHECKOUT), "rev-parse", "HEAD"),
         "result": "ok" if exit_status == 0 else "failed",
         "parts": {part: part_state(part) for part in PARTS},
         "key": os.environ.get("LAB_STATUS_KEY") or "unknown",
+        "images": images(),
         "unhealthy": unhealthy(),
         "migrated": read(STATE / "migrated") or None,
         "pending": left,
+        "waiting_since": next(iter(read(STATE / "waiting").split()[1:]), None),
         "compose": output("docker", "compose", "version", "--short"),
         "reboot_required": REBOOT_REQUIRED.exists(),
     }

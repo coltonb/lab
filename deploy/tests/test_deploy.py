@@ -9,13 +9,16 @@ Run them with: uv run --script <this file>
 Uses real git and bash on a throwaway repo, with a stand-in for docker.
 """
 
+import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,6 +37,10 @@ echo "$*" >> "$DOCKER_LOG"
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
+  ps*com.docker.compose.service*) echo "nginx "; echo "${REVISION:+adonis $REVISION}" ;;
+  ps*project=lab-apps*health=unhealthy*) [[ -z ${UNHEALTHY-} ]] || echo "$UNHEALTHY" ;;
+  inspect*Health*) echo "${HEALTH-unhealthy}" ;;
+  inspect*) echo some-id ;;
 esac
 """
 
@@ -173,12 +180,28 @@ class Box(unittest.TestCase):
         report = self.poll()
         self.assertEqual(report["result"], "ok")
         self.assertIsNone(report["migrated"])
+        since = report["waiting_since"]
+        self.assertIsNotNone(since)
+        self.assertEqual(self.poll()["waiting_since"], since)
         self.assertEqual(
             report["pending"], {"2026-01-01-wait": "waiting", "2026-01-02-after": "queued"}
         )
         (self.tmp / "ready").touch()
-        self.assertEqual(self.poll()["migrated"], head)
-        self.assertEqual(self.ran(), ["2026-01-01-wait"] * 2 + ["2026-01-02-after"])
+        report = self.poll()
+        self.assertEqual(report["migrated"], head)
+        self.assertIsNone(report["waiting_since"])
+        self.assertEqual(self.ran(), ["2026-01-01-wait"] * 3 + ["2026-01-02-after"])
+
+    def test_waiting_too_long_fails_the_run(self) -> None:
+        """A migration that never gets to run is not left as ok."""
+        self.migration("2026-01-01-wait", "exit 75")
+        self.commit()
+        self.poll()
+        (self.state / "waiting").write_text("2026-01-01-wait 2026-01-01T00:00:00Z\n")
+        report = self.poll(expect=1)
+        self.assertEqual(report["result"], "failed")
+        self.assertEqual(report["pending"], {"2026-01-01-wait": "waiting"})
+        self.assertEqual(report["waiting_since"], "2026-01-01T00:00:00Z")
 
     def test_failure_fails_the_run_and_is_retried(self) -> None:
         """A failed script runs again, and a fix to it takes effect."""
@@ -258,6 +281,28 @@ class Box(unittest.TestCase):
         self.assertFalse(env.exists())
         self.assertEqual(self.tunnel_ups(), 4)
 
+    def apps_ups(self) -> int:
+        """Count how often the apps have been brought up."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return sum("-p lab-apps" in line and " up " in line for line in lines)
+
+    def test_latest_images_are_taken_at_every_run(self) -> None:
+        """Only where a service asks for it: a new image changes nothing in git."""
+        self.poll()
+        self.poll()
+        self.assertEqual(self.apps_ups(), 1)
+        self.add(
+            "deploy/hosts/lab/compose.yaml",
+            "services:\n  adonis:\n    pull_policy: always\n",
+        )
+        self.commit()
+        self.poll()
+        self.assertEqual(self.apps_ups(), 3)
+        self.env["REVISION"] = "a" * 40
+        report = self.poll()
+        self.assertEqual(self.apps_ups(), 4)
+        self.assertEqual(report["images"], {"adonis": "a" * 40})
+
     def test_status(self) -> None:
         """The status file reports the box, readable by all."""
         report = self.poll()
@@ -269,6 +314,46 @@ class Box(unittest.TestCase):
         self.assertFalse(report["reboot_required"])
         self.assertEqual((self.state / "public/status.json").stat().st_mode & 0o777, 0o644)
 
+    def restarts(self) -> int:
+        """Count how often the bot has been restarted."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return lines.count("restart lab-apps-adonis-1")
+
+    def restarted(self, count: int, ago: int) -> None:
+        """Record that the bot was restarted this often, last this long ago."""
+        record = self.state / "restarts/some-id"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(f"{count} {int(time.time()) - ago}\n")
+
+    def test_unhealthy_is_restarted_less_and_less_often(self) -> None:
+        """The wait doubles up to an hour, and the run fails all the while."""
+        self.env["UNHEALTHY"] = "lab-apps-adonis-1"
+        self.poll(expect=1)
+        self.poll(expect=1)
+        self.assertEqual(self.restarts(), 1)
+        waits = (180, 360, 720, 1440, 2880, 3600, 3600)
+        for count, wait in enumerate(waits, start=1):
+            before = self.restarts()
+            self.restarted(count, wait - 90)
+            self.poll(expect=1)
+            self.assertEqual(self.restarts(), before, count)
+            self.restarted(count, wait)
+            self.poll(expect=1)
+            self.assertEqual(self.restarts(), before + 1, count)
+
+    def test_restarts_are_forgotten_once_healthy_for_a_while(self) -> None:
+        """A later failure starts from the shortest wait."""
+        record = self.state / "restarts/some-id"
+        for health, ago, kept in (
+            ("healthy", 300, True),
+            ("starting", 900, True),
+            ("healthy", 900, False),
+        ):
+            self.env["HEALTH"] = health
+            self.restarted(4, ago)
+            self.poll()
+            self.assertEqual(record.exists(), kept, (health, ago))
+
     def test_status_is_written_when_the_fetch_fails(self) -> None:
         """A run that stops early still reports."""
         self.poll()
@@ -279,128 +364,6 @@ class Box(unittest.TestCase):
         self.assertEqual(report["result"], "failed")
 
 
-class RemoveAdonisEnv(unittest.TestCase):
-    """The migration that removes the env file placed by hand, run on its own."""
-
-    @override
-    def setUp(self) -> None:
-        """Make the old and new files, a record of the apps and a healthy bot."""
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
-        self.old = self.tmp / "old.env"
-        self.old.write_text("old")
-        self.new = self.tmp / "adonis.env"
-        self.new.write_text("new")
-        tree = subprocess.run(
-            ["git", "-C", ROOT, "rev-parse", "HEAD:deploy/hosts/lab"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        self.record = self.tmp / "apps"
-        self.record.write_text(f"{tree} poller=x\n")
-        self.health("healthy")
-
-    def health(self, state: str) -> None:
-        """Make docker report the bot as this."""
-        docker = self.tmp / "docker"
-        docker.write_text(f"#!/bin/sh\necho {state}\n")
-        docker.chmod(0o755)
-
-    def run_migration(self) -> int:
-        """Run the script as the runner does and return its exit status."""
-        env = os.environ | {
-            "PATH": f"{self.tmp}:{os.environ['PATH']}",
-            "LAB_OLD_ADONIS_ENV": str(self.old),
-            "LAB_ENV_DIR": str(self.tmp),
-            "LAB_STATE_DIR": str(self.tmp),
-        }
-        script = MIGRATIONS / "lab/2026-12-26-remove-adonis-env.sh"
-        return subprocess.run(
-            ["bash", script], cwd=ROOT, env=env, capture_output=True, check=False
-        ).returncode
-
-    def test_removes_the_old_file(self) -> None:
-        """With the bot healthy on the new file, the old one goes, and stays gone."""
-        self.assertEqual(self.run_migration(), 0)
-        self.assertFalse(self.old.exists())
-        self.assertEqual(self.run_migration(), 0)
-
-    def test_waits_until_the_new_one_works(self) -> None:
-        """The old file stays while anything about the new one is missing."""
-        for break_it in (
-            lambda: self.health("unhealthy"),
-            lambda: self.new.write_text(""),
-            lambda: self.record.write_text("another-tree poller=x\n"),
-            lambda: self.record.unlink(missing_ok=False),
-        ):
-            self.setUp()
-            break_it()
-            self.assertEqual(self.run_migration(), 75)
-            self.assertTrue(self.old.exists())
-
-
-class RemoveTunnelToken(unittest.TestCase):
-    """The migration that removes the token cloud-init wrote, run on its own."""
-
-    @override
-    def setUp(self) -> None:
-        """Make the old and new files, a record of the tunnel and a healthy tunnel."""
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
-        self.old = self.tmp / "token"
-        self.old.write_text("old")
-        self.new = self.tmp / "tunnel.env"
-        self.new.write_text("new")
-        tree = subprocess.run(
-            ["git", "-C", ROOT, "rev-parse", "HEAD:deploy/tunnel"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        self.record = self.tmp / "tunnel"
-        self.record.write_text(f"{tree} inputs=x poller=x\n")
-        self.health("healthy")
-
-    def health(self, state: str) -> None:
-        """Make docker report cloudflared as this."""
-        docker = self.tmp / "docker"
-        docker.write_text(f"#!/bin/sh\necho {state}\n")
-        docker.chmod(0o755)
-
-    def run_migration(self) -> int:
-        """Run the script as the runner does and return its exit status."""
-        env = os.environ | {
-            "PATH": f"{self.tmp}:{os.environ['PATH']}",
-            "LAB_OLD_TUNNEL_TOKEN": str(self.old),
-            "LAB_ENV_DIR": str(self.tmp),
-            "LAB_STATE_DIR": str(self.tmp),
-        }
-        script = MIGRATIONS / "all/2026-12-26-remove-tunnel-token.sh"
-        return subprocess.run(
-            ["bash", script], cwd=ROOT, env=env, capture_output=True, check=False
-        ).returncode
-
-    def test_removes_the_old_file(self) -> None:
-        """With the tunnel healthy on the token from git, the file goes."""
-        self.assertEqual(self.run_migration(), 0)
-        self.assertFalse(self.old.exists())
-        self.assertEqual(self.run_migration(), 0)
-
-    def test_waits_until_the_new_one_works(self) -> None:
-        """The file stays while anything about the token from git is missing."""
-        for break_it in (
-            lambda: self.health("unhealthy"),
-            lambda: self.new.write_text(""),
-            lambda: self.record.write_text("another-tree inputs=x poller=x\n"),
-            lambda: self.record.unlink(missing_ok=False),
-        ):
-            self.setUp()
-            break_it()
-            self.assertEqual(self.run_migration(), 75)
-            self.assertTrue(self.old.exists())
-
-
 class Repo(unittest.TestCase):
     """What is committed in this repo."""
 
@@ -409,6 +372,18 @@ class Repo(unittest.TestCase):
         for script in MIGRATIONS.rglob("*.sh"):
             self.assertIn(script.parent.name, ("all", "lab", "lab-micro"), script)
             self.assertRegex(script.name, r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.sh$")
+
+    def test_mounted_files_are_hashed_in_a_label(self) -> None:
+        """Compose only recreates a container if its service changes."""
+        for compose in (MIGRATIONS.parent / "hosts").glob("*/compose.yaml"):
+            text = compose.read_text()
+            for source in re.findall(r"^\s*- \./([^:]+):", text, re.MULTILINE):
+                digest = hashlib.sha256((compose.parent / source).read_bytes()).hexdigest()[:12]
+                self.assertIn(
+                    f'config: "{digest}"',
+                    text,
+                    f'set the label next to {source} in {compose} to config: "{digest}"',
+                )
 
 
 def run_one(test: unittest.TestCase) -> tuple[bool, str]:

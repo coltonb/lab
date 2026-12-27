@@ -1,0 +1,41 @@
+name: ui
+
+# The browser tests, which are too slow for `just check`. Nightly, so that they
+# block nothing.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - uses: ./.github/actions/check-cache
+        with:
+          name: ui
+      # Every module with a `ui` recipe, even after one fails.
+      - name: Run
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failed=0
+          modules=$(just modules)
+          for module in $modules; do
+            if just --justfile "$module/justfile" --summary | grep -qw ui; then
+              just "$module/ui" || failed=1
+            fi
+          done
+          exit "$failed"
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots
+          path: apps/*/screenshots

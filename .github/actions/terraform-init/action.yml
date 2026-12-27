@@ -1,0 +1,21 @@
+name: terraform init
+description: >-
+  Initialise terraform/ against the state bucket. The caller sets the TF_VAR_
+  variables and signs in to OCI first.
+inputs:
+  bucket: { required: true }
+  namespace: { required: true }
+  region: { required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        NAMESPACE: ${{ inputs.namespace }}
+        REGION: ${{ inputs.region }}
+      run: |
+        terraform -chdir=terraform init -input=false -lockfile=readonly \
+          -backend-config="bucket=$BUCKET" \
+          -backend-config="namespace=$NAMESPACE" \
+          -backend-config="region=$REGION"

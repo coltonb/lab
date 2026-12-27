@@ -1,4 +1,5 @@
 test:
     grep -q "pnpm@$(pnpm --version)\$" Dockerfile
     pnpm install --frozen-lockfile --reporter=silent
-    pnpm run build --noEmit
+    pnpm run check
+    pnpm test

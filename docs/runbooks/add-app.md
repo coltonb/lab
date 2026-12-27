@@ -4,12 +4,14 @@ The VMs pick up the change within about 5 minutes of merging.
 
 ## Before you start
 
-A published image. `lab` is arm64, `lab-micro` is x86.
+A published image. `lab` is arm64, `lab-micro` is x86. For an app with source
+here, merge its publish workflow first, so that `latest` exists.
 
 ## Steps
 
 1. Add a service to `deploy/hosts/<box>/compose.yaml`:
-   - Pin the image as `tag@digest`.
+   - Pin the image as `tag@digest`. One built here is `:latest` instead, with
+     `pull_policy: always`.
    - Give it a `healthcheck`. Without one, a crash-looping container can be
      recorded as a successful deploy.
    - Set `mem_limit`, and publish ports on `127.0.0.1` only.
@@ -20,9 +22,10 @@ A published image. `lab` is arm64, `lab-micro` is x86.
    `terraform/micro.tf` (`lab-micro`).
 3. Merge.
 
-To remove an app, delete its service. To update one, change its `tag@digest`.
-Compose does not notice edits inside a mounted file, so change the service too,
-for example a label.
+To remove an app, delete its service. To update one, change its `tag@digest`;
+one built here updates when its source merges.
+Compose does not notice edits inside a mounted file, so give the service a
+`config` label holding the file's hash. `just deploy/test` says what it should be.
 
 ### Secrets
 
@@ -37,6 +40,8 @@ env_file:
 
 The app starts without a missing value, so it must exit when one is missing.
 
+## Apps with source here
+
 A Python app with dependencies is a member of the `uv` workspace: add it to
 `members` in the root `pyproject.toml`, run `uv lock`, and run `ty check` in the
 `test` recipe of its `justfile`. There is one lock file, at the root, so its
@@ -49,7 +54,7 @@ A Rust app is a member of the Cargo workspace: add it to `members` in the root
 its `justfile`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
 also builds from the root.
 
-## Images built here
+### Images built here
 
 For an app whose source is in this repo, as `adonis` and `sand-server` are, also:
 

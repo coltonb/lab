@@ -3,11 +3,13 @@
 
 use std::collections::HashMap;
 
-use crate::protocol::SHARED;
 use crate::world::{CHUNK, Chunk, Material, World};
 
 const SIDE: i32 = 32;
 const _: () = assert!(CHUNK == 32);
+
+/// The world that players share, in chunks.
+pub const SHARED: (u16, u16) = (64, 32);
 
 pub struct Map {
     pub world: World,

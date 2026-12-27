@@ -10,9 +10,12 @@ The pull request that caused it.
 
 1. Revert it: **Revert** on the merged pull request, then merge the new one.
 
+For an app built here, revert the change to its source: the image is built again
+and published as `latest`.
+
 ## Verify
 
-The VMs pick it up within about 5 minutes, even if the bad change took a tunnel
+The VMs pick it up within about 5 minutes, plus the build for an image, even if the bad change took a tunnel
 down, because they pull straight from GitHub. Then
 [check on them](check-vms.md).
 
@@ -23,8 +26,8 @@ A revert does not undo what a
 it back.
 
 A change to `deploy/agent/` can stop the poller, so it never sees the revert.
-There is no fix through git yet ([#29](https://github.com/coltonb/lab/issues/29)). After reverting,
-[rotate each VM](rotate-vm.md), or [SSH](ssh.md) into it and run:
+After merging the revert, [rotate each VM](rotate-vm.md): a new one installs from
+`main`. As breakglass, [SSH](ssh.md) into it instead and run:
 
 ```sh
 sudo git -C /opt/lab/repo fetch --depth=1 https://github.com/coltonb/lab.git main

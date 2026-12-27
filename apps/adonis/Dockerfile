@@ -9,6 +9,7 @@ WORKDIR /repo
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/adonis/package.json apps/adonis/
 RUN pnpm install --frozen-lockfile --no-runtime --filter adonis
+COPY tsconfig.base.json ./
 COPY apps/adonis/tsconfig.json apps/adonis/
 COPY apps/adonis/src apps/adonis/src
 RUN pnpm --filter adonis run build && pnpm --filter adonis --prod --no-runtime deploy /out

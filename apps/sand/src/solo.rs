@@ -1,0 +1,73 @@
+//! This page's own world, which is endless.
+
+use sand_core::map::Map;
+use sand_core::world::{CHUNK, Material};
+
+use crate::place::Place;
+
+pub struct Solo {
+    map: Map,
+    /// The size of the view, in cells.
+    size: (u16, u16),
+}
+
+impl Solo {
+    pub fn new(size: (u16, u16)) -> Self {
+        Self {
+            map: Map::new(size.0.into(), size.1.into()),
+            size,
+        }
+    }
+
+    /// Start the world again.
+    pub fn reset(&mut self) {
+        *self = Self::new(self.size);
+    }
+}
+
+impl Place for Solo {
+    fn resize(&mut self, size: (u16, u16)) {
+        self.size = size;
+        self.map.resize(size.0.into(), size.1.into());
+    }
+
+    fn pan(&mut self, dx: i32, dy: i32) {
+        self.map.pan(dx, dy);
+    }
+
+    fn paint(&mut self, x: i32, y: i32, radius: u8, material: Material) -> Option<Vec<u8>> {
+        let (left, top) = self.map.corner();
+        self.map
+            .world
+            .paint(left + x, top + y, radius.into(), material);
+        None
+    }
+
+    fn step(&mut self) {
+        self.map.world.step();
+    }
+
+    fn look(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn receive(&mut self, _message: &[u8]) -> bool {
+        false
+    }
+
+    fn status(&self) -> String {
+        let (x, y) = self.map.camera();
+        let chunks = self.map.world.width() * self.map.world.height() / (CHUNK * CHUNK);
+        format!(
+            "At {x}, {y}, {} of {chunks} chunks awake.",
+            self.map.world.awake()
+        )
+    }
+
+    fn pixels(&self, pixels: &mut [u8]) {
+        let (left, top) = self.map.corner();
+        if let (Ok(left), Ok(top)) = (usize::try_from(left), usize::try_from(top)) {
+            self.map.world.view(left, top, self.size.0.into(), pixels);
+        }
+    }
+}

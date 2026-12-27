@@ -9,6 +9,7 @@ on:
       - aqua-checksums.json
       - .github/actions/setup-tools/**
       - .github/actions/oci-config/**
+      - .github/actions/terraform-init/**
       - .github/workflows/terraform.yml
   workflow_dispatch:
 
@@ -48,15 +49,11 @@ jobs:
           private-key: ${{ secrets.OCI_PRIVATE_KEY }}
           tenancy: ${{ secrets.OCI_TENANCY_OCID }}
           region: ${{ secrets.OCI_REGION }}
-      - name: Init
-        env:
-          BUCKET: ${{ secrets.TF_STATE_BUCKET }}
-          NAMESPACE: ${{ secrets.OCI_NAMESPACE }}
-        run: |
-          terraform init -input=false -lockfile=readonly \
-            -backend-config="bucket=$BUCKET" \
-            -backend-config="namespace=$NAMESPACE" \
-            -backend-config="region=$TF_VAR_region"
+      - uses: ./.github/actions/terraform-init
+        with:
+          bucket: ${{ secrets.TF_STATE_BUCKET }}
+          namespace: ${{ secrets.OCI_NAMESPACE }}
+          region: ${{ secrets.OCI_REGION }}
       - run: terraform plan -input=false -out=tfplan
       # The plan file holds secrets: never upload it as an artifact.
       - run: terraform apply -input=false tfplan

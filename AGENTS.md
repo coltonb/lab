@@ -28,8 +28,8 @@ parallel jobs: don't add checks to the workflows.
 Tests, builds and whole-project checks go in the `test` recipe of the module's own
 `justfile`.
 
-Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check` and
-CI don't run it. After changing a UI or what it talks to, run `just <module>/ui`,
+Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`
+doesn't run it; CI does nightly. After changing a UI or what it talks to, run `just <module>/ui`,
 look at the screenshots, show the owner, and say what wasn't tried.
 
 ## Principles

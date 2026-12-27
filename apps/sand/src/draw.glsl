@@ -8,7 +8,6 @@ precision highp usampler2D;
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
 uniform bool thermal;
-uniform float scale;
 out vec4 colour;
 
 uvec4 cell(ivec2 at) {
@@ -22,7 +21,7 @@ float temperature(uvec4 c) {
 void main() {
     ivec2 size = textureSize(cells, 0);
     // The first row of the texture is the top of the view.
-    ivec2 at = ivec2(gl_FragCoord.x / scale, float(size.y) - gl_FragCoord.y / scale);
+    ivec2 at = ivec2(gl_FragCoord.x, float(size.y) - gl_FragCoord.y);
     uvec4 here = cell(at);
     if (thermal) {
         float t = temperature(here);

@@ -7,12 +7,12 @@ use std::io::{ErrorKind, Result};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{process, thread};
 
 use sand_core::map::shared;
 use sand_core::protocol::{Request, encode_chunk, in_view, push_chunk};
-use sand_core::world::World;
+use sand_core::world::{Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, WebSocket};
@@ -23,6 +23,9 @@ const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
 /// Pours allowed a second, a little over one a tick.
 const PAINTS: u32 = 90;
+/// With more chunks than this awake, the simulation is near its tick's time, so
+/// only erasing is allowed until things settle.
+const BUSY: usize = 256;
 /// A page says where it looks at least this often, or is gone.
 const SILENCE: Duration = Duration::from_secs(30);
 
@@ -38,26 +41,47 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Where a player is looking: the top left cell, and the size.
+type View = (u16, u16, u16, u16);
+
 fn serve(listener: &TcpListener, origin: Option<&str>) {
     let world: Shared = Arc::new(Mutex::new(shared()));
     simulate(Arc::clone(&world));
     let players = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming().flatten() {
-        if players.fetch_add(1, Ordering::SeqCst) >= PLAYERS {
-            players.fetch_sub(1, Ordering::SeqCst);
+        let Some(seat) = Seat::take(&players) else {
             continue;
-        }
-        let (world, players, origin) = (
-            Arc::clone(&world),
-            Arc::clone(&players),
-            origin.map(String::from),
-        );
+        };
+        let (world, origin) = (Arc::clone(&world), origin.map(String::from));
         thread::spawn(move || {
+            let _seat = seat;
             // A player leaving, or sending nonsense, only ends their thread.
             let _ = play(stream, &world, origin.as_deref());
-            players.fetch_sub(1, Ordering::SeqCst);
         });
     }
+}
+
+/// One of the `PLAYERS`, given back when dropped, even by a panic.
+struct Seat(Arc<AtomicUsize>);
+
+impl Seat {
+    fn take(taken: &Arc<AtomicUsize>) -> Option<Self> {
+        let seat = Self(Arc::clone(taken));
+        (taken.fetch_add(1, Ordering::SeqCst) < PLAYERS).then_some(seat)
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether to pour: only where the player is looking, and not while busy.
+fn allowed(world: &World, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
+    let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
+    view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
+        && (material == Material::Empty || world.awake() <= BUSY)
 }
 
 fn lock(world: &Shared) -> MutexGuard<'_, World> {
@@ -65,7 +89,7 @@ fn lock(world: &Shared) -> MutexGuard<'_, World> {
 }
 
 fn simulate(world: Shared) {
-    thread::spawn(move || {
+    let simulation = thread::spawn(move || {
         let mut next = Instant::now();
         loop {
             lock(&world).step();
@@ -78,6 +102,12 @@ fn simulate(world: Shared) {
                 thread::yield_now();
             }
         }
+    });
+    // It only ends by panicking. A frozen world would still look healthy, so
+    // exit, and let the container be restarted.
+    thread::spawn(move || {
+        let _ = simulation.join();
+        process::exit(1);
     });
 }
 
@@ -116,6 +146,7 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
         return Ok(());
     };
     let mut view = None;
+    let mut chunks = Vec::new();
     // What this player last got of each chunk in view.
     let mut sent: HashMap<(u16, u16), Vec<u8>> = HashMap::new();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
@@ -132,9 +163,9 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
                         width,
                         height,
                     }) => {
-                        let chunks = in_view(x, y, (width, height));
+                        chunks = in_view(x, y, (width, height));
                         sent.retain(|at, _| chunks.contains(at));
-                        view = Some(chunks);
+                        view = Some((x, y, width, height));
                     }
                     Some(Request::Paint {
                         x,
@@ -147,7 +178,10 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
                         }
                         if paints < PAINTS {
                             paints += 1;
-                            lock(world).paint(x.into(), y.into(), radius.into(), material);
+                            let mut world = lock(world);
+                            if allowed(&world, view, x, y, material) {
+                                world.paint(x.into(), y.into(), radius.into(), material);
+                            }
                         }
                     }
                     None => return Ok(()),
@@ -161,9 +195,7 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
             Err(error) => return Err(error),
         }
 
-        if let Some(chunks) = &view
-            && sent_at.elapsed() >= SEND_EVERY
-        {
+        if view.is_some() && sent_at.elapsed() >= SEND_EVERY {
             sent_at = Instant::now();
             let now: Vec<_> = {
                 let world = lock(world);
@@ -198,7 +230,9 @@ mod tests {
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
 
-    use super::serve;
+    use sand_core::map::shared;
+
+    use super::{allowed, serve};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -242,6 +276,15 @@ mod tests {
         );
         send(
             &mut one,
+            Request::Look {
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 240,
+            },
+        );
+        send(
+            &mut one,
             Request::Paint {
                 x: 16,
                 y: 16,
@@ -261,6 +304,23 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn pours_only_in_view_and_while_calm() {
+        let mut world = shared();
+        let view = Some((100, 100, 200, 240));
+        assert!(allowed(&world, view, 100, 339, Material::Sand));
+        assert!(!allowed(&world, view, 300, 100, Material::Sand));
+        assert!(!allowed(&world, None, 100, 100, Material::Sand));
+        for x in (0..2048).step_by(32) {
+            for y in (0..192).step_by(32) {
+                world.paint(x + 16, y + 16, 4, Material::Water);
+            }
+        }
+        world.step();
+        assert!(!allowed(&world, view, 100, 100, Material::Sand));
+        assert!(allowed(&world, view, 100, 100, Material::Empty));
     }
 
     #[test]

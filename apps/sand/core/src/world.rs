@@ -537,11 +537,17 @@ impl World {
         }
         let down = if kind == Kind::Gas { -1 } else { 1 };
         let side = if self.chance(2) { 1 } else { -1 };
-        let mut ways = vec![(0, down), (side, down), (-side, down)];
-        if kind != Kind::Grain {
-            ways.extend([(side, 0), (-side, 0)]);
-        }
-        for (dx, dy) in ways {
+        // An array, not a `Vec`: this runs for every loose cell, every tick.
+        let ways = [
+            (0, down),
+            (side, down),
+            (-side, down),
+            (side, 0),
+            (-side, 0),
+        ];
+        // Grains don't flow sideways.
+        let count = if kind == Kind::Grain { 3 } else { 5 };
+        for (dx, dy) in ways.into_iter().take(count) {
             let Some(to) = self.offset(at, dx, dy) else {
                 continue;
             };

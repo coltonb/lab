@@ -41,7 +41,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
             .cells
             .iter()
             .map(|&[material, heat]| {
-                let material = *Material::ALL.get(usize::from(material))?;
+                let material = Material::from_id(material)?;
                 Some((material, unpack_heat(heat)))
             })
             .collect();

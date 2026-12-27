@@ -1,18 +1,15 @@
-#version 300 es
-// Colours the cells of the view, and makes the hot ones glow.
+// Colours the cells of the view, and makes the hot ones glow. screen.rs puts
+// the version and the materials' numbers above this.
 precision highp float;
 precision highp int;
 precision highp usampler2D;
 
 // One texel a cell: material, shade, and temperature plus 1000 in two bytes.
 uniform usampler2D cells;
-uniform vec3 palette[17];
+uniform vec3 palette[MATERIALS];
 uniform bool thermal;
 uniform float scale;
 out vec4 colour;
-
-const uint LAVA = 13u;
-const uint FIRE = 14u;
 
 uvec4 cell(ivec2 at) {
     return texelFetch(cells, clamp(at, ivec2(0), textureSize(cells, 0) - 1), 0);

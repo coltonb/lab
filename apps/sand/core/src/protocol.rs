@@ -97,7 +97,7 @@ impl Request {
                 x: u16::from_le_bytes([a, b]),
                 y: u16::from_le_bytes([c, d]),
                 radius,
-                material: *Material::ALL.get(usize::from(material))?,
+                material: Material::from_id(material)?,
             }),
             _ => None,
         }

@@ -183,3 +183,37 @@ impl Sandbox {
         self.screen.draw(&self.cells, heat)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use sand_core::world::Material;
+
+    /// What the page calls the materials it offers.
+    fn picks() -> impl Iterator<Item = (&'static str, Material)> {
+        Material::ALL
+            .iter()
+            .filter_map(|&material| Some((material.name()?, material)))
+    }
+
+    #[test]
+    fn the_page_offers_the_materials() {
+        let offered: BTreeSet<&str> = include_str!("../web/index.html")
+            .split("data-pick=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert_eq!(offered, picks().map(|(name, _)| name).collect());
+    }
+
+    #[test]
+    fn the_page_shows_their_colours() {
+        let style = include_str!("../web/style.css");
+        for (name, material) in picks() {
+            let [r, g, b] = material.colour();
+            let rule = format!("[data-material=\"{name}\"]) {{\n  --colour: rgb({r} {g} {b});");
+            assert!(style.contains(&rule), "{name} in style.css");
+        }
+    }
+}

@@ -15,26 +15,29 @@ const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
 /// How far a liquid looks, to each side, for somewhere lower.
 const REACH: isize = 32;
 
+/// What a cell is made of. The number is its id in the network protocol, in
+/// saved worlds and in the shader, so give a new one the next number, and never
+/// change or reuse one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Material {
-    Empty,
-    Wall,
-    Stone,
-    Metal,
-    Glass,
-    Wood,
-    Plant,
-    Ice,
-    Sand,
-    Powder,
-    Water,
-    Oil,
-    Acid,
-    Lava,
-    Fire,
-    Smoke,
-    Steam,
+    Empty = 0,
+    Wall = 1,
+    Stone = 2,
+    Metal = 3,
+    Glass = 4,
+    Wood = 5,
+    Plant = 6,
+    Ice = 7,
+    Sand = 8,
+    Powder = 9,
+    Water = 10,
+    Oil = 11,
+    Acid = 12,
+    Lava = 13,
+    Fire = 14,
+    Smoke = 15,
+    Steam = 16,
 }
 
 use Material::{
@@ -42,7 +45,7 @@ use Material::{
     Wall, Water, Wood,
 };
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Solid,
     /// Falls and piles up.
@@ -53,104 +56,236 @@ enum Kind {
     Gas,
 }
 
+struct Properties {
+    material: Material,
+    /// What the page calls it, if it can be picked there.
+    name: Option<&'static str>,
+    kind: Kind,
+    /// Heavier things sink through lighter ones.
+    density: i8,
+    /// The share of a difference in temperature that crosses in one tick.
+    conducts: f32,
+    starts_at: f32,
+    colour: [u8; 3],
+}
+
+/// How many materials there are.
+const COUNT: usize = 17;
+
+/// Each material at the index of its id.
+const TABLE: [Properties; COUNT] = [
+    Properties {
+        material: Empty,
+        name: Some("erase"),
+        kind: Kind::Gas,
+        density: 0,
+        conducts: 0.008,
+        starts_at: ROOM,
+        colour: [16, 16, 24],
+    },
+    Properties {
+        material: Wall,
+        name: Some("wall"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [120, 120, 130],
+    },
+    Properties {
+        material: Stone,
+        name: Some("stone"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [105, 100, 95],
+    },
+    Properties {
+        material: Metal,
+        name: Some("metal"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.95,
+        starts_at: ROOM,
+        colour: [170, 185, 200],
+    },
+    Properties {
+        material: Glass,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [180, 225, 225],
+    },
+    Properties {
+        material: Wood,
+        name: Some("wood"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.15,
+        starts_at: ROOM,
+        colour: [130, 85, 45],
+    },
+    Properties {
+        material: Plant,
+        name: Some("plant"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.15,
+        starts_at: ROOM,
+        colour: [60, 170, 70],
+    },
+    Properties {
+        material: Ice,
+        name: Some("ice"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: -30.0,
+        colour: [170, 215, 250],
+    },
+    Properties {
+        material: Sand,
+        name: Some("sand"),
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [220, 190, 110],
+    },
+    Properties {
+        material: Powder,
+        name: Some("powder"),
+        kind: Kind::Grain,
+        density: 4,
+        conducts: 0.15,
+        starts_at: ROOM,
+        colour: [90, 90, 90],
+    },
+    Properties {
+        material: Water,
+        name: Some("water"),
+        kind: Kind::Liquid,
+        density: 2,
+        conducts: 0.5,
+        starts_at: ROOM,
+        colour: [50, 110, 220],
+    },
+    Properties {
+        material: Oil,
+        name: Some("oil"),
+        kind: Kind::Liquid,
+        density: 1,
+        conducts: 0.15,
+        starts_at: ROOM,
+        colour: [110, 80, 40],
+    },
+    Properties {
+        material: Acid,
+        name: Some("acid"),
+        kind: Kind::Liquid,
+        density: 3,
+        conducts: 0.5,
+        starts_at: ROOM,
+        colour: [150, 240, 60],
+    },
+    Properties {
+        material: Lava,
+        name: Some("lava"),
+        kind: Kind::Liquid,
+        density: 6,
+        conducts: 0.5,
+        starts_at: 1400.0,
+        colour: [250, 100, 20],
+    },
+    Properties {
+        material: Fire,
+        name: Some("fire"),
+        kind: Kind::Gas,
+        density: -2,
+        conducts: 0.3,
+        starts_at: 800.0,
+        colour: [255, 170, 40],
+    },
+    Properties {
+        material: Smoke,
+        name: None,
+        kind: Kind::Gas,
+        density: -1,
+        conducts: 0.15,
+        starts_at: ROOM,
+        colour: [75, 75, 80],
+    },
+    Properties {
+        material: Steam,
+        name: None,
+        kind: Kind::Gas,
+        density: -3,
+        conducts: 0.15,
+        starts_at: 120.0,
+        colour: [190, 200, 215],
+    },
+];
+
 impl Material {
-    /// All of them, each at the index of its number.
-    pub const ALL: [Self; 17] = [
-        Empty, Wall, Stone, Metal, Glass, Wood, Plant, Ice, Sand, Powder, Water, Oil, Acid, Lava,
-        Fire, Smoke, Steam,
-    ];
+    /// All of them, each at the index of its id.
+    pub const ALL: [Self; COUNT] = {
+        let mut all = [Empty; COUNT];
+        let mut id = 0;
+        while id < COUNT {
+            assert!(TABLE[id].material as usize == id, "TABLE is out of order");
+            all[id] = TABLE[id].material;
+            id += 1;
+        }
+        all
+    };
+
+    /// The one with that id.
+    #[must_use]
+    pub fn from_id(id: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(id)).copied()
+    }
 
     /// The one the page calls `name`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "erase" => Empty,
-            "wall" => Wall,
-            "stone" => Stone,
-            "metal" => Metal,
-            "wood" => Wood,
-            "plant" => Plant,
-            "ice" => Ice,
-            "sand" => Sand,
-            "powder" => Powder,
-            "water" => Water,
-            "oil" => Oil,
-            "acid" => Acid,
-            "lava" => Lava,
-            "fire" => Fire,
-            _ => return None,
-        })
+        TABLE
+            .iter()
+            .find(|properties| properties.name == Some(name))
+            .map(|properties| properties.material)
+    }
+
+    /// What the page calls it, if it can be picked there.
+    #[must_use]
+    pub fn name(self) -> Option<&'static str> {
+        self.properties().name
+    }
+
+    fn properties(self) -> &'static Properties {
+        &TABLE[self as usize]
     }
 
     fn kind(self) -> Kind {
-        match self {
-            Wall | Stone | Metal | Glass | Wood | Plant | Ice => Kind::Solid,
-            Sand | Powder => Kind::Grain,
-            Water | Oil | Acid | Lava => Kind::Liquid,
-            Empty | Fire | Smoke | Steam => Kind::Gas,
-        }
+        self.properties().kind
     }
 
-    /// Heavier things sink through lighter ones.
     fn density(self) -> i8 {
-        match self {
-            Steam => -3,
-            Fire => -2,
-            Smoke => -1,
-            Empty => 0,
-            Oil => 1,
-            Water => 2,
-            Acid => 3,
-            Powder => 4,
-            Sand => 5,
-            Lava => 6,
-            Wall | Stone | Metal | Glass | Wood | Plant | Ice => 7,
-        }
+        self.properties().density
     }
 
-    /// The share of a difference in temperature that crosses in one tick.
     fn conducts(self) -> f32 {
-        match self {
-            Metal => 0.95,
-            Lava | Water | Acid => 0.5,
-            Stone | Glass | Sand | Ice | Fire => 0.3,
-            Oil | Wood | Plant | Powder | Steam | Smoke => 0.15,
-            Empty => 0.008,
-            Wall => 0.0,
-        }
+        self.properties().conducts
     }
 
     fn starts_at(self) -> f32 {
-        match self {
-            Lava => 1400.0,
-            Fire => 800.0,
-            Steam => 120.0,
-            Ice => -30.0,
-            _ => ROOM,
-        }
+        self.properties().starts_at
     }
 
     #[must_use]
     pub fn colour(self) -> [u8; 3] {
-        match self {
-            Empty => [16, 16, 24],
-            Wall => [120, 120, 130],
-            Stone => [105, 100, 95],
-            Metal => [170, 185, 200],
-            Glass => [180, 225, 225],
-            Wood => [130, 85, 45],
-            Plant => [60, 170, 70],
-            Ice => [170, 215, 250],
-            Sand => [220, 190, 110],
-            Powder => [90, 90, 90],
-            Water => [50, 110, 220],
-            Oil => [110, 80, 40],
-            Acid => [150, 240, 60],
-            Lava => [250, 100, 20],
-            Fire => [255, 170, 40],
-            Smoke => [75, 75, 80],
-            Steam => [190, 200, 215],
-        }
+        self.properties().colour
     }
 }
 
@@ -674,6 +809,35 @@ mod tests {
             }
         }
         panic!("never settled");
+    }
+
+    #[test]
+    fn ids_never_change() {
+        // Saved worlds and pages hold these. Only ever add to the end.
+        let ids = [
+            Empty,
+            Wall,
+            Stone,
+            Material::Metal,
+            Glass,
+            Wood,
+            Material::Plant,
+            Material::Ice,
+            Sand,
+            Material::Powder,
+            Water,
+            Material::Oil,
+            Material::Acid,
+            Material::Lava,
+            Fire,
+            Material::Smoke,
+            Steam,
+        ];
+        for (id, material) in (0..).zip(ids) {
+            assert_eq!(material as u8, id);
+            assert_eq!(Material::from_id(id), Some(material));
+        }
+        assert_eq!(Material::ALL.len(), ids.len());
     }
 
     #[test]

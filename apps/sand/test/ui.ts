@@ -48,24 +48,22 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     }
   }
   assert.equal(await scale(), fitted, "pinching did not zoom back");
-  // The first tap on a tool only takes it up, with nothing picked.
+  // A tool with nothing picked opens its menu on the first tap.
   const builder = phone.locator("#open-builder");
   const move = phone.locator("#move");
   const machines = phone.locator("#builder");
   const isPressed = (button: typeof move) => button.getAttribute("aria-pressed");
   assert.equal(await isPressed(move), "true");
   await builder.click();
-  assert.equal(await isPressed(builder), "true");
-  assert.equal(await machines.isVisible(), false);
-  await ui.shot(phone, "phone-unpicked");
-  await builder.click();
+  assert.equal(await machines.isVisible(), true);
   await ui.shot(phone, "phone-machines");
-  // A second tap on the button lands outside the menu, and changes nothing.
+  // A second tap on the button lands outside the menu, and keeps the tool.
   const spot = await builder.boundingBox();
   assert.ok(spot);
   await phone.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
   assert.equal(await machines.isVisible(), false);
   assert.equal(await isPressed(builder), "true");
+  await ui.shot(phone, "phone-unpicked");
   await builder.click();
   await phone.locator("[data-pick=belt-left]").click();
   await ui.shot(phone, "phone-picked");
@@ -99,9 +97,7 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.mouse.up();
   await wait(100);
   await ui.shot(phone, "phone-deconstructed");
-  const picker = phone.locator("#open-picker");
-  await picker.click();
-  await picker.click();
+  await phone.locator("#open-picker").click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();
   // The brush's slider stands over its button, with the most at the top.

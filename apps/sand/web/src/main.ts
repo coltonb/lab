@@ -98,10 +98,12 @@ async function main() {
     const id = menu.dataset["menu"] ?? "";
     const dialog = element(id, HTMLDialogElement);
     const name = menu.ariaLabel ?? "";
-    // The first tap takes up the tool, and one more opens its menu.
+    // A tap takes up the tool. Its menu opens if it was in use already, or has
+    // nothing picked yet.
     menu.addEventListener("click", () => {
-      if (pressed(menu)) openDialog(id);
-      else use(menu);
+      const open = pressed(menu) || !picked.has(id);
+      use(menu);
+      if (open) openDialog(id);
     });
     for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
       button.addEventListener("click", () => {

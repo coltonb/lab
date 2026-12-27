@@ -1,4 +1,10 @@
 version: 2
+# The server image and rust-toolchain.toml have to be the same version of Rust,
+# so update them in one pull request.
+multi-ecosystem-groups:
+  rust:
+    schedule:
+      interval: weekly
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -45,8 +51,8 @@ updates:
   # The Rust version in rust-toolchain.toml.
   - package-ecosystem: rust-toolchain
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: rust
     commit-message:
       prefix: chore
       include: scope
@@ -68,8 +74,8 @@ updates:
       include: scope
   - package-ecosystem: docker
     directory: /apps/sand/server
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: rust
     commit-message:
       prefix: chore
       include: scope

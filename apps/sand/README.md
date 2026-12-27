@@ -41,6 +41,9 @@ just apps/sand/build   # writes apps/sand/dist/
 python3 -m http.server -d apps/sand/dist
 ```
 
+`just apps/sand/ui` drives the page in a browser, with the server, and leaves
+screenshots in `apps/sand/screenshots/`. `just check` runs it too.
+
 ## Release
 
 Merging a change to `main` publishes it with the rest of the GitHub Pages site.

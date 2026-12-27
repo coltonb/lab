@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "bundle": "node build.ts",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test:ui": "node --test test/ui.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "ui-test": "workspace:*"
   }
 }

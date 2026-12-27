@@ -17,3 +17,5 @@
 apps/sand/web
 apps/sand/dist
 apps/sand/node_modules
+apps/sand/screenshots
+apps/sand/test

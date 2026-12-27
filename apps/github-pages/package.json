@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node build.ts",
     "check": "tsc --noEmit",
+    "test:ui": "node --test test/ui.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
-    "typescript": "7.1.2"
+    "typescript": "7.1.2",
+    "ui-test": "workspace:*"
   }
 }

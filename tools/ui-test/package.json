@@ -1,0 +1,9 @@
+{
+  "name": "ui-test",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}

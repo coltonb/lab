@@ -27,6 +27,10 @@ hook with `--no-verify`. If `just` isn't installed, install the tools first.
 Tests, builds and whole-project checks go in the `test` recipe of the module's own
 `justfile`.
 
+Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. After changing a
+UI, run `just <module>/ui`, look at the screenshots, show the owner, and say what
+wasn't tried.
+
 ## Principles
 
 - Spend no money. Use free tiers only.

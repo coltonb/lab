@@ -108,7 +108,8 @@ Each run writes `status.json`, which `nginx` serves at
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 
-Bot Fight Mode may challenge scripts that fetch it, so open it in a browser.
+Bot Fight Mode may challenge scripts that fetch it. A fetch from an agent's cloud
+session got through on 2026-12-27, so try that, then a browser.
 
 ## Failed runs
 

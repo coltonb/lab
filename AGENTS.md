@@ -42,6 +42,7 @@ look at the screenshots, show the owner, and say what wasn't tried.
 - Merging is the only approval. `terraform/` is then applied, and `deploy/` runs
   as root on the VMs.
 - The owner develops from a phone. Don't require a local terminal.
+- Don't assume nodes share a network or a cloud. More may come from anywhere.
 - VMs are replaceable. Deploy, migrate and roll back through git only. SSH is
   breakglass, never part of a normal change.
 - Fix a broken or compromised VM by rotating it, not by patching it by hand.

@@ -12,6 +12,7 @@ runs:
           ~/.local/share/pnpm/store
           ~/.cache/uv
           ~/.cargo/registry
+          ~/.cache/.wasm-pack
           ~/.rustup/toolchains/1.*
           ~/.rustup/update-hashes/1.*
           target

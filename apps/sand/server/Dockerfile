@@ -7,7 +7,6 @@ WORKDIR /repo
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 # Cargo reads every member's manifest.
 COPY apps/sand apps/sand
-COPY tools/wasm-bindgen tools/wasm-bindgen
 RUN cargo build --locked --release --package sand-server
 
 # The binary is statically linked, so needs nothing else.

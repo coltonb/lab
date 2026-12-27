@@ -5,11 +5,11 @@ deps:
 
 # Put the site in dist/. Needs `pnpm install`.
 build:
-    cargo build --quiet --locked --release --package sand --target wasm32-unknown-unknown
     rm -rf dist
-    mkdir dist
-    cargo run --quiet --locked --release --package wasm-bindgen-tool -- \
-        ../../target/wasm32-unknown-unknown/release/sand.wasm dist sand
+    # Fetches the wasm-bindgen that matches Cargo.lock. --no-opt and --no-pack
+    # leave out wasm-opt and package.json.
+    wasm-pack build . --target web --release --no-opt --no-pack --out-dir dist --out-name sand -- --locked
+    rm dist/.gitignore
     pnpm run bundle
 
 test: deps build

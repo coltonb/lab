@@ -33,7 +33,7 @@ updates:
   # The Cargo workspace.
   - package-ecosystem: cargo
     directory: /
-    # These have to stay on the same version.
+    # Released together.
     groups:
       wasm-bindgen:
         patterns: [wasm-bindgen*, web-sys, js-sys]

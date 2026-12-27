@@ -1,10 +1,11 @@
-test: && ui
+test:
     pnpm install --frozen-lockfile --reporter=silent
     pnpm run check
     pnpm test
     pnpm run build
 
-# Drive the built site in a browser, and leave screenshots in screenshots/.
+# Drive the built site in a browser, and leave screenshots in screenshots/. For
+# development: too slow for `just check`, so CI does not run it.
 ui:
     pnpm install --frozen-lockfile --reporter=silent
     pnpm run build

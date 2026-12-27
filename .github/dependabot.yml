@@ -1,4 +1,13 @@
 version: 2
+# The server image and rust-toolchain.toml have to be the same version of Rust,
+# so update them in one pull request.
+multi-ecosystem-groups:
+  rust:
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -33,7 +42,7 @@ updates:
   # The Cargo workspace.
   - package-ecosystem: cargo
     directory: /
-    # These have to stay on the same version.
+    # Released together.
     groups:
       wasm-bindgen:
         patterns: [wasm-bindgen*, web-sys, js-sys]
@@ -45,11 +54,8 @@ updates:
   # The Rust version in rust-toolchain.toml.
   - package-ecosystem: rust-toolchain
     directory: /
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: chore
-      include: scope
+    patterns: ["*"]
+    multi-ecosystem-group: rust
   # The pnpm workspace, apps included. Review closely what ends up in the page
   # that encrypts secrets.
   - package-ecosystem: npm
@@ -68,8 +74,5 @@ updates:
       include: scope
   - package-ecosystem: docker
     directory: /apps/sand/server
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: chore
-      include: scope
+    patterns: ["*"]
+    multi-ecosystem-group: rust

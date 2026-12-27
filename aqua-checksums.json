@@ -131,6 +131,26 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/wasm-bindgen/wasm-pack/v0.15.2/wasm-pack-v0.15.2-aarch64-apple-darwin.tar.gz",
+      "checksum": "C8A41DF50F9AE19EBC4EB61BBFCFC4669259C84C254BBCD815824EA229DFCB5A",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-pack/v0.15.2/wasm-pack-v0.15.2-aarch64-unknown-linux-musl.tar.gz",
+      "checksum": "67ADD01F837E0F1596606DD03AA7FF923DBC66ABC2504AE2B480C31D6702307A",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-pack/v0.15.2/wasm-pack-v0.15.2-x86_64-apple-darwin.tar.gz",
+      "checksum": "F04CF7E055C6ABA1B25CECA082DB4469D553E8A58ADB1491B3C7B86394DCC721",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/wasm-bindgen/wasm-pack/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz",
+      "checksum": "2DE6F571DC0DCAA5E141930310B2AC63BE16D93712F74897C110399A16203ADF",
+      "algorithm": "sha256"
+    },
+    {
       "id": "http/releases.hashicorp.com/terraform/1.17.3/terraform_1.17.3_darwin_amd64.zip",
       "checksum": "F5DC415FF9368B0856F3C97C90191BF4715F9F9CFCBD6E9C9926515CD1F9F2C4",
       "algorithm": "sha256"

@@ -23,13 +23,14 @@ Before every commit, run `just check` and fix what it reports. Don't skip the gi
 hook with `--no-verify`. If `just` isn't installed, install the tools first.
 
 `just fmt` applies the formatters. `just check` runs `lint`, in the root
-`justfile`, then `test`, as do the git hook and CI: don't add checks to `ci.yml`.
+`justfile`, then `test`, as does the git hook. CI runs the same recipes, as
+parallel jobs: don't add checks to the workflows.
 Tests, builds and whole-project checks go in the `test` recipe of the module's own
 `justfile`.
 
-Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. After changing a
-UI, run `just <module>/ui`, look at the screenshots, show the owner, and say what
-wasn't tried.
+Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check` and
+CI don't run it. After changing a UI or what it talks to, run `just <module>/ui`,
+look at the screenshots, show the owner, and say what wasn't tried.
 
 ## Principles
 

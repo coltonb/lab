@@ -31,3 +31,4 @@ packages:
   - name: pnpm/pnpm@v12.31.0
   - name: evilmartians/lefthook@v2.3.3
   - name: rust-lang/rustup@1.29.2
+  - name: wasm-bindgen/wasm-pack@v0.15.2

@@ -1,17 +1,15 @@
 # The workspace that Rust apps join. See docs/runbooks/add-app.md.
 # The toolchain is pinned in rust-toolchain.toml.
 [workspace]
-members = ["apps/sand", "apps/sand/core", "apps/sand/server", "tools/wasm-bindgen"]
+members = ["apps/sand", "apps/sand/core", "apps/sand/server"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
 publish = false
 
-# These two must be the same version.
 [workspace.dependencies]
 wasm-bindgen = "=0.2.131"
-wasm-bindgen-cli-support = "=0.2.131"
 # The shared sandbox's WebSocket server.
 tungstenite = "0.30"
 # Released along with wasm-bindgen.

@@ -31,7 +31,9 @@ players, message sizes and pouring.
 | `SAND_ORIGIN` | the only website whose pages may connect; unset allows any  |
 | `SAND_WORLD`  | a file to keep the world in; unset starts afresh every time |
 
-The world is saved there every 30 seconds, so a restart loses at most that. On
+The world is saved there every 30 seconds, so a restart loses at most that. A
+file that isn't a saved world is renamed to `<name>.unreadable-<time>` and kept,
+and one that can't be read stops the server. On
 `lab` it is on a volume: it outlives restarts and reboots, but not the VM. To
 start a new world, change the number in the file's name in
 [the compose file](../../deploy/hosts/lab/compose.yaml).

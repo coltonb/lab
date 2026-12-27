@@ -9,7 +9,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
 
 use sand_core::map::shared;
@@ -43,7 +43,7 @@ fn main() -> Result<()> {
     }
     let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     let file = env::var_os("SAND_WORLD").map(PathBuf::from);
-    let world: Shared = Arc::new(Mutex::new(open(file.as_deref())));
+    let world: Shared = Arc::new(Mutex::new(open(file.as_deref())?));
     if let Some(file) = file {
         keep(Arc::clone(&world), file);
     }
@@ -54,24 +54,42 @@ fn main() -> Result<()> {
 /// Where a player is looking: the top left cell, and the size.
 type View = (u16, u16, u16, u16);
 
-/// The world saved in `file`, or a new one.
-fn open(file: Option<&Path>) -> World {
+/// The world saved in `file`, or a new one if there is no file yet. What is
+/// there is never lost: a file that isn't a saved world is moved aside, and one
+/// that can't be read stops the server, before it saves over it.
+fn open(file: Option<&Path>) -> Result<World> {
     let Some(file) = file else {
-        return shared();
+        return Ok(shared());
     };
-    match fs::read(file) {
-        Ok(bytes) => load(&bytes).unwrap_or_else(|| {
-            eprintln!(
-                "{} is not a saved world, so starting afresh",
-                file.display()
-            );
-            shared()
-        }),
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(shared()),
         Err(error) => {
-            eprintln!("no world from {}: {error}", file.display());
-            shared()
+            let message = format!("could not read {}: {error}", file.display());
+            return Err(std::io::Error::new(error.kind(), message));
         }
+    };
+    if let Some(world) = load(&bytes) {
+        return Ok(world);
     }
+    let aside = set_aside(file)?;
+    eprintln!(
+        "{} is not a saved world, so kept it as {} and starting afresh",
+        file.display(),
+        aside.display()
+    );
+    Ok(shared())
+}
+
+/// Move `file` to a new name beside it, one not used before.
+fn set_aside(file: &Path) -> Result<PathBuf> {
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let aside = file.with_extension(format!("unreadable-{time}"));
+    fs::rename(file, &aside)?;
+    Ok(aside)
 }
 
 /// Write the world beside `file`, then swap it in, so that a crash part way
@@ -383,9 +401,25 @@ mod tests {
         world.paint(100, 100, 3, Material::Wall);
         let world = Arc::new(Mutex::new(world));
         write(&world, &file).unwrap();
-        let back = open(Some(&file));
+        let back = open(Some(&file)).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall));
+    }
+
+    #[test]
+    fn a_file_that_is_no_world_is_kept() {
+        let dir = std::env::temp_dir().join(format!("sand-aside-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("world-1");
+        std::fs::write(&file, b"another format").unwrap();
+        open(Some(&file)).unwrap();
+        assert!(!file.exists());
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"another format");
+        // No file at all is a new world, and one that can't be read is an error.
+        assert!(open(Some(&file)).is_ok());
+        assert!(open(Some(&dir)).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

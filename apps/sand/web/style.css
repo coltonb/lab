@@ -181,14 +181,6 @@ dialog :is(h1, h2, p) {
   margin: 0;
 }
 
-#start button {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 0.6rem;
-}
-
-small,
 #stats {
   font-size: 0.8rem;
   opacity: 0.75;

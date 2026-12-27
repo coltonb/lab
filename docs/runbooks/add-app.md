@@ -21,8 +21,8 @@ A published image. `lab` is arm64, `lab-micro` is x86.
 3. Merge.
 
 To remove an app, delete its service. To update one, change its `tag@digest`.
-Compose does not notice edits inside a mounted file, so change the service too,
-for example a label.
+Compose does not notice edits inside a mounted file, so give the service a
+`config` label holding the file's hash. `just deploy/test` says what it should be.
 
 ### Secrets
 

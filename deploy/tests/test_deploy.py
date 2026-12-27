@@ -9,9 +9,11 @@ Run them with: uv run --script <this file>
 Uses real git and bash on a throwaway repo, with a stand-in for docker.
 """
 
+import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -409,6 +411,18 @@ class Repo(unittest.TestCase):
         for script in MIGRATIONS.rglob("*.sh"):
             self.assertIn(script.parent.name, ("all", "lab", "lab-micro"), script)
             self.assertRegex(script.name, r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.sh$")
+
+    def test_mounted_files_are_hashed_in_a_label(self) -> None:
+        """Compose only recreates a container if its service changes."""
+        for compose in (MIGRATIONS.parent / "hosts").glob("*/compose.yaml"):
+            text = compose.read_text()
+            for source in re.findall(r"^\s*- \./([^:]+):", text, re.MULTILINE):
+                digest = hashlib.sha256((compose.parent / source).read_bytes()).hexdigest()[:12]
+                self.assertIn(
+                    f'config: "{digest}"',
+                    text,
+                    f'set the label next to {source} in {compose} to config: "{digest}"',
+                )
 
 
 def run_one(test: unittest.TestCase) -> tuple[bool, str]:

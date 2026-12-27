@@ -145,6 +145,8 @@ async function main() {
       }
       if (!pressed(pause) || online.state !== "offline") sandbox.step();
     }
+    // Chunks of the shared world to ask for again.
+    for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat));
     requestAnimationFrame(frame);
   }

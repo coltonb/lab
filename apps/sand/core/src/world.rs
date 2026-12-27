@@ -14,6 +14,9 @@ const SEEPS: f32 = 0.001;
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
 /// How far a liquid looks, to each side, for somewhere lower.
 const REACH: isize = 32;
+/// Where the random numbers start. The same everywhere, so that the server and a
+/// page make the same ones.
+const SEED: u32 = 0x9e37_79b9;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -349,8 +352,13 @@ pub struct World {
     touched: Vec<bool>,
     /// Counts up whenever a chunk may have changed.
     revisions: Vec<u64>,
-    random: u32,
     tick: u32,
+    /// The cell that random numbers are being drawn for, and which draw is
+    /// next. See `random`.
+    stream: u32,
+    draw: u32,
+    /// How many times `paint` was called since the last tick.
+    pours: u16,
 }
 
 impl World {
@@ -367,8 +375,10 @@ impl World {
             woken: vec![false; chunks],
             touched: vec![false; chunks],
             revisions: vec![0; chunks],
-            random: 0x9e37_79b9,
             tick: 0,
+            stream: 0,
+            draw: 0,
+            pours: 0,
         }
     }
 
@@ -431,10 +441,64 @@ impl World {
         self.revisions[row * self.across() + column]
     }
 
+    /// How many ticks have passed.
+    #[must_use]
+    pub fn tick(&self) -> u32 {
+        self.tick
+    }
+
+    /// Count ticks from here, as another copy of this world does.
+    pub fn set_tick(&mut self, tick: u32) {
+        self.tick = tick;
+        self.pours = 0;
+    }
+
+    /// All that the next tick takes from each cell of a chunk: its material,
+    /// ticks left and temperature.
+    pub fn exact(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, u8, f32)> {
+        self.rows(column, row).map(|at| {
+            let cell = self.cells[at];
+            (cell.material, cell.life, self.heat[at])
+        })
+    }
+
+    /// Replace a chunk with what `exact` gave for another copy of this world.
+    /// The grain stays where it was.
+    pub fn load_exact(
+        &mut self,
+        column: usize,
+        row: usize,
+        cells: &[(Material, u8, f32)],
+        awake: bool,
+    ) {
+        for (at, &(material, life, heat)) in self.rows(column, row).zip(cells) {
+            let cell = &mut self.cells[at];
+            (cell.material, cell.life, cell.moved) = (material, life, self.tick);
+            self.heat[at] = heat;
+        }
+        let index = row * self.across() + column;
+        self.woken[index] = awake;
+        self.touched[index] = true;
+        self.revisions[index] += 1;
+    }
+
+    /// The same for two chunks that `exact` and `is_awake` say are alike.
+    #[must_use]
+    pub fn digest(&self, column: usize, row: usize) -> u32 {
+        // FNV-1a, a word at a time.
+        let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
+        let start = mix(0x811c_9dc5, u32::from(self.is_awake(column, row)));
+        self.exact(column, row)
+            .fold(start, |hash, (material, life, heat)| {
+                let cell = u32::from(material as u8) | u32::from(life) << 8;
+                mix(mix(hash, cell), heat.to_bits())
+            })
+    }
+
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[(Material, f32)], awake: bool) {
         for (at, &(material, heat)) in self.rows(column, row).zip(cells) {
-            self.cells[at] = self.fresh(material);
+            self.cells[at] = self.fresh_at(at, material);
             self.heat[at] = heat;
         }
         let index = row * self.across() + column;
@@ -466,12 +530,28 @@ impl World {
         self.revisions[index] += 1;
     }
 
-    /// Xorshift: fast, and good enough to look random.
+    /// Draw random numbers for `at`, starting from the `draw`th.
+    fn draw_for(&mut self, at: usize, draw: u32) {
+        // A grid has far fewer cells than a `u32` counts.
+        self.stream = u32::try_from(at).unwrap_or_default();
+        self.draw = draw;
+    }
+
+    /// A number that depends only on the tick, the cell and the draws before it
+    /// for that cell. So a copy of part of the world gets the same numbers, as a
+    /// single sequence for the whole grid would not give it.
     fn random(&mut self) -> u32 {
-        self.random ^= self.random << 13;
-        self.random ^= self.random >> 17;
-        self.random ^= self.random << 5;
-        self.random
+        let mut hash = SEED
+            ^ self.tick.wrapping_mul(0x8da6_b343)
+            ^ self.stream.wrapping_mul(0xd816_3841)
+            ^ self.draw.wrapping_mul(0xcb1a_b31f);
+        self.draw = self.draw.wrapping_add(1);
+        // MurmurHash3's finaliser.
+        hash ^= hash >> 16;
+        hash = hash.wrapping_mul(0x85eb_ca6b);
+        hash ^= hash >> 13;
+        hash = hash.wrapping_mul(0xc2b2_ae35);
+        hash ^ (hash >> 16)
     }
 
     fn chance(&mut self, one_in: u32) -> bool {
@@ -481,6 +561,12 @@ impl World {
     fn set(&mut self, at: usize, material: Material) {
         self.wake(at);
         self.cells[at] = self.fresh(material);
+    }
+
+    /// `fresh`, for a cell that nothing else is being drawn for.
+    fn fresh_at(&mut self, at: usize, material: Material) -> Cell {
+        self.draw_for(at, 0);
+        self.fresh(material)
     }
 
     /// A new cell of `material`, with its own grain and lifetime.
@@ -512,7 +598,19 @@ impl World {
             .flatten()
     }
 
-    pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: Material) {
+    /// Fill a circle. Returns how many pours came before it this tick, for
+    /// `paint_as` to repeat it in a copy of the world.
+    pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: Material) -> u16 {
+        let nth = self.pours;
+        self.paint_as(nth, x, y, radius, material);
+        nth
+    }
+
+    /// Pour as the `nth` pour of this tick.
+    pub fn paint_as(&mut self, nth: u16, x: i32, y: i32, radius: i32, material: Material) {
+        self.pours = nth.wrapping_add(1);
+        // Apart from the numbers that stepping draws, and each other pour's.
+        let draws = 0x8000_0000 | u32::from(nth) << 8;
         for dy in -radius..=radius {
             for dx in -radius..=radius {
                 let (Ok(column), Ok(row)) = (usize::try_from(x + dx), usize::try_from(y + dy))
@@ -524,6 +622,7 @@ impl World {
                     continue;
                 }
                 let at = row * self.width + column;
+                self.draw_for(at, draws);
                 // Only erasing replaces what is there, and loose things are
                 // sprinkled, so that they pour.
                 let free = material == Empty || self.cells[at].material == Empty;
@@ -538,6 +637,7 @@ impl World {
 
     pub fn step(&mut self) {
         self.tick = self.tick.wrapping_add(1);
+        self.pours = 0;
         std::mem::swap(&mut self.awake, &mut self.woken);
         self.woken.fill(false);
         // An awake chunk's temperatures can change without waking it again.
@@ -565,6 +665,7 @@ impl World {
                     let at = y * self.width + x;
                     if self.cells[at].moved != self.tick {
                         self.cells[at].moved = self.tick;
+                        self.draw_for(at, 0);
                         if self.react(at) {
                             self.fall(at);
                         }
@@ -797,7 +898,7 @@ pub fn pixel(material: u8, shade: u8, temperature: f32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::Material::{Empty, Fire, Glass, Sand, Steam, Stone, Wall, Water, Wood};
-    use super::{Material, World};
+    use super::{CHUNK, Material, World};
 
     /// A world with one cell of each, stacked at the top of a column.
     fn column(height: usize, materials: &[Material]) -> World {
@@ -946,6 +1047,35 @@ mod tests {
             world.step();
         }
         assert!(count(&world, Wood) < wood / 2, "{}", count(&world, Wood));
+    }
+
+    /// What a copy of part of a world is for: it has the chunks around a view,
+    /// with walls beyond them, and is given the same pours.
+    #[test]
+    fn part_of_a_world_stays_in_step() {
+        const ACROSS: usize = 12;
+        let mut whole = World::new(ACROSS * CHUNK, ACROSS * CHUNK);
+        let mut part = World::new(ACROSS * CHUNK, ACROSS * CHUNK);
+        let wall = [(Wall, 0, 20.0); CHUNK * CHUNK];
+        for at in 0..ACROSS * ACROSS {
+            let (column, row) = (at % ACROSS, at / ACROSS);
+            if !((3..9).contains(&column) && (3..9).contains(&row)) {
+                part.load_exact(column, row, &wall, false);
+            }
+        }
+        for tick in 0..300 {
+            for world in [&mut whole, &mut part] {
+                world.paint(170 + tick % 40, 150, 6, Water);
+                world.paint(215, 150, 5, Material::Lava);
+                world.paint(195, 200, 3, Fire);
+                world.step();
+            }
+            // The middle of it has felt nothing of the edges yet.
+            if tick < 60 {
+                assert_eq!(whole.digest(5, 5), part.digest(5, 5), "tick {tick}");
+                assert_eq!(whole.digest(6, 5), part.digest(6, 5), "tick {tick}");
+            }
+        }
     }
 
     #[test]

@@ -64,6 +64,13 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   // Open sky on the desktop, around where the phone pours.
   const sky = { x: 440, y: 100, width: 400, height: 300 };
   const before = await desktop.screenshot({ clip: sky });
+  // The world is there, not only an empty sky.
+  const ground = { ...sky, x: 0, y: 500, height: 100 };
+  const above = { ...ground, y: 100 };
+  assert.ok(
+    !(await desktop.screenshot({ clip: ground })).equals(await desktop.screenshot({ clip: above })),
+    "the shared world's ground does not show",
+  );
 
   // Both views are centred on the same place.
   const size = phone.viewportSize();

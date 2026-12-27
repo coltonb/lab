@@ -61,6 +61,8 @@ impl Map {
     }
 
     fn load(&mut self) {
+        self.world
+            .set_anchor((self.origin.0 * SIDE, self.origin.1 * SIDE));
         for (column, row, dx, dy) in self.places() {
             let at = (self.origin.0 + dx, self.origin.1 + dy);
             match self.kept.remove(&at) {

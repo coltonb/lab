@@ -9,11 +9,11 @@
 //! page sends where it is looking and what it pours.
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Material, World};
+use crate::world::{CHUNK, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -26,6 +26,7 @@ pub const MAX_RADIUS: u8 = 12;
 
 const LOOK: u8 = 0;
 const PAINT: u8 = 1;
+const BUILD: u8 = 2;
 const RELOAD: u8 = 3;
 const HELLO: u8 = b'v';
 /// The first byte of the message with the world in it. The rest is the gzip of
@@ -69,6 +70,14 @@ pub enum Request {
         radius: u8,
         material: Material,
     },
+    /// Build or take down every block from one cell to another.
+    Build {
+        x: u16,
+        y: u16,
+        to_x: u16,
+        to_y: u16,
+        material: Material,
+    },
     /// Send the world again: the page's copy is not like the server's, or has
     /// fallen too far behind.
     Reload,
@@ -103,6 +112,16 @@ impl Request {
                 &[radius, material as u8],
             ]
             .concat(),
+            Self::Build {
+                x,
+                y,
+                to_x,
+                to_y,
+                material,
+            } => {
+                let numbers = [x, y, to_x, to_y].map(u16::to_le_bytes).concat();
+                [&[BUILD][..], &numbers, &[material as u8]].concat()
+            }
             Self::Reload => vec![RELOAD],
         }
     }
@@ -136,19 +155,35 @@ impl Request {
                 radius,
                 material: Material::from_id(material)?,
             }),
+            [BUILD, ref numbers @ .., material] => {
+                let &[x, y, to_x, to_y] = numbers.as_chunks::<2>().0 else {
+                    return None;
+                };
+                let [x, y, to_x, to_y] = [x, y, to_x, to_y].map(u16::from_le_bytes);
+                let material = Material::from_id(material)?;
+                (numbers.len() == 8 && material.is_building()).then_some(Self::Build {
+                    x,
+                    y,
+                    to_x,
+                    to_y,
+                    material,
+                })
+            }
             [RELOAD] => Some(Self::Reload),
             _ => None,
         }
     }
 }
 
-/// A pour to repeat: `World::paint_as` after the `tick`th tick.
+/// A pour to repeat after the `tick`th tick: `World::pour_as`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pour {
     pub tick: u32,
     pub nth: u16,
     pub x: u16,
     pub y: u16,
+    /// Where a building goes to. The same as `x` and `y` for a brush.
+    pub to: (u16, u16),
     pub radius: u8,
     pub material: Material,
 }
@@ -174,7 +209,7 @@ pub fn update(tick: u32) -> Vec<u8> {
 pub fn push_pour(message: &mut Vec<u8>, pour: &Pour) {
     message.push(POUR);
     message.extend(pour.tick.to_le_bytes());
-    for number in [pour.nth, pour.x, pour.y] {
+    for number in [pour.nth, pour.x, pour.y, pour.to.0, pour.to.1] {
         message.extend(number.to_le_bytes());
     }
     message.extend([pour.radius, pour.material as u8]);
@@ -207,16 +242,16 @@ pub fn digest(world: &World, first: u16) -> u32 {
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
 /// then each chunk as whether it is awake, a length, and runs of
-/// `[length, material, life, temperature]`.
+/// `[length, code, life, temperature]`.
 #[must_use]
 pub fn snapshot(world: &World) -> Vec<u8> {
     let mut bytes = world.tick().to_le_bytes().to_vec();
     let mut runs: Vec<u8> = Vec::new();
     for (column, row) in places() {
         runs.clear();
-        for (material, life, heat) in world.exact(column, row) {
+        for (code, life, heat) in world.exact(column, row) {
             let [a, b, c, d] = heat.to_le_bytes();
-            let cell = [material as u8, life, a, b, c, d];
+            let cell = [code, life, a, b, c, d];
             match runs.last_chunk_mut::<7>() {
                 Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
                 _ => {
@@ -288,6 +323,7 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
                 nth: short(bytes)?,
                 x: short(bytes)?,
                 y: short(bytes)?,
+                to: (short(bytes)?, short(bytes)?),
                 radius: take(bytes).map(|[radius]| radius)?,
                 material: Material::from_id(take(bytes).map(|[id]| id)?)?,
             };
@@ -302,12 +338,12 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
 }
 
 /// The cells of a whole chunk.
-fn decode_runs(mut runs: &[u8]) -> Option<Vec<(Material, u8, f32)>> {
+fn decode_runs(mut runs: &[u8]) -> Option<Vec<(u8, u8, f32)>> {
     let mut cells = Vec::with_capacity(CHUNK * CHUNK);
     while !runs.is_empty() {
-        let [length, material, life] = take(&mut runs)?;
+        let [length, code, life] = take(&mut runs)?;
         let heat = f32::from_le_bytes(take(&mut runs)?);
-        let cell = (Material::from_id(material)?, life, heat);
+        let cell = is_code(code).then_some((code, life, heat))?;
         cells.extend(std::iter::repeat_n(cell, length.into()));
     }
     (cells.len() == CHUNK * CHUNK).then_some(cells)
@@ -344,6 +380,13 @@ mod tests {
                 radius: 4,
                 material: Material::Lava,
             },
+            Request::Build {
+                x: 1000,
+                y: 2,
+                to_x: 1100,
+                to_y: 2,
+                material: Material::Deconstruct,
+            },
             Request::Reload,
         ] {
             assert_eq!(Request::decode(&request.encode()), Some(request));
@@ -362,6 +405,7 @@ mod tests {
             x: 40,
             y: 41,
             radius: 3,
+            to: (40, 41),
             material: Material::Water,
         };
         let mut message = update(9);
@@ -382,6 +426,8 @@ mod tests {
     #[test]
     fn a_snapshot_runs_on_as_the_world_it_is_of() {
         let pour = |world: &mut World| {
+            world.paint(900, 510, 0, Material::Lift);
+            world.paint(905, 510, 0, Material::BeltLeft);
             world.paint(900, 500, 8, Material::Water);
             world.paint(960, 500, 6, Material::Lava);
             world.paint(930, 540, 4, Material::Fire);
@@ -409,9 +455,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 3);
-        assert_eq!(hello(), *b"v\x03");
-        assert_eq!(version_of(&hello()), Some(3));
+        assert_eq!(VERSION, 4);
+        assert_eq!(hello(), *b"v\x04");
+        assert_eq!(version_of(&hello()), Some(4));
         let paint = Request::Paint {
             x: 258,
             y: 3,
@@ -419,6 +465,14 @@ mod tests {
             material: Material::Lava,
         };
         assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 13]);
+        let build = Request::Build {
+            x: 258,
+            y: 3,
+            to_x: 4,
+            to_y: 5,
+            material: Material::Lift,
+        };
+        assert_eq!(build.encode(), [2, 2, 1, 3, 0, 4, 0, 5, 0, 17]);
         assert_eq!(Request::Reload.encode(), [3]);
         let mut message = update(258);
         push_pour(
@@ -428,6 +482,7 @@ mod tests {
                 nth: 2,
                 x: 3,
                 y: 4,
+                to: (6, 7),
                 radius: 5,
                 material: Material::Sand,
             },
@@ -436,7 +491,8 @@ mod tests {
         assert_eq!(
             message,
             [
-                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 8, b'd', 1, 0, 3, 0, 0, 0
+                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 6, 0, 7, 0, 5, 8, b'd', 1, 0,
+                3, 0, 0, 0
             ]
         );
     }

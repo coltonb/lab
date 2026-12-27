@@ -52,3 +52,25 @@ test("two fingers pinch, and pour nothing until both are lifted", () => {
   send("down", 3);
   assert.equal(fingers.pouring().length, 1);
 });
+
+test("a drag runs from where one finger went down to where it was lifted", () => {
+  const { fingers, send } = touch();
+  const cell = (x: number) => ({ x: x + view.margin, y: view.margin });
+  send("down", 1, 10 * view.scale, 0);
+  send("move", 1, 30 * view.scale, 0);
+  assert.deepEqual(fingers.stroking, { from: cell(10), to: cell(30) });
+  assert.equal(fingers.takeStroke(), undefined);
+  send("up", 1, 40 * view.scale, 0);
+  assert.deepEqual(fingers.takeStroke(), { from: cell(10), to: cell(40) });
+  assert.equal(fingers.takeStroke(), undefined);
+});
+
+test("a second finger calls a drag off", () => {
+  const { fingers, send } = touch();
+  send("down", 1, 100, 100);
+  send("down", 2, 200, 100);
+  assert.equal(fingers.stroking, undefined);
+  send("up", 2);
+  send("up", 1);
+  assert.equal(fingers.takeStroke(), undefined);
+});

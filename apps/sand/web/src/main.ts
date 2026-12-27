@@ -19,7 +19,8 @@ const switchMode = element("switch", HTMLButtonElement);
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-let material = "sand";
+/** What one finger pours or builds. With nothing picked, it moves the world. */
+let material: string | undefined;
 
 async function main() {
   await init();
@@ -84,23 +85,49 @@ async function main() {
   }
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
-  for (const button of picks) {
-    button.addEventListener("click", () => {
-      material = button.dataset["pick"] ?? material;
-      element("current", HTMLElement).textContent = button.textContent;
-      element("swatch", HTMLElement).dataset["material"] = material;
-      for (const other of picks) press(other, other === button);
-      // Picking something to pour means being done with moving.
-      press(move, false);
-      button.closest("dialog")?.close();
+  const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
+  /** Take up what a button offers, or nothing. */
+  function pick(picked?: HTMLButtonElement) {
+    material = picked?.dataset["pick"];
+    for (const other of picks) press(other, other === picked);
+    press(move, !picked);
+    // The button of the menu it came from shows its colour.
+    for (const menu of menus) {
+      const from = picked?.closest("dialog")?.id === menu.dataset["menu"];
+      const swatch = menu.querySelector<HTMLElement>(".swatch");
+      if (!swatch) continue;
+      swatch.hidden = !from;
+      swatch.dataset["material"] = from ? material : "";
+      // An icon says nothing to a screen reader, so the label does.
+      const name = menu.dataset["name"] ?? "";
+      menu.ariaLabel = from ? `${name}: ${picked?.textContent}` : name;
+      press(menu, from);
+    }
+  }
+  for (const menu of menus) {
+    const dialog = element(menu.dataset["menu"] ?? "", HTMLDialogElement);
+    menu.dataset["name"] = menu.ariaLabel ?? "";
+    menu.addEventListener("click", () => {
+      dialog.returnValue = "";
+      openDialog(dialog.id);
+    });
+    // Closing a menu without picking puts down whatever was picked.
+    dialog.addEventListener("close", () => {
+      if (!dialog.returnValue) pick();
     });
   }
-  element("open-picker", HTMLButtonElement).addEventListener("click", () => openDialog("picker"));
+  for (const button of picks) {
+    button.addEventListener("click", () => {
+      pick(button);
+      button.closest("dialog")?.close("picked");
+    });
+  }
+  move.addEventListener("click", () => pick());
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
     element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
   });
-  for (const toggle of [move, pause, heat]) {
+  for (const toggle of [pause, heat]) {
     toggle.addEventListener("click", () => press(toggle, !pressed(toggle)));
   }
   reset.addEventListener("click", () => {
@@ -127,6 +154,21 @@ async function main() {
   const step = 1000 / 60;
   let last = performance.now();
   let owed = 0;
+  const building = () => pressed(element("open-builder", HTMLButtonElement));
+  /** Show what a drag would build, and build it once the finger lifts. */
+  function drag() {
+    // Taken even when pouring, so that an old one isn't built later.
+    const done = fingers.takeStroke();
+    const now = fingers.stroking;
+    sandbox.unplan();
+    if (!material || !building()) return;
+    if (done) {
+      const { from, to } = done;
+      online.send(sandbox.build(from.x, from.y, to.x, to.y, material));
+    }
+    if (now) sandbox.plan(now.from.x, now.from.y, now.to.x, now.to.y, material);
+  }
+
   function frame(now: number) {
     // 60 ticks a second whatever the screen's rate, without catching up after a
     // pause.
@@ -137,10 +179,11 @@ async function main() {
     preview(fingers.pinching);
     const [dx, dy] = fingers.takeDrag();
     if (dx || dy) online.send(sandbox.pan(dx, dy));
+    drag();
     while (owed >= step) {
       owed -= step;
       // Painting every tick keeps a held finger pouring.
-      if (!pressed(move)) {
+      if (material && !building()) {
         for (const { x, y } of fingers.pouring()) {
           online.send(sandbox.paint(x, y, Number(brush.value), material));
         }
@@ -158,10 +201,10 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
-    sandbox.draw(pressed(heat));
+    sandbox.draw(pressed(heat), building());
     requestAnimationFrame(frame);
   }
-  fingers.moveAlone = () => pressed(move);
+  fingers.moveAlone = () => !material;
   toast("");
   requestAnimationFrame(frame);
 }

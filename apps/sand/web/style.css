@@ -122,11 +122,24 @@ footer {
   border-radius: 1.25rem;
 }
 
-#open-picker {
+.toolbar button {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 6.5rem;
+  justify-content: center;
+  width: 3rem;
+  padding: 0;
+}
+
+.toolbar svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 label {
@@ -143,11 +156,15 @@ input {
   accent-color: #fff;
 }
 
+/* What is picked, in the corner of its menu's button. */
 .swatch {
-  width: 1rem;
-  height: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.3rem;
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.2rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid #fff;
+  border-radius: 0.2rem;
 }
 
 dialog {
@@ -175,10 +192,6 @@ dialog :is(h1, h2, p) {
   margin: 0;
 }
 
-dialog a {
-  color: inherit;
-}
-
 #start button {
   display: flex;
   flex-direction: column;
@@ -192,10 +205,13 @@ small,
   opacity: 0.75;
 }
 
-/* The picker is a sheet from the bottom. */
-#picker {
+/* The menus of things to pick are sheets above the toolbar, so that a second tap
+   on the button that opened one lands outside it, and closes it. */
+#picker,
+#builder {
   width: min(30rem, 100% - 1rem);
-  margin-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  max-height: calc(100% - 6rem - env(safe-area-inset-bottom));
+  margin-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
 .materials {
@@ -277,6 +293,22 @@ small,
 
 :is([data-pick="wall"], [data-material="wall"]) {
   --colour: rgb(120 120 130);
+}
+
+:is([data-pick="lift"], [data-material="lift"]) {
+  --colour: rgb(55 90 85);
+}
+
+:is([data-pick="belt-left"], [data-material="belt-left"]) {
+  --colour: rgb(180 130 50);
+}
+
+:is([data-pick="belt-right"], [data-material="belt-right"]) {
+  --colour: rgb(175 85 140);
+}
+
+:is([data-pick="deconstruct"], [data-material="deconstruct"]) {
+  --colour: rgb(220 60 60);
 }
 
 :is([data-pick="erase"], [data-material="erase"]) {

@@ -14,6 +14,9 @@ pub trait Place {
     /// Fill a circle, at a cell of the view.
     fn paint(&mut self, x: i32, y: i32, radius: u8, material: Material) -> Option<Vec<u8>>;
 
+    /// Work every block from one cell of the view to another.
+    fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>>;
+
     /// Move everything on by one tick.
     fn step(&mut self);
 
@@ -31,6 +34,9 @@ pub trait Place {
     fn too_slow(&self) -> bool {
         false
     }
+
+    /// Where the view's top left cell is in the world.
+    fn corner(&self) -> (i32, i32);
 
     /// How many ticks the world has run.
     fn ticks(&self) -> u32;

@@ -48,6 +48,49 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     }
   }
   assert.equal(await scale(), fitted, "pinching did not zoom back");
+  await phone.locator("#open-builder").click();
+  await ui.shot(phone, "phone-machines");
+  await phone.locator("[data-pick=lift]").click();
+  const builder = phone.locator("#open-builder");
+  assert.equal(await builder.getAttribute("aria-pressed"), "true");
+  // A second tap on the button lands outside the menu, and puts the lift down.
+  const spot = await builder.boundingBox();
+  assert.ok(spot);
+  const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+  await phone.mouse.click(x, y);
+  await phone.mouse.click(x, y);
+  assert.equal(await builder.getAttribute("aria-pressed"), "false");
+  // Move takes over, and puts down whatever is picked when tapped.
+  const move = phone.locator("#move");
+  assert.equal(await move.getAttribute("aria-pressed"), "true");
+  await builder.click();
+  await phone.locator("[data-pick=belt-left]").click();
+  await ui.shot(phone, "phone-picked");
+  await move.click();
+  assert.equal(await builder.getAttribute("aria-pressed"), "false");
+  // A drag shows the line it would build, and builds it when let go.
+  await builder.click();
+  await phone.locator("[data-pick=wall]").click();
+  await phone.mouse.move(60, 300);
+  await phone.mouse.down();
+  await phone.mouse.move(320, 330, { steps: 5 });
+  await wait(100);
+  await ui.shot(phone, "phone-dragging");
+  await phone.mouse.up();
+  await wait(100);
+  await ui.shot(phone, "phone-built");
+  // And deconstruction takes it down, a rectangle at a time.
+  await builder.click();
+  await phone.locator("[data-pick=deconstruct]").click();
+  await phone.mouse.move(40, 270);
+  await phone.mouse.down();
+  await phone.mouse.move(250, 360, { steps: 5 });
+  await wait(100);
+  await ui.shot(phone, "phone-deconstructing");
+  await phone.mouse.up();
+  await wait(100);
+  await ui.shot(phone, "phone-deconstructed");
+  await move.click();
   await phone.locator("#open-picker").click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();

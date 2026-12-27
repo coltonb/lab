@@ -22,25 +22,48 @@
     <footer class="hud">
       <p id="message" class="glass chip" role="status">Loading…</p>
       <div class="glass toolbar">
-        <button id="open-picker" type="button">
-          <span id="swatch" class="swatch" data-material="sand"></span>
-          <span id="current">Sand</span>
+        <button id="move" type="button" aria-label="Move" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+          </svg>
         </button>
-        <button id="move" type="button" aria-pressed="false">Move</button>
+        <button
+          id="open-picker"
+          type="button"
+          data-menu="picker"
+          aria-label="Pour"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z" />
+          </svg>
+          <span class="swatch" hidden></span>
+        </button>
+        <button
+          id="open-builder"
+          type="button"
+          data-menu="builder"
+          aria-label="Build"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 5h18v14H3zM3 12h18M12 5v7M8 12v7M16 12v7" />
+          </svg>
+          <span class="swatch" hidden></span>
+        </button>
         <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
       </div>
     </footer>
 
     <dialog id="start" aria-labelledby="start-title">
       <h1 id="start-title">Sandbox</h1>
-      <p>Touch and hold to pour. Two fingers move and zoom.</p>
+      <p>Drag to move, or pick something to pour or build. Two fingers move and zoom.</p>
       <button type="button" data-play="offline" disabled>
         <strong>Play offline</strong><small>Your own endless world</small>
       </button>
       <button type="button" data-play="online" disabled>
         <strong>Play online</strong><small>One world, shared with everyone</small>
       </button>
-      <p><a href="../">All apps</a></p>
     </dialog>
 
     <dialog id="menu" aria-labelledby="menu-title">
@@ -51,12 +74,11 @@
       <button id="reset" type="button">Reset world</button>
       <button id="switch" type="button">Play online</button>
       <p id="stats"></p>
-      <p><a href="../">All apps</a></p>
     </dialog>
 
     <dialog id="picker" aria-label="Materials">
       <div class="materials">
-        <button type="button" data-pick="sand" aria-pressed="true">Sand</button>
+        <button type="button" data-pick="sand">Sand</button>
         <button type="button" data-pick="water">Water</button>
         <button type="button" data-pick="oil">Oil</button>
         <button type="button" data-pick="acid">Acid</button>
@@ -68,8 +90,17 @@
         <button type="button" data-pick="ice">Ice</button>
         <button type="button" data-pick="metal">Metal</button>
         <button type="button" data-pick="stone">Stone</button>
-        <button type="button" data-pick="wall">Wall</button>
         <button type="button" data-pick="erase">Erase</button>
+      </div>
+    </dialog>
+
+    <dialog id="builder" aria-label="Machines">
+      <div class="materials">
+        <button type="button" data-pick="wall">Wall</button>
+        <button type="button" data-pick="lift">Lift ▲</button>
+        <button type="button" data-pick="belt-left">◀ Belt</button>
+        <button type="button" data-pick="belt-right">Belt ▶</button>
+        <button type="button" data-pick="deconstruct">Deconstruct</button>
       </div>
     </dialog>
   </body>

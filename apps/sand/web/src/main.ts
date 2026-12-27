@@ -16,6 +16,8 @@ const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
 const switchMode = element("switch", HTMLButtonElement);
+const showStats = element("show-stats", HTMLButtonElement);
+const stats = element("stats", HTMLElement);
 
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
@@ -147,12 +149,18 @@ async function main() {
   brush.addEventListener("input", showBrush);
   window.addEventListener("resize", showBrush);
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
-    element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
   });
-  for (const toggle of [pause, heat]) {
+  for (const toggle of [pause, heat, showStats]) {
     toggle.addEventListener("click", () => press(toggle, !pressed(toggle)));
   }
+  const report = () => {
+    stats.hidden = !pressed(showStats);
+    if (!stats.hidden) stats.textContent = `${sandbox.status()}\n${timing.report()}`;
+  };
+  showStats.addEventListener("click", report);
+  // Often enough to watch, and seldom enough to read.
+  setInterval(report, 500);
   reset.addEventListener("click", () => {
     sandbox.reset();
     reset.closest("dialog")?.close();

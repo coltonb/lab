@@ -77,10 +77,7 @@ impl Place for Solo {
     fn status(&self) -> String {
         let (x, y) = self.map.camera();
         let chunks = self.map.world.width() * self.map.world.height() / (CHUNK * CHUNK);
-        format!(
-            "At {x}, {y}, {} of {chunks} chunks awake.",
-            self.map.world.awake()
-        )
+        format!("at {x}, {y}\nchunks {}/{chunks}", self.map.world.awake())
     }
 
     fn pixels(&self, pixels: &mut [u8]) {

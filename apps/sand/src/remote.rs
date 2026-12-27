@@ -298,7 +298,7 @@ impl Place for Remote {
     fn status(&self) -> String {
         let (x, y) = self.camera;
         format!(
-            "Shared world, at {x}, {y}, {} chunks awake, fetched again {} times.",
+            "at {x}, {y}\nchunks {}\nrefetched {}",
             self.world.awake(),
             self.again
         )

@@ -137,9 +137,16 @@ dialog :is(h1, h2, p) {
   margin: 0;
 }
 
+/* Bare text under the menu button, which touches go through. */
 #stats {
-  font-size: 0.8rem;
-  opacity: 0.75;
+  position: fixed;
+  top: calc(4.5rem + env(safe-area-inset-top));
+  left: var(--gap);
+  margin: 0;
+  font: 0.7rem/1.5 var(--font);
+  text-shadow: 1px 1px var(--ink);
+  opacity: 0.8;
+  pointer-events: none;
 }
 
 /* The menus of things to pick are sheets above the toolbar, so that a second tap

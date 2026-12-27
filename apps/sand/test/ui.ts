@@ -131,6 +131,12 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   assert.equal(await phone.locator("#picker").isVisible(), false);
   await phone.locator("#open-menu").click();
   await ui.shot(phone, "phone-menu");
+  // Stats stay over the world once the menu is closed.
+  await phone.locator("#show-stats").click();
+  await phone.locator("#menu [data-close]").click();
+  await phone.locator("#stats", { hasText: "tick" }).waitFor();
+  await ui.shot(phone, "phone-stats");
+  await phone.locator("#open-menu").click();
   // Keep hold of the connection, to drop it later.
   await phone.evaluate(() => {
     const Real = WebSocket;

@@ -195,30 +195,51 @@ apply() {
 
 # restart_unhealthy <container>
 # Docker only restarts a container that exits, not one that fails its
-# healthcheck. At most 3 times a day each, so that a bad one doesn't loop. A
-# redeploy makes a new container, which starts a new count.
+# healthcheck. The wait before the next restart doubles from 3 minutes up to an
+# hour, so that a bad one doesn't loop, and one that was waiting on something
+# else still recovers. A redeploy makes a new container, which starts again.
 restart_unhealthy() {
-  local name=$1 id record now recent
+  local name=$1 id record now count=0 last=0 wait=180
   id=$(docker inspect --type container --format '{{.Id}}' "$name") || return 1
   record=${state:?}/restarts/$id
   now=$(date +%s) || return 1
   mkdir -p "$state/restarts" || return 1
-  # When it was restarted in the last day.
-  recent=$(cat "$record" 2>/dev/null | awk -v since=$((now - 86400)) '$1 > since')
-  if (($(grep -c . <<<"$recent") >= 3)); then
-    echo "ERROR: $name has been restarted 3 times in a day; leaving it." >&2
-    return
+  # How often it has been restarted, and when last.
+  [[ ! -f $record ]] || read -r count last < "$record" || return 1
+  if ((count > 0)); then
+    wait=$((count < 6 ? 180 << (count - 1) : 3600))
+    # Less a little, as runs are not exactly 3 minutes apart.
+    if ((now - last < wait - 30)); then
+      echo "$name is still unhealthy; not restarting it again yet."
+      return
+    fi
   fi
   # Recorded first, so that a restart that fails counts too.
-  printf '%s\n' ${recent:+"$recent"} "$now" > "$record" || return 1
+  echo "$((count + 1)) $now" > "$record" || return 1
   echo "Restarting $name, which is unhealthy."
   docker restart "$name" > /dev/null
+}
+
+# Start from the shortest wait again for a container that is healthy 10 minutes
+# after its last restart, and drop the records of containers that are gone.
+forget_restarts() {
+  local record count last now health
+  now=$(date +%s) || return 1
+  for record in "${state:?}"/restarts/*; do
+    [[ -f $record ]] || continue
+    read -r count last < "$record" || continue
+    ((now - last >= 600)) || continue
+    health=$(docker inspect --type container --format '{{.State.Health.Status}}' \
+      "${record##*/}" 2> /dev/null) || health=gone
+    [[ $health != healthy && $health != gone ]] || rm -f -- "$record"
+  done
 }
 
 # A part is applied once, so this is what notices a container that goes bad
 # later, such as one whose token was revoked.
 check_health() {
   local project filter found name failed=0
+  forget_restarts || failed=1
   for project in lab-tunnel lab-apps; do
     for filter in health=unhealthy status=restarting; do
       found=$(docker ps --filter "label=com.docker.compose.project=$project" \

@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -37,6 +38,7 @@ case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
   ps*project=lab-apps*health=unhealthy*) [[ -z ${UNHEALTHY-} ]] || echo "$UNHEALTHY" ;;
+  inspect*Health*) echo "${HEALTH-unhealthy}" ;;
   inspect*) echo some-id ;;
 esac
 """
@@ -294,16 +296,40 @@ class Box(unittest.TestCase):
         lines = (self.tmp / "docker.log").read_text().splitlines()
         return lines.count("restart lab-apps-adonis-1")
 
-    def test_unhealthy_is_restarted_but_not_forever(self) -> None:
-        """Three restarts a day, and the run fails each time."""
+    def restarted(self, count: int, ago: int) -> None:
+        """Record that the bot was restarted this often, last this long ago."""
+        record = self.state / "restarts/some-id"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(f"{count} {int(time.time()) - ago}\n")
+
+    def test_unhealthy_is_restarted_less_and_less_often(self) -> None:
+        """The wait doubles up to an hour, and the run fails all the while."""
         self.env["UNHEALTHY"] = "lab-apps-adonis-1"
-        for expected in (1, 2, 3, 3):
-            self.poll(expect=1)
-            self.assertEqual(self.restarts(), expected)
-        # A day later, the count starts again.
-        (self.state / "restarts/some-id").write_text("1\n2\n3\n")
         self.poll(expect=1)
-        self.assertEqual(self.restarts(), 4)
+        self.poll(expect=1)
+        self.assertEqual(self.restarts(), 1)
+        waits = (180, 360, 720, 1440, 2880, 3600, 3600)
+        for count, wait in enumerate(waits, start=1):
+            before = self.restarts()
+            self.restarted(count, wait - 90)
+            self.poll(expect=1)
+            self.assertEqual(self.restarts(), before, count)
+            self.restarted(count, wait)
+            self.poll(expect=1)
+            self.assertEqual(self.restarts(), before + 1, count)
+
+    def test_restarts_are_forgotten_once_healthy_for_a_while(self) -> None:
+        """A later failure starts from the shortest wait."""
+        record = self.state / "restarts/some-id"
+        for health, ago, kept in (
+            ("healthy", 300, True),
+            ("starting", 900, True),
+            ("healthy", 900, False),
+        ):
+            self.env["HEALTH"] = health
+            self.restarted(4, ago)
+            self.poll()
+            self.assertEqual(record.exists(), kept, (health, ago))
 
     def test_status_is_written_when_the_fetch_fails(self) -> None:
         """A run that stops early still reports."""

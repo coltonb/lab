@@ -78,11 +78,12 @@ impl Sandbox {
         self.remote = None;
     }
 
-    /// Take in a message from the server.
-    pub fn receive(&mut self, message: &[u8]) {
-        if let Some(remote) = &mut self.remote {
-            remote.receive(message);
-        }
+    /// Take in a message from the server. Returns true, once, if the server
+    /// speaks another version than this page, so what it sends may look wrong.
+    pub fn receive(&mut self, message: &[u8]) -> bool {
+        self.remote
+            .as_mut()
+            .is_some_and(|remote| remote.receive(message))
     }
 
     /// The message saying where the view is, to send now and then when joined.

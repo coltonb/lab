@@ -1,17 +1,21 @@
 //! The messages between the page and the server of the shared world. Numbers are
 //! little-endian.
 //!
-//! The page sends where it is looking and what it pours. The server sends the
-//! chunks in view that have changed, each as a header and runs of like cells.
+//! The page sends where it is looking and what it pours. The server says which
+//! version it speaks, then sends the chunks in view that have changed, each as a
+//! header and runs of like cells.
 
+use crate::map::SHARED;
 use crate::world::{CHUNK, Material, World};
+
+/// Raise this when a message changes meaning. The page is published before the
+/// server is, so it has to be able to tell.
+pub const VERSION: u8 = 1;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
 /// The most it may ask for, each way.
 pub const MAX_VIEW: u16 = 480;
-/// The shared world, in chunks.
-pub const SHARED: (u16, u16) = (64, 32);
 /// Where a page starts looking: the middle of the surface.
 pub const START: (u16, u16) = (924, 392);
 /// The widest brush.
@@ -19,6 +23,22 @@ pub const MAX_RADIUS: u8 = 12;
 
 const LOOK: u8 = 0;
 const PAINT: u8 = 1;
+const HELLO: u8 = b'v';
+
+/// The server's first message. It is shorter than any with chunks in it.
+#[must_use]
+pub fn hello() -> [u8; 2] {
+    [HELLO, VERSION]
+}
+
+/// The version in a `hello`, if the message is one.
+#[must_use]
+pub fn version_of(message: &[u8]) -> Option<u8> {
+    match *message {
+        [HELLO, version] => Some(version),
+        _ => None,
+    }
+}
 
 /// From a page to the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +211,9 @@ pub fn decode_chunks(mut message: &[u8]) -> Vec<Update> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Request, VIEW, decode_chunks, encode_chunk, in_view, push_chunk};
+    use super::{
+        Request, VERSION, VIEW, decode_chunks, encode_chunk, hello, in_view, push_chunk, version_of,
+    };
     use crate::map::shared;
     use crate::world::Material;
 
@@ -236,6 +258,24 @@ mod tests {
         let sent: Vec<u8> = world.chunk(1, 1).map(|(m, _)| m as u8).collect();
         let got: Vec<u8> = updates[0].cells.iter().map(|c| c[0]).collect();
         assert_eq!(sent, got);
+    }
+
+    #[test]
+    fn the_messages_are_those_of_this_version() {
+        // If any of these has to change, raise `VERSION`.
+        assert_eq!(VERSION, 1);
+        assert_eq!(hello(), *b"v\x01");
+        assert_eq!(version_of(&hello()), Some(1));
+        let paint = Request::Paint {
+            x: 258,
+            y: 3,
+            radius: 4,
+            material: Material::Lava,
+        };
+        assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 13]);
+        let mut message = Vec::new();
+        push_chunk(&mut message, 1, 2, &[255, 1, 15]);
+        assert_eq!(message, [1, 0, 2, 0, 3, 0, 255, 1, 15]);
     }
 
     #[test]

@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
-use sand_core::protocol::{Request, SHARED, START, VIEW, decode_chunks, in_view, unpack_heat};
+use sand_core::map::SHARED;
+use sand_core::protocol::{
+    Request, START, VERSION, VIEW, decode_chunks, in_view, unpack_heat, version_of,
+};
 use sand_core::world::CHUNK;
 
 pub struct Remote {
@@ -12,6 +15,8 @@ pub struct Remote {
     /// The size of the view, in cells.
     size: (u16, u16),
     chunks: HashMap<(u16, u16), Vec<[u8; 2]>>,
+    /// What the server speaks, once it has said anything.
+    version: Option<u8>,
 }
 
 impl Remote {
@@ -21,6 +26,7 @@ impl Remote {
             camera: START,
             size: VIEW,
             chunks: HashMap::new(),
+            version: None,
         };
         remote.resize(size);
         remote
@@ -65,11 +71,19 @@ impl Remote {
         self.chunks.retain(|at, _| near.contains(at));
     }
 
-    pub fn receive(&mut self, message: &[u8]) {
+    /// Take in a message from the server. Returns true if it shows, for the
+    /// first time, that the server speaks another version than this page.
+    pub fn receive(&mut self, message: &[u8]) -> bool {
+        let first = self.version.is_none();
+        // A server from before there were versions doesn't say, and speaks 1.
+        let version = *self
+            .version
+            .get_or_insert_with(|| version_of(message).unwrap_or(1));
         for update in decode_chunks(message) {
             self.chunks
                 .insert((update.column, update.row), update.cells);
         }
+        first && version != VERSION
     }
 
     /// Fill the view's pixels for the shader, as `World::view` does.
@@ -100,7 +114,7 @@ impl Remote {
 #[cfg(test)]
 mod tests {
     use sand_core::map::shared;
-    use sand_core::protocol::{START, VIEW, encode_chunk, in_view, push_chunk};
+    use sand_core::protocol::{START, VIEW, encode_chunk, hello, in_view, push_chunk};
     use sand_core::world::Material;
 
     use super::Remote;
@@ -133,6 +147,14 @@ mod tests {
         world.view(x, y, VIEW.0.into(), &mut want);
         let materials = |pixels: &[u8]| pixels.iter().step_by(4).copied().collect::<Vec<_>>();
         assert_eq!(materials(&got), materials(&want));
+    }
+
+    #[test]
+    fn another_version_is_noticed_once() {
+        let mut remote = Remote::new(VIEW);
+        assert!(remote.receive(&[b'v', 200]));
+        assert!(!remote.receive(&[b'v', 200]));
+        assert!(!Remote::new(VIEW).receive(&hello()));
     }
 
     #[test]

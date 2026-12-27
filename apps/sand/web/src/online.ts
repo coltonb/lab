@@ -38,7 +38,10 @@ export class Online {
       this.send(this.#sandbox.join());
     });
     socket.addEventListener("message", (event: MessageEvent<ArrayBuffer>) => {
-      if (this.#socket === socket) this.#sandbox.receive(new Uint8Array(event.data));
+      if (this.#socket !== socket) return;
+      if (this.#sandbox.receive(new Uint8Array(event.data))) {
+        toast("The shared world is on another version, so it may look wrong. Try again later.", 0);
+      }
     });
     socket.addEventListener("close", () => {
       if (this.#socket !== socket) return;

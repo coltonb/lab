@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
 
 use sand_core::map::shared;
-use sand_core::protocol::{Request, encode_chunk, in_view, push_chunk};
+use sand_core::protocol::{Request, encode_chunk, hello, in_view, push_chunk};
 use sand_core::save::{load, save};
 use sand_core::world::{Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
@@ -214,6 +214,7 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
     let Some(mut socket) = accept(stream, origin) else {
         return Ok(());
     };
+    socket.send(Message::binary(hello().to_vec()))?;
     let mut view = None;
     let mut chunks = Vec::new();
     // What this player last got of each chunk in view.

@@ -26,6 +26,11 @@ and streams it over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs). Anyone can join, so it limits
 players, message sizes and pouring.
 
+The page is published when a change merges, but the server only once its image is
+pinned. So the server says which version of the protocol it speaks, and the page
+warns when it isn't its own. The saved world has
+[a format of its own](core/src/save.rs).
+
 | Variable      | Value                                                       |
 | ------------- | ----------------------------------------------------------- |
 | `SAND_ORIGIN` | the only website whose pages may connect; unset allows any  |

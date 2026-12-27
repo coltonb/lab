@@ -79,26 +79,9 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: .github/scripts/check-conventional-commits.sh "$PR_TITLE"
 
-  # The only required status check. List every job above in `needs`.
-  required:
-    name: required
-    # Without always() a failed job would skip this one, which counts as passing.
-    if: always()
-    needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check job results
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
-          done
-
   # The goal is CI in under a minute. Jobs run side by side, so each gets 50s,
-  # which leaves time to get a runner and for `required`. Not in `required`: it
-  # fails the pull request's checks without blocking the merge.
+  # which leaves time to get a runner and for `required`. A job over that blocks
+  # the merge. Re-running only failed jobs keeps the slow time, so re-run all.
   time-budget:
     if: always()
     needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
@@ -118,3 +101,21 @@ jobs:
             awk -v budget="$BUDGET" '
               { print $0 ($1 > budget ? "  <- over " budget "s" : ""); if ($1 > budget) over = 1 }
               END { exit over }'
+
+  # The only required status check. List every job above in `needs`.
+  required:
+    name: required
+    # Without always() a failed job would skip this one, which counts as passing.
+    if: always()
+    needs:
+      [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title, time-budget]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done

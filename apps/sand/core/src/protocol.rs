@@ -1,19 +1,19 @@
 //! The messages between the page and the server of the shared world. Numbers are
 //! little-endian.
 //!
-//! The page runs its own copy of the chunks it is looking at, a little behind the
-//! server. It sends where it is looking and what it pours. The server says which
-//! version it speaks, then sends updates, each as of a tick: the pours to repeat
-//! and on which tick, the chunks the page doesn't have, and now and then a
-//! digest of each chunk that has changed. A page whose copy of a chunk has a
-//! different digest asks for that chunk again.
+//! The page runs its own copy of the whole world, a little behind the server's.
+//! The server says which version it speaks, then sends the world as it is at one
+//! tick, gzipped. From then on it sends updates, each as of a later tick: every
+//! pour to repeat and on which tick, and a digest of some of the chunks, taking
+//! turns. A page whose copy gives another digest asks for the world again. The
+//! page sends where it is looking and what it pours.
 
 use crate::map::SHARED;
 use crate::world::{CHUNK, Material, World};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -26,13 +26,17 @@ pub const MAX_RADIUS: u8 = 12;
 
 const LOOK: u8 = 0;
 const PAINT: u8 = 1;
-const WANT: u8 = 2;
 const RELOAD: u8 = 3;
 const HELLO: u8 = b'v';
+/// The first byte of the message with the world in it. The rest is the gzip of
+/// what `snapshot` returns, which the page's script undoes, so that the page
+/// gets this byte and then the snapshot.
+pub const WORLD: u8 = b'w';
 const UPDATE: u8 = b'u';
 const POUR: u8 = b'p';
-const CHUNK_COPY: u8 = b'c';
 const DIGEST: u8 = b'd';
+/// How many chunks one digest covers. All of them have had a turn in 32 updates.
+pub const CHECKED: u16 = 64;
 
 /// The server's first message.
 #[must_use]
@@ -65,9 +69,8 @@ pub enum Request {
         radius: u8,
         material: Material,
     },
-    /// Send this chunk again: the page's copy is not like the server's.
-    Want { column: u16, row: u16 },
-    /// Send everything in view again: the page has fallen too far behind.
+    /// Send the world again: the page's copy is not like the server's, or has
+    /// fallen too far behind.
     Reload,
 }
 
@@ -100,9 +103,6 @@ impl Request {
                 &[radius, material as u8],
             ]
             .concat(),
-            Self::Want { column, row } => {
-                [&[WANT][..], &column.to_le_bytes(), &row.to_le_bytes()].concat()
-            }
             Self::Reload => vec![RELOAD],
         }
     }
@@ -136,26 +136,10 @@ impl Request {
                 radius,
                 material: Material::from_id(material)?,
             }),
-            [WANT, a, b, c, d] => Some(Self::Want {
-                column: u16::from_le_bytes([a, b]),
-                row: u16::from_le_bytes([c, d]),
-            }),
             [RELOAD] => Some(Self::Reload),
             _ => None,
         }
     }
-}
-
-/// The chunks that a view of `size` from `(x, y)` shows any of.
-#[must_use]
-pub fn in_view(x: u16, y: u16, size: (u16, u16)) -> Vec<(u16, u16)> {
-    let chunk = u16::try_from(CHUNK).unwrap_or(u16::MAX);
-    let span = |from: u16, length: u16, limit: u16| {
-        from / chunk..=(from.saturating_add(length - 1) / chunk).min(limit - 1)
-    };
-    span(y, size.1, SHARED.1)
-        .flat_map(|row| span(x, size.0, SHARED.0).map(move |column| (column, row)))
-        .collect()
 }
 
 /// A pour to repeat: `World::paint_as` after the `tick`th tick.
@@ -173,17 +157,9 @@ pub struct Pour {
 #[derive(Debug, PartialEq)]
 pub enum Record {
     Pour(Pour),
-    /// A chunk as it is at the update's tick, for `World::load_exact`.
-    Chunk {
-        column: u16,
-        row: u16,
-        awake: bool,
-        cells: Vec<(Material, u8, f32)>,
-    },
-    /// `World::digest` of a chunk at the update's tick.
+    /// `digest` from the `first` chunk, at the update's tick.
     Digest {
-        column: u16,
-        row: u16,
+        first: u16,
         digest: u32,
     },
 }
@@ -204,37 +180,72 @@ pub fn push_pour(message: &mut Vec<u8>, pour: &Pour) {
     message.extend([pour.radius, pour.material as u8]);
 }
 
-/// Add a chunk, as runs of `[length, material, life, temperature]`.
-pub fn push_chunk(message: &mut Vec<u8>, world: &World, column: u16, row: u16) {
-    let mut runs: Vec<u8> = Vec::new();
-    for (material, life, heat) in world.exact(column.into(), row.into()) {
-        let [a, b, c, d] = heat.to_le_bytes();
-        let cell = [material as u8, life, a, b, c, d];
-        match runs.last_chunk_mut::<7>() {
-            Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
-            _ => {
-                runs.push(1);
-                runs.extend(cell);
-            }
-        }
-    }
-    message.push(CHUNK_COPY);
-    for number in [column, row] {
-        message.extend(number.to_le_bytes());
-    }
-    message.push(u8::from(world.is_awake(column.into(), row.into())));
-    // Seven bytes for each of 1024 cells at most.
-    let length = u16::try_from(runs.len()).unwrap_or_default();
-    message.extend(length.to_le_bytes());
-    message.extend(runs);
+pub fn push_digest(message: &mut Vec<u8>, first: u16, digest: u32) {
+    message.push(DIGEST);
+    message.extend(first.to_le_bytes());
+    message.extend(digest.to_le_bytes());
 }
 
-pub fn push_digest(message: &mut Vec<u8>, column: u16, row: u16, digest: u32) {
-    message.push(DIGEST);
-    for number in [column, row] {
-        message.extend(number.to_le_bytes());
+/// The chunks of the shared world, counted along each row.
+fn places() -> impl Iterator<Item = (usize, usize)> {
+    (0..usize::from(SHARED.1))
+        .flat_map(|row| (0..usize::from(SHARED.0)).map(move |column| (column, row)))
+}
+
+/// The same for the `CHECKED` chunks from the `first` in two copies of the shared
+/// world that are alike there.
+#[must_use]
+pub fn digest(world: &World, first: u16) -> u32 {
+    places()
+        .skip(first.into())
+        .take(CHECKED.into())
+        // FNV-1a, a chunk at a time.
+        .fold(0x811c_9dc5, |hash, (column, row)| {
+            (hash ^ world.digest(column, row)).wrapping_mul(0x0100_0193)
+        })
+}
+
+/// All that a copy of the shared world needs to go on as this one does: the tick,
+/// then each chunk as whether it is awake, a length, and runs of
+/// `[length, material, life, temperature]`.
+#[must_use]
+pub fn snapshot(world: &World) -> Vec<u8> {
+    let mut bytes = world.tick().to_le_bytes().to_vec();
+    let mut runs: Vec<u8> = Vec::new();
+    for (column, row) in places() {
+        runs.clear();
+        for (material, life, heat) in world.exact(column, row) {
+            let [a, b, c, d] = heat.to_le_bytes();
+            let cell = [material as u8, life, a, b, c, d];
+            match runs.last_chunk_mut::<7>() {
+                Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
+                _ => {
+                    runs.push(1);
+                    runs.extend(cell);
+                }
+            }
+        }
+        bytes.push(u8::from(world.is_awake(column, row)));
+        // Seven bytes for each of 1024 cells at most.
+        let length = u16::try_from(runs.len()).unwrap_or_default();
+        bytes.extend(length.to_le_bytes());
+        bytes.extend(&runs);
     }
-    message.extend(digest.to_le_bytes());
+    bytes
+}
+
+/// Make a world of the shared world's size the one in a `snapshot`. Nothing, and
+/// the world partly changed, if it isn't a whole one.
+pub fn load_snapshot(world: &mut World, mut bytes: &[u8]) -> Option<()> {
+    world.set_tick(long(&mut bytes)?);
+    for (column, row) in places() {
+        let [awake] = take(&mut bytes)?;
+        let length = short(&mut bytes)?;
+        let (runs, rest) = bytes.split_at_checked(length.into())?;
+        bytes = rest;
+        world.load_exact(column, row, &decode_runs(runs)?, awake != 0);
+    }
+    bytes.is_empty().then_some(())
 }
 
 /// An update's tick and records, up to anything malformed, or nothing for a
@@ -266,12 +277,6 @@ fn long(bytes: &mut &[u8]) -> Option<u32> {
     take(bytes).map(u32::from_le_bytes)
 }
 
-/// The column and row of a chunk of the world.
-fn place(bytes: &mut &[u8]) -> Option<(u16, u16)> {
-    let (column, row) = (short(bytes)?, short(bytes)?);
-    (column < SHARED.0 && row < SHARED.1).then_some((column, row))
-}
-
 /// The record at the start of `bytes`, taken off them.
 fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
     let [kind] = take(bytes)?;
@@ -288,29 +293,10 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
             };
             (pour.radius <= MAX_RADIUS).then_some(Record::Pour(pour))
         }
-        CHUNK_COPY => {
-            let (column, row) = place(bytes)?;
-            let [awake] = take(bytes)?;
-            let length = short(bytes)?;
-            let (runs, rest) = bytes.split_at_checked(length.into())?;
-            *bytes = rest;
-            let cells = decode_runs(runs)?;
-            Some(Record::Chunk {
-                column,
-                row,
-                awake: awake != 0,
-                cells,
-            })
-        }
-        DIGEST => {
-            let (column, row) = place(bytes)?;
-            let digest = long(bytes)?;
-            Some(Record::Digest {
-                column,
-                row,
-                digest,
-            })
-        }
+        DIGEST => Some(Record::Digest {
+            first: short(bytes)?,
+            digest: long(bytes)?,
+        }),
         _ => None,
     }
 }
@@ -329,12 +315,13 @@ fn decode_runs(mut runs: &[u8]) -> Option<Vec<(Material, u8, f32)>> {
 
 #[cfg(test)]
 mod tests {
+    use super::VIEW;
     use super::{
-        Pour, Record, Request, VERSION, VIEW, decode_update, hello, in_view, push_chunk,
-        push_digest, push_pour, update, version_of,
+        Pour, Record, Request, VERSION, decode_update, digest, hello, load_snapshot, push_digest,
+        push_pour, snapshot, update, version_of,
     };
     use crate::map::shared;
-    use crate::world::Material;
+    use crate::world::{Material, World};
 
     #[test]
     fn requests_survive_the_trip() {
@@ -357,10 +344,6 @@ mod tests {
                 radius: 4,
                 material: Material::Lava,
             },
-            Request::Want {
-                column: 63,
-                row: 31,
-            },
             Request::Reload,
         ] {
             assert_eq!(Request::decode(&request.encode()), Some(request));
@@ -373,9 +356,6 @@ mod tests {
 
     #[test]
     fn updates_survive_the_trip() {
-        let mut world = shared();
-        world.paint(40, 40, 5, Material::Fire);
-        world.step();
         let pour = Pour {
             tick: 7,
             nth: 2,
@@ -386,36 +366,52 @@ mod tests {
         };
         let mut message = update(9);
         push_pour(&mut message, &pour);
-        push_chunk(&mut message, &world, 1, 1);
-        push_digest(&mut message, 1, 1, world.digest(1, 1));
-        let (tick, records) = decode_update(&message).unwrap();
-        assert_eq!(tick, 9);
+        push_digest(&mut message, 64, 5);
+        let digest = Record::Digest {
+            first: 64,
+            digest: 5,
+        };
         assert_eq!(
-            records,
-            [
-                Record::Pour(pour),
-                Record::Chunk {
-                    column: 1,
-                    row: 1,
-                    awake: true,
-                    cells: world.exact(1, 1).collect(),
-                },
-                Record::Digest {
-                    column: 1,
-                    row: 1,
-                    digest: world.digest(1, 1),
-                },
-            ]
+            decode_update(&message),
+            Some((9, vec![Record::Pour(pour), digest]))
         );
         assert_eq!(decode_update(&hello()), None);
+    }
+
+    /// What lets a page join: from a snapshot it goes on exactly as the server.
+    #[test]
+    fn a_snapshot_runs_on_as_the_world_it_is_of() {
+        let pour = |world: &mut World| {
+            world.paint(900, 500, 8, Material::Water);
+            world.paint(960, 500, 6, Material::Lava);
+            world.paint(930, 540, 4, Material::Fire);
+            world.step();
+        };
+        let mut world = shared();
+        for _ in 0..200 {
+            pour(&mut world);
+        }
+        let bytes = snapshot(&world);
+        let mut copy = World::new(world.width(), world.height());
+        load_snapshot(&mut copy, &bytes).unwrap();
+        assert!(snapshot(&copy) == bytes);
+        for _ in 0..300 {
+            pour(&mut world);
+            pour(&mut copy);
+        }
+        assert!(snapshot(&copy) == snapshot(&world));
+        for first in (0..2048).step_by(64) {
+            assert_eq!(digest(&copy, first), digest(&world, first));
+        }
+        assert!(load_snapshot(&mut copy, &bytes[..bytes.len() - 1]).is_none());
     }
 
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 2);
-        assert_eq!(hello(), *b"v\x02");
-        assert_eq!(version_of(&hello()), Some(2));
+        assert_eq!(VERSION, 3);
+        assert_eq!(hello(), *b"v\x03");
+        assert_eq!(version_of(&hello()), Some(3));
         let paint = Request::Paint {
             x: 258,
             y: 3,
@@ -423,10 +419,6 @@ mod tests {
             material: Material::Lava,
         };
         assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 13]);
-        assert_eq!(
-            Request::Want { column: 1, row: 2 }.encode(),
-            [2, 1, 0, 2, 0]
-        );
         assert_eq!(Request::Reload.encode(), [3]);
         let mut message = update(258);
         push_pour(
@@ -440,19 +432,12 @@ mod tests {
                 material: Material::Sand,
             },
         );
-        push_digest(&mut message, 1, 2, 3);
+        push_digest(&mut message, 1, 3);
         assert_eq!(
             message,
             [
-                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 8, b'd', 1, 0, 2, 0, 3, 0,
-                0, 0
+                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 8, b'd', 1, 0, 3, 0, 0, 0
             ]
         );
-    }
-
-    #[test]
-    fn a_view_stays_in_the_world() {
-        assert_eq!(in_view(0, 0, VIEW).len(), 7 * 8);
-        assert_eq!(in_view(u16::MAX - 500, 0, VIEW), [] as [(u16, u16); 0]);
     }
 }

@@ -1,7 +1,7 @@
 //! The shared sandbox. One thread moves the world on, and one for each player
-//! takes their requests and sends them what changed in their view.
+//! takes their requests, sends them the world, and then what was poured in it.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Result, Write};
@@ -12,24 +12,29 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
 
-use sand_core::map::shared;
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use sand_core::map::{SHARED, shared};
 use sand_core::protocol::{
-    Pour, Request, hello, in_view, push_chunk, push_digest, push_pour, update,
+    CHECKED, Pour, Request, WORLD, digest, hello, push_digest, push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{CHUNK, Material, World};
+use sand_core::world::{Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Error, Message, WebSocket};
+use tungstenite::{Bytes, Error, Message, WebSocket};
 
 const PORT: u16 = 8081;
 const PLAYERS: usize = 16;
 const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
-/// How often a player is told what each changed chunk should look like.
-const CHECK_EVERY: Duration = Duration::from_millis(500);
-/// The ticks' worth of pours kept for players who haven't been sent them.
-const LOG_TICKS: u32 = 600;
+/// The ticks' worth of pours kept for players who haven't been sent them: more
+/// than it takes to send the world over a slow connection.
+const LOG_TICKS: u32 = 3600;
+/// A player who asks for the world again waits until this long after the last.
+const WORLD_EVERY: Duration = Duration::from_secs(5);
+/// A copy of the world this many ticks old is new enough to send again.
+const FRESH: u32 = 60;
 /// How often, at most, to log that ticks are running over.
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
@@ -44,14 +49,25 @@ const SILENCE: Duration = Duration::from_secs(30);
 
 type Shared = Arc<Mutex<Game>>;
 
-/// The world, the pours lately made in it for players to repeat, and each
-/// chunk's digest, to share between players until it changes.
+/// The world, and the pours lately made in it for players to repeat.
 struct Game {
     world: World,
     pours: VecDeque<Pour>,
     /// How many pours have been dropped from the front of `pours`.
     dropped: u64,
-    digests: HashMap<(u16, u16), (u64, u32)>,
+    /// The last copy made of the world, to share between players who join
+    /// together. It has a lock of its own, taken before the game's, so that only
+    /// one is made at a time, and ticks don't wait for it to be compressed.
+    copy: Arc<Mutex<Option<Snapshot>>>,
+}
+
+/// The world at one tick, as the message that sends it.
+#[derive(Clone)]
+struct Snapshot {
+    tick: u32,
+    /// How many pours had been made in it.
+    pours: u64,
+    message: Bytes,
 }
 
 impl Game {
@@ -60,7 +76,7 @@ impl Game {
             world,
             pours: VecDeque::new(),
             dropped: 0,
-            digests: HashMap::new(),
+            copy: Arc::default(),
         }
     }
 
@@ -83,75 +99,73 @@ impl Game {
         });
     }
 
-    fn digest(&mut self, at: (u16, u16)) -> u32 {
-        let (column, row) = (usize::from(at.0), usize::from(at.1));
-        let revision = self.world.revision(column, row);
-        let digest = || (revision, self.world.digest(column, row));
-        let kept = self.digests.entry(at).or_insert_with(digest);
-        if kept.0 != revision {
-            *kept = digest();
-        }
-        kept.1
+    fn all_pours(&self) -> u64 {
+        self.dropped + self.pours.len() as u64
     }
+}
+
+/// A copy of the world no more than `FRESH` ticks old.
+fn copy_of(game: &Shared) -> Result<Snapshot> {
+    let copy = Arc::clone(&lock(game).copy);
+    let mut last = copy.lock().unwrap_or_else(PoisonError::into_inner);
+    let (bytes, tick, pours) = {
+        let game = lock(game);
+        let tick = game.world.tick();
+        if let Some(last) = &*last
+            && tick.wrapping_sub(last.tick) <= FRESH
+            && last.pours >= game.dropped
+        {
+            return Ok(last.clone());
+        }
+        (snapshot(&game.world), tick, game.all_pours())
+    };
+    let mut gzip = GzEncoder::new(vec![WORLD], Compression::fast());
+    gzip.write_all(&bytes)?;
+    let new = Snapshot {
+        tick,
+        pours,
+        message: gzip.finish()?.into(),
+    };
+    *last = Some(new.clone());
+    Ok(new)
 }
 
 /// What a player has been sent.
 #[derive(Default)]
 struct Sent {
-    /// The chunks they have, each with the revision they last heard of.
-    chunks: HashMap<(u16, u16), u64>,
-    /// How many pours there had been.
+    /// How many pours, once they have the world.
     pours: Option<u64>,
+    /// The first chunk of the next digest.
+    next: u16,
+    /// When they were last sent the world.
+    world_at: Option<Instant>,
 }
 
 impl Sent {
-    /// The next update for a player looking at `view`, which covers `chunks`.
-    /// With `check`, it has a digest of each chunk that has changed.
-    fn update(&mut self, game: &mut Game, chunks: &[(u16, u16)], check: bool) -> Vec<u8> {
-        let mut message = update(game.world.tick());
-        let all = game.dropped + game.pours.len() as u64;
-        // A new player has nothing to pour into, and one who is very far behind
-        // starts again.
-        let seen = match self.pours {
-            Some(seen) if seen >= game.dropped => seen,
-            _ => {
-                self.chunks.clear();
-                all
+    /// The next message for a player: the world if they haven't got it, and
+    /// otherwise what happened since the last one. Nothing while they have to
+    /// wait for the world.
+    fn message(&mut self, game: &Shared) -> Result<Option<Bytes>> {
+        let dropped = lock(game).dropped;
+        let Some(seen) = self.pours.filter(|&seen| seen >= dropped) else {
+            if (self.world_at).is_some_and(|at| at.elapsed() < WORLD_EVERY) {
+                return Ok(None);
             }
+            let copy = copy_of(game)?;
+            (self.pours, self.world_at) = (Some(copy.pours), Some(Instant::now()));
+            return Ok(Some(copy.message));
         };
-        self.pours = Some(all);
-        let skip = usize::try_from(seen - game.dropped).unwrap_or(usize::MAX);
+        let game = lock(game);
+        let mut message = update(game.world.tick());
+        let skip = usize::try_from(seen.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
         for pour in game.pours.iter().skip(skip) {
-            if near(chunks, pour) {
-                push_pour(&mut message, pour);
-            }
+            push_pour(&mut message, pour);
         }
-        for &at in chunks {
-            let revision = game.world.revision(at.0.into(), at.1.into());
-            match self.chunks.get_mut(&at) {
-                None => {
-                    push_chunk(&mut message, &game.world, at.0, at.1);
-                    self.chunks.insert(at, revision);
-                }
-                Some(heard) if check && *heard != revision => {
-                    *heard = revision;
-                    push_digest(&mut message, at.0, at.1, game.digest(at));
-                }
-                Some(_) => {}
-            }
-        }
-        message
+        self.pours = Some(game.all_pours());
+        push_digest(&mut message, self.next, digest(&game.world, self.next));
+        self.next = (self.next + CHECKED) % (SHARED.0 * SHARED.1);
+        Ok(Some(message.into()))
     }
-}
-
-/// Whether a pour reaches any of `chunks`.
-fn near(chunks: &[(u16, u16)], pour: &Pour) -> bool {
-    let side = u16::try_from(CHUNK).unwrap_or(u16::MAX);
-    let reach = u16::from(pour.radius);
-    let span = |at: u16| at.saturating_sub(reach) / side..=at.saturating_add(reach) / side;
-    chunks
-        .iter()
-        .any(|&(column, row)| span(pour.x).contains(&column) && span(pour.y).contains(&row))
 }
 
 fn main() -> Result<()> {
@@ -396,9 +410,7 @@ fn accept(
 fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result<()> {
     socket.send(Message::binary(hello().to_vec()))?;
     let mut view = None;
-    let mut chunks = Vec::new();
     let mut sent = Sent::default();
-    let mut checked_at = Instant::now();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
     let (mut second, mut paints) = (Instant::now(), 0);
 
@@ -413,8 +425,6 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                         width,
                         height,
                     }) => {
-                        chunks = in_view(x, y, (width, height));
-                        sent.chunks.retain(|at, _| chunks.contains(at));
                         view = Some((x, y, width, height));
                     }
                     Some(Request::Paint {
@@ -434,10 +444,7 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                             }
                         }
                     }
-                    Some(Request::Want { column, row }) => {
-                        sent.chunks.remove(&(column, row));
-                    }
-                    Some(Request::Reload) => sent.chunks.clear(),
+                    Some(Request::Reload) => sent.pours = None,
                     None => {
                         eprintln!("dropping a player who sent nonsense");
                         return Ok(());
@@ -454,13 +461,12 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
 
         if view.is_some() && sent_at.elapsed() >= SEND_EVERY {
             sent_at = Instant::now();
-            let check = checked_at.elapsed() >= CHECK_EVERY;
-            if check {
-                checked_at = sent_at;
+            // Sent even with no pours: it says how far the world has got.
+            if let Some(message) = sent.message(world)? {
+                socket.send(Message::binary(message))?;
+                // Sending the world can take a while, with nothing read.
+                heard = heard.max(Instant::now());
             }
-            // Sent even with nothing in it: it says how far the world has got.
-            let message = sent.update(&mut lock(world), &chunks, check);
-            socket.send(Message::binary(message))?;
         }
     }
     Ok(())
@@ -468,19 +474,21 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use sand_core::protocol::{Record, Request, decode_update};
-    use sand_core::world::Material;
+    use flate2::read::GzDecoder;
+    use sand_core::protocol::{Record, Request, WORLD, decode_update, load_snapshot};
+    use sand_core::world::{Material, World};
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
 
     use sand_core::map::shared;
 
-    use super::{Game, Sent, allowed, open, serve, write};
+    use super::{Game, Sent, allowed, lock, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -545,50 +553,58 @@ mod tests {
         loop {
             assert!(started.elapsed() < Duration::from_secs(5), "no pour seen");
             let message = two.read().unwrap().into_data();
-            let records = decode_update(&message).map_or_else(Vec::new, |(_, records)| records);
-            // As a pour to repeat, or in the chunk, if it was made before the
-            // chunk was sent.
-            let seen = records.iter().any(|record| match record {
-                Record::Pour(pour) => (pour.x, pour.y) == (16, 16),
-                Record::Chunk { cells, .. } => cells.iter().any(|c| c.0 == Material::Wall),
-                Record::Digest { .. } => false,
-            });
+            // As a pour to repeat, or in the world, if it was made before that
+            // was copied.
+            let seen = if message.first() == Some(&WORLD) {
+                opened(&message).chunk(0, 0).any(|c| c.0 == Material::Wall)
+            } else {
+                let records = decode_update(&message).map_or_else(Vec::new, |(_, r)| r);
+                records.iter().any(
+                    |record| matches!(record, Record::Pour(pour) if (pour.x, pour.y) == (16, 16)),
+                )
+            };
             if seen {
                 break;
             }
         }
     }
 
-    /// What an update has, as `p`ours, `c`hunks and `d`igests.
-    fn kinds(message: &[u8]) -> String {
-        let (_, records) = decode_update(message).unwrap();
-        records
-            .iter()
-            .map(|record| match record {
-                Record::Pour(_) => 'p',
-                Record::Chunk { .. } => 'c',
-                Record::Digest { .. } => 'd',
-            })
-            .collect()
+    /// The world in a message that sends it.
+    fn opened(message: &[u8]) -> World {
+        let mut bytes = Vec::new();
+        GzDecoder::new(&message[1..])
+            .read_to_end(&mut bytes)
+            .unwrap();
+        let mut world = shared();
+        load_snapshot(&mut world, &bytes).unwrap();
+        world
     }
 
     #[test]
-    fn a_chunk_is_sent_once_and_then_checked() {
-        let mut game = Game::new(shared());
+    fn the_world_is_sent_once_and_then_what_happens() {
+        let game = Arc::new(Mutex::new(Game::new(shared())));
+        lock(&game).pour(100, 100, 3, Material::Wall);
         let mut sent = Sent::default();
-        let view = [(0, 0), (1, 0)];
-        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "cc");
-        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "");
-        // A pour is repeated by the player, and the chunk it changed is checked
-        // when that is due.
-        game.pour(16, 16, 3, Material::Wall);
-        game.pour(900, 900, 3, Material::Wall);
-        assert_eq!(kinds(&sent.update(&mut game, &view, false)), "p");
-        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "d");
-        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "");
-        // Asking for one again gets the chunk.
-        sent.chunks.remove(&(1, 0));
-        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "c");
+        let first = sent.message(&game).unwrap().unwrap();
+        assert!(opened(&first).chunk(3, 3).any(|c| c.0 == Material::Wall));
+        // Only pours made since are told of, wherever they are.
+        lock(&game).world.step();
+        lock(&game).pour(1900, 900, 3, Material::Wall);
+        let next = sent.message(&game).unwrap().unwrap();
+        let (tick, records) = decode_update(&next).unwrap();
+        assert_eq!(tick, 1);
+        assert!(matches!(
+            records[..],
+            [Record::Pour(pour), Record::Digest { first: 0, .. }] if pour.x == 1900
+        ));
+        // Asking for the world again has to wait.
+        sent.pours = None;
+        assert_eq!(sent.message(&game).unwrap(), None);
+        // Another player soon after gets the same copy, and what came after it.
+        let mut other = Sent::default();
+        assert_eq!(other.message(&game).unwrap().unwrap(), first);
+        let (_, records) = decode_update(&other.message(&game).unwrap().unwrap()).unwrap();
+        assert!(matches!(records[0], Record::Pour(pour) if pour.x == 1900));
     }
 
     #[test]

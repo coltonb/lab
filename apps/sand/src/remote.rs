@@ -1,30 +1,37 @@
-//! The shared world, as this page runs it: its own copy of the chunks around the
-//! view, moved on by the same rules as the server's, a little behind it. The
-//! server says what was poured on which tick, and puts right any chunk that has
-//! come out different.
+//! The shared world, as this page runs it: its own copy of all of it, moved on
+//! by the same rules as the server's, a little behind it. The server sends it
+//! once, and then what was poured on which tick. Digests of it show if the copy
+//! has come out different, and then it is sent again.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use sand_core::map::SHARED;
 use sand_core::protocol::{
-    MAX_RADIUS, Pour, Record, Request, START, VERSION, VIEW, decode_update, in_view, version_of,
+    MAX_RADIUS, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_update, digest,
+    load_snapshot, version_of,
 };
 use sand_core::world::{CHUNK, Chunk, Material, World, pixel};
 
 use crate::place::Place;
 
-/// Further behind the server than this many ticks, catch up at once, so that a
-/// page drawing slowly still keeps up.
+/// Further behind the server than this many ticks, run several for one to catch
+/// up, but no more than `AT_ONCE`, so that the page still draws.
 const AHEAD: u32 = 12;
-/// Further behind than this, as after the page was hidden, start again from the
-/// server's copy.
-const LOST: u32 = 180;
+const AT_ONCE: u32 = 8;
+/// Further behind than this, as after the page was hidden, running the ticks
+/// between would take too long, so ask for the world again.
+const LOST: u32 = 1800;
+/// If it falls this many ticks further behind while catching up, the device can't
+/// run the world as fast as the server does, and gives up. A backlog that arrives
+/// all at once, as after the page was hidden, doesn't grow like that.
+const TOO_SLOW: u32 = 600;
 
 /// What the server said of one tick.
 struct Update {
     tick: u32,
     pours: VecDeque<Pour>,
-    records: Vec<Record>,
+    /// The digest of some of the chunks, and the first of them.
+    digest: Option<(u16, u32)>,
 }
 
 pub struct Remote {
@@ -32,50 +39,54 @@ pub struct Remote {
     camera: (u16, u16),
     /// The size of the view, in cells.
     size: (u16, u16),
-    /// All of the shared world's grid, of which only the chunks in `loaded` are
-    /// as the server has them. The rest are walls.
     world: World,
-    loaded: HashSet<(u16, u16)>,
     /// Updates that the world hasn't got to yet.
     queue: VecDeque<Update>,
-    /// Whether the world is counting ticks with the server.
+    /// Whether the world has ever arrived.
+    arrived: bool,
+    /// Whether it is the server's: false while it is asked for again.
     synced: bool,
-    /// Chunks asked for again, which haven't arrived.
-    wanted: HashSet<(u16, u16)>,
-    outbox: VecDeque<Vec<u8>>,
+    /// How many times it has had to be asked for again.
+    again: u32,
+    /// How far behind it was when it last started to catch up.
+    lagging_from: Option<u32>,
+    gave_up: bool,
+    outbox: Option<Vec<u8>>,
     /// What the server speaks, once it has said anything.
     version: Option<u8>,
 }
 
-/// A chunk not heard of: walls, so that nothing goes into it. Each cell's grain
-/// is from its place, and moves with it from then on.
-fn unheard((column, row): (u16, u16)) -> Chunk {
-    Chunk::generate(|x, y| {
-        let x = usize::from(column) * CHUNK + x;
-        let y = usize::from(row) * CHUNK + y;
-        let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
-        (Material::Wall, shade)
-    })
+/// A world of the shared one's size, with each cell's grain from its place, to
+/// move with it from then on.
+fn blank() -> World {
+    let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
+    for row in 0..usize::from(SHARED.1) {
+        for column in 0..usize::from(SHARED.0) {
+            let chunk = Chunk::generate(|x, y| {
+                let (x, y) = (column * CHUNK + x, row * CHUNK + y);
+                let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
+                (Material::Empty, shade)
+            });
+            world.put(column, row, &chunk, false);
+        }
+    }
+    world
 }
 
 impl Remote {
     /// A view of `size`, around where everyone starts.
     pub fn new(size: (u16, u16)) -> Self {
-        let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
-        for row in 0..SHARED.1 {
-            for column in 0..SHARED.0 {
-                world.put(column.into(), row.into(), &unheard((column, row)), false);
-            }
-        }
         let mut remote = Self {
             camera: START,
             size: VIEW,
-            world,
-            loaded: HashSet::new(),
+            world: blank(),
             queue: VecDeque::new(),
+            arrived: false,
             synced: false,
-            wanted: HashSet::new(),
-            outbox: VecDeque::new(),
+            again: 0,
+            lagging_from: None,
+            gave_up: false,
+            outbox: None,
             version: None,
         };
         remote.resize(size);
@@ -92,15 +103,6 @@ impl Remote {
             height: self.size.1,
         }
         .encode()
-    }
-
-    fn near(&self) -> Vec<(u16, u16)> {
-        in_view(self.camera.0, self.camera.1, self.size)
-    }
-
-    fn unload(&mut self, at: (u16, u16)) {
-        self.world
-            .put(at.0.into(), at.1.into(), &unheard(at), false);
     }
 
     /// Make the pours that are due, and take in the updates that the world has
@@ -120,50 +122,21 @@ impl Remote {
             if update.tick > now {
                 return;
             }
-            let records = std::mem::take(&mut update.records);
+            let wrong =
+                (update.digest).is_some_and(|(first, theirs)| digest(&self.world, first) != theirs);
             self.queue.pop_front();
-            self.take_in(records);
-        }
-    }
-
-    fn take_in(&mut self, records: Vec<Record>) {
-        let near: HashSet<_> = self.near().into_iter().collect();
-        for record in records {
-            match record {
-                Record::Chunk {
-                    column,
-                    row,
-                    awake,
-                    cells,
-                } if near.contains(&(column, row)) => {
-                    self.world
-                        .load_exact(column.into(), row.into(), &cells, awake);
-                    self.loaded.insert((column, row));
-                    self.wanted.remove(&(column, row));
-                }
-                Record::Digest {
-                    column,
-                    row,
-                    digest,
-                } if self.loaded.contains(&(column, row))
-                    && self.world.digest(column.into(), row.into()) != digest
-                    && self.wanted.insert((column, row)) =>
-                {
-                    self.outbox
-                        .push_back(Request::Want { column, row }.encode());
-                }
-                _ => {}
+            if wrong {
+                self.start_again();
             }
         }
     }
 
-    /// Forget what is queued, and ask for everything afresh. What is on show
-    /// stays until it arrives.
+    /// Ask for the world again. What is on show stays until it arrives.
     fn start_again(&mut self) {
         self.queue.clear();
-        self.wanted.clear();
         self.synced = false;
-        self.outbox.push_back(Request::Reload.encode());
+        self.again += 1;
+        self.outbox = Some(Request::Reload.encode());
     }
 }
 
@@ -186,19 +159,6 @@ impl Place for Remote {
             moved(self.camera.0, dx, SHARED.0, self.size.0),
             moved(self.camera.1, dy, SHARED.1, self.size.1),
         );
-        // The server forgets the same ones, and sends them again if they return.
-        let near = self.near();
-        let gone: Vec<_> = self
-            .loaded
-            .iter()
-            .copied()
-            .filter(|at| !near.contains(at))
-            .collect();
-        for at in gone {
-            self.loaded.remove(&at);
-            self.unload(at);
-        }
-        self.wanted.retain(|at| near.contains(at));
     }
 
     /// The server does the pouring, and says when.
@@ -220,27 +180,35 @@ impl Place for Remote {
     /// Run a tick, if the server is known to have got that far.
     fn step(&mut self) {
         if !self.synced {
-            let Some(first) = self.queue.front() else {
-                return;
-            };
-            self.world.set_tick(first.tick);
-            self.synced = true;
+            return;
         }
         self.apply();
         let behind = self
             .queue
             .back()
             .map_or(0, |last| last.tick.saturating_sub(self.world.tick()));
+        if behind <= AHEAD {
+            self.lagging_from = None;
+        } else if behind > *self.lagging_from.get_or_insert(behind) + TOO_SLOW {
+            (self.gave_up, self.synced) = (true, false);
+            self.queue.clear();
+            return;
+        }
         if behind > LOST {
+            self.lagging_from = None;
             self.start_again();
             return;
         }
         let ticks = if behind > AHEAD {
-            behind - AHEAD / 2
+            (behind - AHEAD / 2).min(AT_ONCE)
         } else {
             behind.min(1)
         };
         for _ in 0..ticks {
+            // A digest may find the copy wrong on the way.
+            if !self.synced {
+                return;
+            }
             self.world.step();
             self.apply();
         }
@@ -251,7 +219,7 @@ impl Place for Remote {
     }
 
     fn outbox(&mut self) -> Option<Vec<u8>> {
-        self.outbox.pop_front()
+        self.outbox.take()
     }
 
     fn receive(&mut self, message: &[u8]) -> bool {
@@ -263,46 +231,58 @@ impl Place for Remote {
         if version != VERSION {
             return first;
         }
-        if let Some((tick, mut records)) = decode_update(message) {
-            let mut pours = VecDeque::new();
-            records.retain(|record| match record {
-                Record::Pour(pour) => {
-                    pours.push_back(*pour);
-                    false
-                }
-                _ => true,
-            });
-            self.queue.push_back(Update {
+        if let Some((&WORLD, bytes)) = message.split_first() {
+            // It comes after all that was said before it was copied.
+            self.queue.clear();
+            self.synced = load_snapshot(&mut self.world, bytes).is_some();
+            self.arrived |= self.synced;
+            if !self.synced {
+                self.start_again();
+            }
+        } else if self.synced
+            && let Some((tick, records)) = decode_update(message)
+        {
+            let mut update = Update {
                 tick,
-                pours,
-                records,
-            });
+                pours: VecDeque::new(),
+                digest: None,
+            };
+            for record in records {
+                match record {
+                    Record::Pour(pour) => update.pours.push_back(pour),
+                    Record::Digest { first, digest } => update.digest = Some((first, digest)),
+                }
+            }
+            self.queue.push_back(update);
         }
         false
     }
 
+    fn too_slow(&self) -> bool {
+        self.gave_up
+    }
+
+    fn ticks(&self) -> u32 {
+        self.world.tick()
+    }
+
     fn status(&self) -> String {
         let (x, y) = self.camera;
-        format!("Shared world, at {x}, {y}.")
+        format!(
+            "Shared world, at {x}, {y}, {} chunks awake, fetched again {} times.",
+            self.world.awake(),
+            self.again
+        )
     }
 
     fn pixels(&self, pixels: &mut [u8]) {
-        let (x, y) = (usize::from(self.camera.0), usize::from(self.camera.1));
-        let width = usize::from(self.size.0);
-        self.world.view(x, y, width, pixels);
-        // Not heard of yet: empty, at room temperature.
-        let empty = pixel(Material::Empty as u8, 0, 20.0);
-        for (column, row) in self.near() {
-            if self.loaded.contains(&(column, row)) {
-                continue;
-            }
-            let (left, top) = (usize::from(column) * CHUNK, usize::from(row) * CHUNK);
-            let pixels = pixels.as_chunks_mut::<4>().0;
-            for down in top.max(y)..(top + CHUNK).min(y + pixels.len() / width) {
-                for across in left.max(x)..(left + CHUNK).min(x + width) {
-                    pixels[(down - y) * width + across - x] = empty;
-                }
-            }
+        if self.arrived {
+            let (x, y) = (usize::from(self.camera.0), usize::from(self.camera.1));
+            self.world.view(x, y, self.size.0.into(), pixels);
+        } else {
+            // Empty, at room temperature.
+            let empty = pixel(Material::Empty as u8, 0, 20.0);
+            pixels.as_chunks_mut::<4>().0.fill(empty);
         }
     }
 }
@@ -311,27 +291,18 @@ impl Place for Remote {
 mod tests {
     use sand_core::map::shared;
     use sand_core::protocol::{
-        Pour, Request, START, VIEW, hello, in_view, push_chunk, push_digest, push_pour, update,
+        Pour, Request, START, VIEW, WORLD, digest, hello, push_digest, push_pour, snapshot, update,
     };
     use sand_core::world::{Material, World};
 
     use super::Remote;
     use crate::place::Place;
 
-    /// The server's side: an update with the chunks of the first view.
-    fn first(world: &World) -> Vec<u8> {
-        let mut message = update(world.tick());
-        for (column, row) in in_view(START.0, START.1, VIEW) {
-            push_chunk(&mut message, world, column, row);
-        }
-        message
-    }
-
+    /// The server's first messages, as the page's script passes them on.
     fn joined(world: &World) -> Remote {
         let mut remote = Remote::new(VIEW);
         remote.receive(&hello());
-        remote.receive(&first(world));
-        remote.step();
+        remote.receive(&[&[WORLD][..], &snapshot(world)].concat());
         remote
     }
 
@@ -349,8 +320,8 @@ mod tests {
     }
 
     /// Pour into the server's world, and tell of it as the server does.
-    fn pour(world: &mut World, message: &mut Vec<u8>) {
-        let (x, y) = (START.0 + 100, START.1 + 20);
+    fn pour(world: &mut World, x: u16, message: &mut Vec<u8>) {
+        let y = START.1 + 20;
         let nth = world.paint(x.into(), y.into(), 6, Material::Water);
         push_pour(
             message,
@@ -369,68 +340,87 @@ mod tests {
     fn runs_on_as_the_server_does() {
         let mut world = shared();
         let mut remote = joined(&world);
-        // Ten updates, three ticks apart, with a pour before each tick.
-        for _ in 0..10 {
+        // Ten updates, three ticks apart, with pours in and far out of view.
+        for turn in 0..10 {
             let mut records = Vec::new();
             for _ in 0..3 {
-                pour(&mut world, &mut records);
+                pour(&mut world, START.0 + 100, &mut records);
+                pour(&mut world, 40, &mut records);
                 world.step();
             }
             let mut message = update(world.tick());
             message.extend(records);
+            push_digest(&mut message, turn * 64, digest(&world, turn * 64));
             remote.receive(&message);
         }
         for _ in 0..30 {
             remote.step();
         }
+        assert!(snapshot(&remote.world) == snapshot(&world));
         let (got, want) = views(&remote, &world);
         assert!(got == want);
         assert!(got.contains(&(Material::Water as u8)));
         // And no further than the server has said.
         assert_eq!(remote.world.tick(), world.tick());
+        assert_eq!(remote.outbox(), None);
     }
 
     #[test]
-    fn asks_again_for_a_chunk_that_is_not_the_same() {
+    fn asks_for_the_world_again_if_its_copy_is_not_the_same() {
         let mut world = shared();
         let mut remote = joined(&world);
-        assert_eq!(remote.outbox(), None);
-        let (column, row) = (START.0 / 32 + 1, START.1 / 32 + 1);
-        world.paint(
-            i32::from(column) * 32 + 16,
-            i32::from(row) * 32 + 16,
-            3,
-            Material::Wall,
-        );
+        world.paint(16, 16, 3, Material::Wall);
         let mut message = update(0);
-        let digest = world.digest(column.into(), row.into());
-        push_digest(&mut message, column, row, digest);
-        // Told twice, asked once.
-        remote.receive(&message);
+        push_digest(&mut message, 0, digest(&world, 0));
         remote.receive(&message);
         remote.step();
-        assert_eq!(
-            remote.outbox(),
-            Some(Request::Want { column, row }.encode())
-        );
-        assert_eq!(remote.outbox(), None);
+        assert_eq!(remote.outbox(), Some(Request::Reload.encode()));
+        // What was said before it arrives is of no use.
+        remote.receive(&update(3));
+        remote.step();
+        assert_eq!(remote.world.tick(), 0);
 
-        let mut message = update(0);
-        push_chunk(&mut message, &world, column, row);
-        remote.receive(&message);
+        remote.receive(&[&[WORLD][..], &snapshot(&world)].concat());
+        assert!(snapshot(&remote.world) == snapshot(&world));
+        assert_eq!(remote.outbox(), None);
+    }
+
+    #[test]
+    fn catches_up_a_bit_at_a_time() {
+        let mut remote = joined(&shared());
+        remote.receive(&update(100));
         remote.step();
-        let (got, want) = views(&remote, &world);
-        assert!(got == want);
+        assert_eq!(remote.world.tick(), 8);
+        for _ in 0..100 {
+            remote.step();
+        }
+        assert_eq!(remote.world.tick(), 100);
+        assert_eq!(remote.outbox(), None);
+    }
+
+    #[test]
+    fn gives_up_if_it_keeps_falling_behind() {
+        let mut remote = joined(&shared());
+        // The server gets further ahead than a step catches up, over and over.
+        for turn in 1..200 {
+            remote.receive(&update(turn * 20));
+            remote.step();
+        }
+        assert!(remote.too_slow());
+        // It doesn't ask for anything more.
+        assert_eq!(remote.outbox(), None);
     }
 
     #[test]
     fn starts_again_when_far_behind() {
         let mut remote = joined(&shared());
-        remote.receive(&update(1000));
+        remote.receive(&update(10_000));
         remote.step();
         assert_eq!(remote.outbox(), Some(Request::Reload.encode()));
+        assert!(!remote.too_slow());
         // Still showing what it had.
-        assert!(!remote.loaded.is_empty());
+        let (got, want) = views(&remote, &shared());
+        assert!(got == want);
     }
 
     #[test]

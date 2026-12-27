@@ -1,5 +1,7 @@
 # Pages run the shared sandbox themselves
 
+Superseded by [pages run the whole shared world](2026-12-27-pages-run-the-whole-shared-world.md).
+
 ## Context
 
 The server of the shared sandbox sent every changed chunk about 20 times a

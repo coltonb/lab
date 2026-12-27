@@ -59,6 +59,10 @@ impl Place for Solo {
         false
     }
 
+    fn ticks(&self) -> u32 {
+        self.map.world.tick()
+    }
+
     fn status(&self) -> String {
         let (x, y) = self.map.camera();
         let chunks = self.map.world.width() * self.map.world.height() / (CHUNK * CHUNK);

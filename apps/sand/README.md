@@ -22,14 +22,15 @@ so review any dependency as closely as one of that page's.
 **Play online** connects to `wss://lab.coltonb.net/sand`, which
 [nginx on `lab`](../../deploy/hosts/lab/nginx/default.conf) passes to the server.
 [`server/`](server/src/main.rs) simulates one world, smaller than the solo one.
-The page runs the same simulation on the chunks around its view, a little behind
-the server, so it moves as smoothly as the solo world
+The page gets all of it when it joins, then runs the same simulation a little
+behind the server, so it moves as smoothly as the solo world
 ([`src/remote.rs`](src/remote.rs)). Over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs), the server says how far it has
-got, what was poured on which tick, and now and then a digest of each changed
-chunk. A page whose copy has another digest asks for the chunk again. Random
-numbers come from the tick and the cell, so that part of the world gets the same
-ones as the whole.
+got and what was poured on which tick, with a digest of a few chunks each time. A
+page whose copy has another digest gets the world again. Random numbers come from
+the tick and the cell, so that a copy gets the same ones. The menu says how long
+a tick takes the device. One
+that can't keep up with the server leaves the shared world.
 
 A change to how the world is simulated has to raise the protocol's `VERSION` too,
 or old and new will keep correcting each other.

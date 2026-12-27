@@ -350,8 +350,6 @@ pub struct World {
     woken: Vec<bool>,
     /// Chunks that are no longer as they were generated.
     touched: Vec<bool>,
-    /// Counts up whenever a chunk may have changed.
-    revisions: Vec<u64>,
     tick: u32,
     /// The cell that random numbers are being drawn for, and which draw is
     /// next. See `random`.
@@ -374,7 +372,6 @@ impl World {
             awake: vec![false; chunks],
             woken: vec![false; chunks],
             touched: vec![false; chunks],
-            revisions: vec![0; chunks],
             tick: 0,
             stream: 0,
             draw: 0,
@@ -410,7 +407,6 @@ impl World {
             for column in x.saturating_sub(1) / CHUNK..=(x + 1).min(self.width - 1) / CHUNK {
                 self.woken[row * across + column] = true;
                 self.touched[row * across + column] = true;
-                self.revisions[row * across + column] += 1;
             }
         }
     }
@@ -432,13 +428,6 @@ impl World {
     #[must_use]
     pub fn is_awake(&self, column: usize, row: usize) -> bool {
         self.woken[row * self.across() + column]
-    }
-
-    /// A number that changes whenever anything in a chunk might have, so that
-    /// what was made from it can be kept until then.
-    #[must_use]
-    pub fn revision(&self, column: usize, row: usize) -> u64 {
-        self.revisions[row * self.across() + column]
     }
 
     /// How many ticks have passed.
@@ -479,7 +468,6 @@ impl World {
         let index = row * self.across() + column;
         self.woken[index] = awake;
         self.touched[index] = true;
-        self.revisions[index] += 1;
     }
 
     /// The same for two chunks that `exact` and `is_awake` say are alike.
@@ -504,7 +492,6 @@ impl World {
         let index = row * self.across() + column;
         self.woken[index] = awake;
         self.touched[index] = true;
-        self.revisions[index] += 1;
     }
 
     /// Copy a chunk out, if it has changed since it was generated.
@@ -527,7 +514,6 @@ impl World {
         let index = row * self.across() + column;
         self.woken[index] = chunk.awake;
         self.touched[index] = touched;
-        self.revisions[index] += 1;
     }
 
     /// Draw random numbers for `at`, starting from the `draw`th.
@@ -640,10 +626,6 @@ impl World {
         self.pours = 0;
         std::mem::swap(&mut self.awake, &mut self.woken);
         self.woken.fill(false);
-        // An awake chunk's temperatures can change without waking it again.
-        for (revision, &awake) in self.revisions.iter_mut().zip(&self.awake) {
-            *revision += u64::from(awake);
-        }
         self.conduct();
         // From the bottom up, so that a column falls together. The sideways
         // order alternates, so that nothing drifts one way.
@@ -898,7 +880,7 @@ pub fn pixel(material: u8, shade: u8, temperature: f32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::Material::{Empty, Fire, Glass, Sand, Steam, Stone, Wall, Water, Wood};
-    use super::{CHUNK, Material, World};
+    use super::{Material, World};
 
     /// A world with one cell of each, stacked at the top of a column.
     fn column(height: usize, materials: &[Material]) -> World {
@@ -972,32 +954,6 @@ mod tests {
     }
 
     #[test]
-    fn a_chunk_that_changes_gets_a_new_revision() {
-        let mut world = World::new(96, 96);
-        world.paint(48, 10, 8, Water);
-        world.paint(30, 40, 6, Material::Lava);
-        world.paint(60, 50, 6, Wood);
-        world.paint(60, 60, 4, Fire);
-        let look = |world: &World| {
-            (0..9)
-                .map(|at| {
-                    let cells: Vec<_> = world.chunk(at % 3, at / 3).collect();
-                    (world.revision(at % 3, at / 3), cells)
-                })
-                .collect::<Vec<_>>()
-        };
-        let mut before = look(&world);
-        for tick in 0..600 {
-            world.step();
-            let now = look(&world);
-            for (at, (old, new)) in before.iter().zip(&now).enumerate() {
-                assert!(old.0 != new.0 || old.1 == new.1, "chunk {at}, tick {tick}");
-            }
-            before = now;
-        }
-    }
-
-    #[test]
     fn hot_rock_cools() {
         let mut world = World::new(64, 64);
         world.paint(32, 32, 20, Stone);
@@ -1047,35 +1003,6 @@ mod tests {
             world.step();
         }
         assert!(count(&world, Wood) < wood / 2, "{}", count(&world, Wood));
-    }
-
-    /// What a copy of part of a world is for: it has the chunks around a view,
-    /// with walls beyond them, and is given the same pours.
-    #[test]
-    fn part_of_a_world_stays_in_step() {
-        const ACROSS: usize = 12;
-        let mut whole = World::new(ACROSS * CHUNK, ACROSS * CHUNK);
-        let mut part = World::new(ACROSS * CHUNK, ACROSS * CHUNK);
-        let wall = [(Wall, 0, 20.0); CHUNK * CHUNK];
-        for at in 0..ACROSS * ACROSS {
-            let (column, row) = (at % ACROSS, at / ACROSS);
-            if !((3..9).contains(&column) && (3..9).contains(&row)) {
-                part.load_exact(column, row, &wall, false);
-            }
-        }
-        for tick in 0..300 {
-            for world in [&mut whole, &mut part] {
-                world.paint(170 + tick % 40, 150, 6, Water);
-                world.paint(215, 150, 5, Material::Lava);
-                world.paint(195, 200, 3, Fire);
-                world.step();
-            }
-            // The middle of it has felt nothing of the edges yet.
-            if tick < 60 {
-                assert_eq!(whole.digest(5, 5), part.digest(5, 5), "tick {tick}");
-                assert_eq!(whole.digest(6, 5), part.digest(6, 5), "tick {tick}");
-            }
-        }
     }
 
     #[test]

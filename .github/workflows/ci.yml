@@ -5,25 +5,20 @@ name: ci
 on:
   pull_request:
     # `edited` so that fixing a pull request title runs the check again. It also
-    # fires when only the description changes, and then every job skips: see the
-    # `if` on each.
+    # fires when only the description changes. Run everything then too: GitHub
+    # may only count the newest run, so it can't skip.
     types: [opened, edited, reopened, synchronize]
 
 permissions:
   contents: read
 
-# A newer run of a pull request cancels the older one. A run for a description
-# edit does nothing, so it gets a group of its own and cancels none.
+# A newer run of a pull request cancels the older one.
 concurrency:
-  group: >-
-    ci-${{ github.event.pull_request.number || github.ref }}-${{
-    github.event.action == 'edited' && !github.event.changes.title &&
-    !github.event.changes.base && github.run_id || 'checks' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-adonis:
-    if: &changed github.event.action != 'edited' || github.event.changes.title || github.event.changes.base
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     steps:
@@ -33,7 +28,6 @@ jobs:
       - run: docker build -f apps/adonis/Dockerfile .
 
   build-sand-server:
-    if: *changed
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     steps:
@@ -44,13 +38,11 @@ jobs:
 
   # Everything `just check` covers: see check.yml.
   check:
-    if: *changed
     uses: ./.github/workflows/check.yml
 
   # Installs every tool from scratch, so that its checksum and build attestation
   # are checked here even where an agent session cannot check the attestation.
   verify-tool-installs:
-    if: *changed
     strategy:
       # A failed download on one should not cancel the other.
       fail-fast: false
@@ -77,7 +69,6 @@ jobs:
           /opt/lab/oci-cli/bin/oci --version
 
   check-pr-title:
-    if: *changed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,12 +81,9 @@ jobs:
 
   # The only required status check. List every job above in `needs`.
   required:
-    # For a description edit, another name, so that the result of the run that
-    # checked this commit stands. A skipped `required` would count as passing.
-    name: >-
-      ${{ (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base) && 'required' || 'description edit' }}
+    name: required
     # Without always() a failed job would skip this one, which counts as passing.
-    if: always() && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)
+    if: always()
     needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     steps:
@@ -112,7 +100,7 @@ jobs:
   # which leaves time to get a runner and for `required`. Not in `required`: it
   # fails the pull request's checks without blocking the merge.
   time-budget:
-    if: always() && (github.event.action != 'edited' || github.event.changes.title || github.event.changes.base)
+    if: always()
     needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     permissions:

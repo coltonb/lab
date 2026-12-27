@@ -53,6 +53,16 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.locator("[data-pick=metal]").click();
   await phone.locator("#open-menu").click();
   await ui.shot(phone, "phone-menu");
+  // Keep hold of the connection, to drop it later.
+  await phone.evaluate(() => {
+    const Real = WebSocket;
+    window.WebSocket = class extends Real {
+      constructor(url: string | URL) {
+        super(url);
+        Object.assign(window, { socket: this });
+      }
+    };
+  });
   await phone.locator("#switch").click();
   await phone.locator("#mode", { hasText: "Online" }).waitFor();
 
@@ -86,4 +96,25 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     !before.equals(await desktop.screenshot({ clip: sky })),
     "the other player saw nothing",
   );
+
+  // A lost connection, and coming back to a page that was away, both resync.
+  const online = () => phone.locator("#mode", { hasText: "Online" }).waitFor();
+  let connected = phone.waitForEvent("websocket");
+  await phone.evaluate(() => (window as unknown as { socket: WebSocket }).socket.close());
+  await connected;
+  await online();
+
+  const hide = (hidden: boolean) =>
+    phone.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  connected = phone.waitForEvent("websocket");
+  await hide(true);
+  await wait(5500);
+  await hide(false);
+  await connected;
+  await online();
+  await wait(1000);
+  await ui.shot(phone, "phone-back");
 });

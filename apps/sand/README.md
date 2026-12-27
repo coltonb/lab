@@ -32,6 +32,10 @@ the tick and the cell, so that a copy gets the same ones. The menu says how long
 a tick takes the device. One
 that can't keep up with the server leaves the shared world.
 
+A page that loses its connection, or was hidden for more than a few seconds,
+connects again and gets the world afresh. It goes back to its own world only if
+the server stays out of reach.
+
 A change to how the world is simulated has to raise the protocol's `VERSION` too,
 or old and new will keep correcting each other.
 

@@ -86,12 +86,17 @@ impl Sandbox {
         self.look()
     }
 
-    /// Show the shared world. Returns the first message to send the server.
-    pub fn join(&mut self) -> Vec<u8> {
-        let remote = Remote::new(self.size);
-        let message = remote.join_message();
-        self.remote = Some(remote);
-        message
+    /// Show the shared world. Once connected, send the server `look`.
+    pub fn join(&mut self) {
+        self.remote = Some(Remote::new(self.size));
+    }
+
+    /// Get ready for a new connection to the shared world, keeping the view and
+    /// what is on show.
+    pub fn rejoin(&mut self) {
+        if let Some(remote) = &mut self.remote {
+            remote.rejoin();
+        }
     }
 
     /// Go back to this page's own world.

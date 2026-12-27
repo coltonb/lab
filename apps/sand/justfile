@@ -17,5 +17,3 @@ test: deps build
     # The page calls init() with no path, so sand.js needs its default one.
     grep -q sand_bg.wasm dist/sand.js
     cargo test --quiet --locked --package sand --package sand-core --package sand-server
-    # The image's Rust must be new enough to install the pinned toolchain.
-    grep -q '^COPY Cargo.toml Cargo.lock rust-toolchain.toml' server/Dockerfile

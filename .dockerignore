@@ -13,4 +13,7 @@
 !apps/sand/**
 !tools/wasm-bindgen
 !tools/wasm-bindgen/**
+# The page, which the server's image doesn't need.
+apps/sand/web
 apps/sand/dist
+apps/sand/node_modules

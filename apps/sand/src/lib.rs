@@ -1,6 +1,8 @@
 //! A falling-sand toy with heat, in an endless world. `world` and `map` are the
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
+mod art;
+mod icon;
 mod place;
 mod plan;
 mod remote;
@@ -226,6 +228,24 @@ impl Sandbox {
     #[must_use]
     pub fn status(&self) -> String {
         self.place().status()
+    }
+
+    /// Draw the icon of a machine in the canvas's bottom left corner, `icon_side`
+    /// cells each way, moved on by `steps`. Copy it before the next `draw`.
+    ///
+    /// # Errors
+    ///
+    /// If there is no machine of that name, or the GPU rejects the cells.
+    pub fn draw_icon(&self, material: &str, steps: u32) -> Result<(), JsError> {
+        let cells =
+            icon::scene(named(material)?, steps).ok_or_else(|| JsError::new("that has no icon"))?;
+        self.screen.draw_icon(&cells, icon::SIDE, steps)
+    }
+
+    /// The cells across an icon.
+    #[must_use]
+    pub fn icon_side() -> u16 {
+        u16::try_from(icon::SIDE).unwrap_or_default()
     }
 
     /// Draw the materials, or with `heat` their temperatures, and with `grid`

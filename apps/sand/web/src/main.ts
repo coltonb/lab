@@ -1,8 +1,9 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
 import init, { Sandbox } from "./sand.js";
 
-import { disk, speckle } from "./cells.ts";
+import { disk, hammer, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
+import { drawIcon, hasIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
 import { Timing } from "./timing.ts";
@@ -87,6 +88,25 @@ async function main() {
     canvas.style.transform = transform;
   }
 
+  /** The canvases of the build menu's icons, by what each shows. */
+  const icons = new Map<string, HTMLCanvasElement>();
+  const builder = element("builder", HTMLDialogElement);
+  /** How far the machines in the icons have moved, ten steps a second. */
+  const steps = () => Math.floor(performance.now() / 100);
+
+  /** What stands for a thing to pick: in its menu, or small on the toolbar. */
+  function swatch(material: string, small = false): Element {
+    if (hasIcon(material)) {
+      const icon = document.createElement("canvas");
+      icon.className = "icon";
+      drawIcon(sandbox, canvas, icon, material, 0, small);
+      if (!small) icons.set(material, icon);
+      return icon;
+    }
+    if (material === "deconstruct") return hammer();
+    return speckle(material);
+  }
+
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
   /** What was last picked from each menu, by its dialog's id. */
@@ -112,7 +132,7 @@ async function main() {
     for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
       const cell = document.createElement("span");
       cell.className = "cell";
-      cell.append(speckle(button.dataset["pick"] ?? ""));
+      cell.append(swatch(button.dataset["pick"] ?? ""));
       button.prepend(cell);
       button.addEventListener("click", () => {
         picked.set(id, button);
@@ -124,7 +144,7 @@ async function main() {
         const material = button.dataset["pick"] ?? "";
         if (cell) {
           cell.dataset["material"] = material;
-          cell.replaceChildren(speckle(material));
+          cell.replaceChildren(swatch(material, true));
         }
         // An icon says nothing to a screen reader, so the label does.
         menu.ariaLabel = `${name}: ${button.textContent}`;
@@ -233,6 +253,10 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
+    // Before the world, which draws over where they are drawn.
+    if (builder.open) {
+      for (const [material, icon] of icons) drawIcon(sandbox, canvas, icon, material, steps());
+    }
     sandbox.draw(pressed(heat), building());
     requestAnimationFrame(frame);
   }

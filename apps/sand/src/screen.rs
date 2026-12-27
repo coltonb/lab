@@ -5,6 +5,7 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlUniformLocat
 
 use sand_core::world::{BLOCK, Material};
 
+use crate::art;
 use crate::plan::Area;
 
 /// Covers the canvas with one triangle, so that every pixel gets drawn.
@@ -40,7 +41,7 @@ pub struct Screen {
     corner: Option<WebGlUniformLocation>,
     ticks: Option<WebGlUniformLocation>,
     plan: Option<WebGlUniformLocation>,
-    plan_colour: Option<WebGlUniformLocation>,
+    planned: Option<WebGlUniformLocation>,
 }
 
 impl Screen {
@@ -73,6 +74,28 @@ impl Screen {
         }
         gl.use_program(Some(&program));
 
+        // The machines' tiles stay in the second texture unit, and the cells go
+        // in the first.
+        gl.active_texture(Gl::TEXTURE1);
+        let tiles = gl.create_texture();
+        gl.bind_texture(Gl::TEXTURE_2D, tiles.as_ref());
+        for filter in [Gl::TEXTURE_MIN_FILTER, Gl::TEXTURE_MAG_FILTER] {
+            gl.tex_parameteri(Gl::TEXTURE_2D, filter, Gl::NEAREST.cast_signed());
+        }
+        gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
+            Gl::TEXTURE_2D,
+            0,
+            Gl::RGBA8.cast_signed(),
+            i32::try_from(art::WIDTH)?,
+            BLOCK * i32::try_from(art::MACHINES.len())?,
+            0,
+            Gl::RGBA,
+            Gl::UNSIGNED_BYTE,
+            Some(&art::atlas()),
+        )
+        .map_err(|_| JsError::new("the GPU rejected the tiles"))?;
+        gl.active_texture(Gl::TEXTURE0);
+
         let texture = gl.create_texture();
         gl.bind_texture(Gl::TEXTURE_2D, texture.as_ref());
         for filter in [Gl::TEXTURE_MIN_FILTER, Gl::TEXTURE_MAG_FILTER] {
@@ -85,9 +108,10 @@ impl Screen {
             .flat_map(|material| material.colour().map(|c| f32::from(c) / 255.0))
             .collect();
         gl.uniform3fv_with_f32_array(location("palette").as_ref(), &palette);
+        gl.uniform1i(location("art").as_ref(), 1);
         let thermal = location("thermal");
         let (grid, corner, ticks) = (location("grid"), location("corner"), location("ticks"));
-        let (plan, plan_colour) = (location("plan"), location("plan_colour"));
+        let (plan, planned) = (location("plan"), location("planned"));
         let mut screen = Self {
             canvas,
             gl,
@@ -98,7 +122,7 @@ impl Screen {
             corner,
             ticks,
             plan,
-            plan_colour,
+            planned,
         };
         screen.resize(size);
         Ok(screen)
@@ -123,19 +147,8 @@ impl Screen {
         grid: bool,
         plan: Option<(Area, Material)>,
     ) -> Result<(), JsError> {
-        self.gl
-            .tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
-                Gl::TEXTURE_2D,
-                0,
-                Gl::RGBA8UI.cast_signed(),
-                self.width,
-                self.height,
-                0,
-                Gl::RGBA_INTEGER,
-                Gl::UNSIGNED_BYTE,
-                Some(cells),
-            )
-            .map_err(|_| JsError::new("the GPU rejected the cells"))?;
+        self.gl.viewport(0, 0, self.width, self.height);
+        self.upload(cells, (self.width, self.height))?;
         self.gl.uniform1i(self.thermal.as_ref(), i32::from(thermal));
         self.gl.uniform1i(self.grid.as_ref(), i32::from(grid));
         // Only where the view is within a block matters.
@@ -145,15 +158,48 @@ impl Screen {
             corner.1.rem_euclid(BLOCK),
         );
         // In steps, round a block, for the machines' patterns to move by.
-        let steps = (ticks / 6 % BLOCK.unsigned_abs()).cast_signed();
-        self.gl.uniform1i(self.ticks.as_ref(), steps);
+        self.step_to(ticks / 6);
         // Nothing is in an empty area.
         let ([left, top, right, bottom], material) = plan.unwrap_or(([0; 4], Material::Empty));
         self.gl
             .uniform4i(self.plan.as_ref(), left, top, right, bottom);
-        let [r, g, b] = material.colour().map(|c| f32::from(c) / 255.0);
-        self.gl.uniform3f(self.plan_colour.as_ref(), r, g, b);
+        self.gl.uniform1ui(self.planned.as_ref(), material as u32);
         self.gl.draw_arrays(Gl::TRIANGLES, 0, 3);
         Ok(())
+    }
+
+    /// Draw a square of `side` cells, on the grid of blocks, in the canvas's
+    /// bottom left corner, for the page to copy before the next `draw`.
+    pub fn draw_icon(&self, cells: &[u8], side: i32, steps: u32) -> Result<(), JsError> {
+        self.gl.viewport(0, 0, side, side);
+        self.upload(cells, (side, side))?;
+        self.gl.uniform1i(self.thermal.as_ref(), 0);
+        self.gl.uniform1i(self.grid.as_ref(), 0);
+        self.gl.uniform2i(self.corner.as_ref(), 0, 0);
+        self.step_to(steps);
+        self.gl.uniform4i(self.plan.as_ref(), 0, 0, 0, 0);
+        self.gl.draw_arrays(Gl::TRIANGLES, 0, 3);
+        Ok(())
+    }
+
+    fn step_to(&self, steps: u32) {
+        let step = (steps % BLOCK.unsigned_abs()).cast_signed();
+        self.gl.uniform1i(self.ticks.as_ref(), step);
+    }
+
+    fn upload(&self, cells: &[u8], (width, height): (i32, i32)) -> Result<(), JsError> {
+        self.gl
+            .tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
+                Gl::TEXTURE_2D,
+                0,
+                Gl::RGBA8UI.cast_signed(),
+                width,
+                height,
+                0,
+                Gl::RGBA_INTEGER,
+                Gl::UNSIGNED_BYTE,
+                Some(cells),
+            )
+            .map_err(|_| JsError::new("the GPU rejected the cells"))
     }
 }

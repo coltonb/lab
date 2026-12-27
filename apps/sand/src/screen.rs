@@ -11,9 +11,6 @@ void main() {
     gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0);
 }";
 
-/// Pixels to draw for each cell, across and down.
-const PIXELS: u16 = 3;
-
 /// `draw.glsl`, after what it needs to know of the materials.
 fn fragment() -> String {
     format!(
@@ -75,7 +72,6 @@ impl Screen {
             .flat_map(|material| material.colour().map(|c| f32::from(c) / 255.0))
             .collect();
         gl.uniform3fv_with_f32_array(location("palette").as_ref(), &palette);
-        gl.uniform1f(location("scale").as_ref(), f32::from(PIXELS));
         let thermal = location("thermal");
         let mut screen = Self {
             canvas,
@@ -88,19 +84,14 @@ impl Screen {
         Ok(screen)
     }
 
-    /// Change the number of cells shown, and the canvas's pixels with it.
+    /// Change the number of cells shown, and the canvas's pixels with it: one a
+    /// cell, which the page's style stretches without blurring.
     pub fn resize(&mut self, (width, height): (u16, u16)) {
         self.width = width.into();
         self.height = height.into();
-        let pixels = |cells: u16| u32::from(cells) * u32::from(PIXELS);
-        self.canvas.set_width(pixels(width));
-        self.canvas.set_height(pixels(height));
-        self.gl.viewport(
-            0,
-            0,
-            self.width * i32::from(PIXELS),
-            self.height * i32::from(PIXELS),
-        );
+        self.canvas.set_width(width.into());
+        self.canvas.set_height(height.into());
+        self.gl.viewport(0, 0, self.width, self.height);
     }
 
     pub fn draw(&self, cells: &[u8], thermal: bool) -> Result<(), JsError> {

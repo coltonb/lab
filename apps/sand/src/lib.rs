@@ -231,15 +231,15 @@ impl Sandbox {
     }
 
     /// Draw the icon of a machine in the canvas's bottom left corner, `icon_side`
-    /// cells each way, moved on by `steps`. Copy it before the next `draw`.
+    /// cells each way. Copy it before the next `draw`.
     ///
     /// # Errors
     ///
     /// If there is no machine of that name, or the GPU rejects the cells.
-    pub fn draw_icon(&self, material: &str, steps: u32) -> Result<(), JsError> {
+    pub fn draw_icon(&self, material: &str) -> Result<(), JsError> {
         let cells =
-            icon::scene(named(material)?, steps).ok_or_else(|| JsError::new("that has no icon"))?;
-        self.screen.draw_icon(&cells, icon::SIDE, steps)
+            icon::scene(named(material)?).ok_or_else(|| JsError::new("that has no icon"))?;
+        self.screen.draw_icon(&cells, icon::SIDE)
     }
 
     /// The cells across an icon.

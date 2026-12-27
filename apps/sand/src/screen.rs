@@ -158,7 +158,8 @@ impl Screen {
             corner.1.rem_euclid(BLOCK),
         );
         // In steps, round a block, for the machines' patterns to move by.
-        self.step_to(ticks / 6);
+        let step = (ticks / 6 % BLOCK.unsigned_abs()).cast_signed();
+        self.gl.uniform1i(self.ticks.as_ref(), step);
         // Nothing is in an empty area.
         let ([left, top, right, bottom], material) = plan.unwrap_or(([0; 4], Material::Empty));
         self.gl
@@ -170,21 +171,16 @@ impl Screen {
 
     /// Draw a square of `side` cells, on the grid of blocks, in the canvas's
     /// bottom left corner, for the page to copy before the next `draw`.
-    pub fn draw_icon(&self, cells: &[u8], side: i32, steps: u32) -> Result<(), JsError> {
+    pub fn draw_icon(&self, cells: &[u8], side: i32) -> Result<(), JsError> {
         self.gl.viewport(0, 0, side, side);
         self.upload(cells, (side, side))?;
         self.gl.uniform1i(self.thermal.as_ref(), 0);
         self.gl.uniform1i(self.grid.as_ref(), 0);
         self.gl.uniform2i(self.corner.as_ref(), 0, 0);
-        self.step_to(steps);
+        self.gl.uniform1i(self.ticks.as_ref(), 0);
         self.gl.uniform4i(self.plan.as_ref(), 0, 0, 0, 0);
         self.gl.draw_arrays(Gl::TRIANGLES, 0, 3);
         Ok(())
-    }
-
-    fn step_to(&self, steps: u32) {
-        let step = (steps % BLOCK.unsigned_abs()).cast_signed();
-        self.gl.uniform1i(self.ticks.as_ref(), step);
     }
 
     fn upload(&self, cells: &[u8], (width, height): (i32, i32)) -> Result<(), JsError> {

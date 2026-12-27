@@ -10,14 +10,13 @@ export function drawIcon(
   from: HTMLCanvasElement,
   into: HTMLCanvasElement,
   material: string,
-  steps: number,
   middle = false,
 ): void {
   const side = Sandbox.icon_side();
   const size = middle ? side / 3 : side;
   const skip = middle ? size : 0;
   if (into.width !== size) into.width = into.height = size;
-  sandbox.draw_icon(material, steps);
+  sandbox.draw_icon(material);
   into
     .getContext("2d")
     ?.drawImage(from, skip, from.height - side + skip, size, size, 0, 0, size, size);

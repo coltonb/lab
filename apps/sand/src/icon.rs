@@ -1,5 +1,5 @@
-//! The little worlds that the build menu's icons show: each machine at work, in
-//! the middle block of three by three.
+//! The little worlds that the build menu's icons show: each machine with sand,
+//! in the middle of three blocks by three.
 
 use sand_core::world::{BLOCK, LIFTED, Material, pixel};
 
@@ -12,25 +12,18 @@ const HEAP: [(i32, i32); 6] = [(5, 4), (6, 4), (7, 4), (8, 4), (6, 3), (7, 3)];
 /// Sand's places on the way up a lift.
 const RISING: [(i32, i32); 5] = [(7, 13), (6, 12), (8, 9), (7, 5), (6, 2)];
 
-/// The cells of a machine's icon, `steps` into its movement, as the shader takes
-/// them. None for what isn't a machine.
-pub fn scene(machine: Material, steps: u32) -> Option<Vec<u8>> {
-    let step = (steps % BLOCK.unsigned_abs()).cast_signed();
-    let moved = match machine {
-        Material::BeltLeft => (-step, 0),
-        Material::BeltRight => (step, 0),
-        Material::Lift => (0, -step),
-        Material::Wall => (0, 0),
-        _ => return None,
-    };
+/// The cells of a machine's icon, as the shader takes them. None for what isn't
+/// a machine.
+pub fn scene(machine: Material) -> Option<Vec<u8>> {
+    if !crate::art::MACHINES.contains(&machine) {
+        return None;
+    }
     let lift = machine == Material::Lift;
     let grains: &[(i32, i32)] = if lift { &RISING } else { &HEAP };
     let mut cells = Vec::new();
     for y in 0..SIDE {
         for x in 0..SIDE {
-            let sand = grains
-                .iter()
-                .any(|&(gx, gy)| (gx + moved.0, (gy + moved.1).rem_euclid(SIDE)) == (x, y));
+            let sand = grains.contains(&(x, y));
             let inside = if lift {
                 (BLOCK..2 * BLOCK).contains(&x)
             } else {
@@ -46,8 +39,8 @@ pub fn scene(machine: Material, steps: u32) -> Option<Vec<u8>> {
             if inside && lift {
                 code |= LIFTED;
             }
-            // A grain's own shade, which goes with it as it moves.
-            let shade = ((x - moved.0) * 7 + (y - moved.1) * 11).rem_euclid(25);
+            // A grain's own shade.
+            let shade = (x * 7 + y * 11).rem_euclid(25);
             cells.extend(pixel(code, u8::try_from(shade).unwrap_or_default(), 20.0));
         }
     }
@@ -64,8 +57,8 @@ mod tests {
     fn every_machine_has_an_icon() {
         let side = usize::try_from(SIDE).unwrap();
         for machine in crate::art::MACHINES {
-            assert_eq!(scene(machine, 3).unwrap().len(), side * side * 4);
+            assert_eq!(scene(machine).unwrap().len(), side * side * 4);
         }
-        assert!(scene(Material::Sand, 0).is_none());
+        assert!(scene(Material::Sand).is_none());
     }
 }

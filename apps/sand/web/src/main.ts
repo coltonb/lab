@@ -88,19 +88,12 @@ async function main() {
     canvas.style.transform = transform;
   }
 
-  /** The canvases of the build menu's icons, by what each shows. */
-  const icons = new Map<string, HTMLCanvasElement>();
-  const builder = element("builder", HTMLDialogElement);
-  /** How far the machines in the icons have moved, ten steps a second. */
-  const steps = () => Math.floor(performance.now() / 100);
-
   /** What stands for a thing to pick: in its menu, or small on the toolbar. */
   function swatch(material: string, small = false): Element {
     if (hasIcon(material)) {
       const icon = document.createElement("canvas");
       icon.className = "icon";
-      drawIcon(sandbox, canvas, icon, material, 0, small);
-      if (!small) icons.set(material, icon);
+      drawIcon(sandbox, canvas, icon, material, small);
       return icon;
     }
     if (material === "deconstruct") return hammer();
@@ -253,10 +246,6 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
-    // Before the world, which draws over where they are drawn.
-    if (builder.open) {
-      for (const [material, icon] of icons) drawIcon(sandbox, canvas, icon, material, steps());
-    }
     sandbox.draw(pressed(heat), building());
     requestAnimationFrame(frame);
   }

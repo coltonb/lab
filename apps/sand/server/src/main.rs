@@ -680,7 +680,7 @@ mod tests {
             let seen = if message.first() == Some(&WORLD) {
                 opened(&message)
                     .chunk(0, 0)
-                    .any(|c| c.0 == Material::Wall as u8)
+                    .any(|c| c.code == Material::Wall as u8)
             } else {
                 let records = decode_update(&message).map_or_else(Vec::new, |(_, r)| r);
                 records.iter().any(
@@ -762,7 +762,7 @@ mod tests {
         assert!(
             opened(&first)
                 .chunk(3, 3)
-                .any(|c| c.0 == Material::Wall as u8)
+                .any(|c| c.code == Material::Wall as u8)
         );
         // Only pours made since are told of, wherever they are.
         lock(&game).world.step();
@@ -810,7 +810,7 @@ mod tests {
         write(&world, &mut Frozen::default(), &file).unwrap();
         let back = open(Some(&file)).unwrap();
         std::fs::remove_file(&file).unwrap();
-        assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall as u8));
+        assert!(back.chunk(3, 3).any(|c| c.code == Material::Wall as u8));
     }
 
     #[test]

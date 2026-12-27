@@ -15,6 +15,10 @@ it is TypeScript:
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it.
 - [`web/`](web/src/main.ts) holds the menus, takes the touches and keeps time.
+  The interface looks built from cells, like the world:
+  [`theme.css`](web/theme.css) names the colours and sizes,
+  [`ui.css`](web/ui.css) draws the panels, buttons and sliders with them, and
+  [`style.css`](web/style.css) places them.
 
 It shares a site with the page that [encrypts secrets](../github-pages/README.md),
 so review any dependency as closely as one of that page's.
@@ -30,8 +34,8 @@ behind the server, so it moves as smoothly as the solo world
 [`core/src/protocol.rs`](core/src/protocol.rs), the server says how far it has
 got and what was poured on which tick, with a digest of a few chunks each time. A
 page whose copy has another digest gets the world again. Random numbers come from
-the tick and the cell, so that a copy gets the same ones. The menu says how long
-a tick takes the device. One
+the tick and the cell, so that a copy gets the same ones. The menu can show, over
+the world, how long a tick takes the device. One
 that can't keep up with the server leaves the shared world.
 
 A page that loses its connection, or was hidden for more than a few seconds,

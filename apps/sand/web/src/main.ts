@@ -1,6 +1,7 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
 import init, { Sandbox } from "./sand.js";
 
+import { disk, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
@@ -15,11 +16,13 @@ const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
 const switchMode = element("switch", HTMLButtonElement);
+const showStats = element("show-stats", HTMLButtonElement);
+const stats = element("stats", HTMLElement);
 
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-/** What one finger pours or builds. With nothing picked, it moves the world. */
+/** What one finger pours or builds. With nothing to, it moves the world. */
 let material: string | undefined;
 
 async function main() {
@@ -86,50 +89,78 @@ async function main() {
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
-  /** Take up what a button offers, or nothing. */
-  function pick(picked?: HTMLButtonElement) {
-    material = picked?.dataset["pick"];
-    for (const other of picks) press(other, other === picked);
-    press(move, !picked);
-    // The button of the menu it came from shows its colour.
-    for (const menu of menus) {
-      const from = picked?.closest("dialog")?.id === menu.dataset["menu"];
-      const swatch = menu.querySelector<HTMLElement>(".swatch");
-      if (!swatch) continue;
-      swatch.hidden = !from;
-      swatch.dataset["material"] = from ? material : "";
-      // An icon says nothing to a screen reader, so the label does.
-      const name = menu.dataset["name"] ?? "";
-      menu.ariaLabel = from ? `${name}: ${picked?.textContent}` : name;
-      press(menu, from);
-    }
+  /** What was last picked from each menu, by its dialog's id. */
+  const picked = new Map<string, HTMLButtonElement>();
+  /** Move, or pour or build what was last picked from a menu. */
+  function use(tool: HTMLButtonElement) {
+    for (const other of [move, ...menus]) press(other, other === tool);
+    material = picked.get(tool.dataset["menu"] ?? "")?.dataset["pick"];
   }
   for (const menu of menus) {
-    const dialog = element(menu.dataset["menu"] ?? "", HTMLDialogElement);
-    menu.dataset["name"] = menu.ariaLabel ?? "";
+    const id = menu.dataset["menu"] ?? "";
+    const dialog = element(id, HTMLDialogElement);
+    const name = menu.ariaLabel ?? "";
+    // A tap takes up the tool. Its menu opens if it was in use already, or has
+    // nothing picked yet.
     menu.addEventListener("click", () => {
-      dialog.returnValue = "";
-      openDialog(dialog.id);
+      const open = pressed(menu) || !picked.has(id);
+      use(menu);
+      if (!open) return;
+      openDialog(id);
+      if (dialog.contains(brush)) showBrush();
     });
-    // Closing a menu without picking puts down whatever was picked.
-    dialog.addEventListener("close", () => {
-      if (!dialog.returnValue) pick();
-    });
+    for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
+      const cell = document.createElement("span");
+      cell.className = "cell";
+      cell.append(speckle(button.dataset["pick"] ?? ""));
+      button.prepend(cell);
+      button.addEventListener("click", () => {
+        picked.set(id, button);
+        for (const other of picks) {
+          if (dialog.contains(other)) press(other, other === button);
+        }
+        // Its menu's button shows the colour.
+        const cell = menu.querySelector<HTMLElement>(".cell");
+        const material = button.dataset["pick"] ?? "";
+        if (cell) {
+          cell.dataset["material"] = material;
+          cell.replaceChildren(speckle(material));
+        }
+        // An icon says nothing to a screen reader, so the label does.
+        menu.ariaLabel = `${name}: ${button.textContent}`;
+        use(menu);
+        dialog.close();
+      });
+    }
   }
-  for (const button of picks) {
-    button.addEventListener("click", () => {
-      pick(button);
-      button.closest("dialog")?.close("picked");
-    });
+  move.addEventListener("click", () => use(move));
+
+  /** Show a dot the size of the brush. */
+  function showBrush() {
+    // A brush reaches that many cells each way from the middle one. The dot is
+    // that wide on screen, until zoomed in so far that the most wouldn't fit.
+    const across = (cells: number) => 2 * cells + 1;
+    const dot = element("dot", HTMLElement);
+    const room = dot.parentElement?.clientWidth ?? 0;
+    const scale = Math.min(view.scale, room / across(Number(brush.max)));
+    dot.style.width = dot.style.height = `${across(Number(brush.value)) * scale}px`;
+    dot.replaceChildren(disk(Number(brush.value)));
   }
-  move.addEventListener("click", () => pick());
+  brush.addEventListener("input", showBrush);
+  window.addEventListener("resize", showBrush);
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
-    element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
   });
-  for (const toggle of [pause, heat]) {
+  for (const toggle of [pause, heat, showStats]) {
     toggle.addEventListener("click", () => press(toggle, !pressed(toggle)));
   }
+  const report = () => {
+    stats.hidden = !pressed(showStats);
+    if (!stats.hidden) stats.textContent = `${sandbox.status()}\n${timing.report()}`;
+  };
+  showStats.addEventListener("click", report);
+  // Often enough to watch, and seldom enough to read.
+  setInterval(report, 500);
   reset.addEventListener("click", () => {
     sandbox.reset();
     reset.closest("dialog")?.close();
@@ -148,7 +179,8 @@ async function main() {
       start.close();
     });
   }
-  start.querySelector("button")?.focus();
+  // For the keyboard, without drawing a ring on a phone.
+  start.querySelector("button")?.focus({ focusVisible: false });
 
   const timing = new Timing();
   const step = 1000 / 60;

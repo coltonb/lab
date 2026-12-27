@@ -21,6 +21,6 @@ export class Timing {
   report(): string {
     if (!this.#took.length) return "";
     const mean = this.#took.reduce((sum, ms) => sum + ms, 0) / this.#took.length;
-    return `A tick takes ${mean.toFixed(1)} ms, at worst ${Math.max(...this.#took).toFixed(1)}.`;
+    return `tick ${mean.toFixed(1)} ms\nworst ${Math.max(...this.#took).toFixed(1)} ms`;
   }
 }

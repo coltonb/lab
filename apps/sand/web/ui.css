@@ -1,0 +1,126 @@
+/* The pieces the interface is made of: panels, buttons, cells of material and
+   sliders. style.css only places them. */
+body {
+  font-family: var(--font);
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* A surface over the world, outlined by a bar along each side, which leaves the
+   corner cells out. */
+.panel {
+  border: 0;
+  background: var(--panel);
+  color: inherit;
+  box-shadow:
+    0 calc(-1 * var(--px)) var(--ink),
+    0 var(--px) var(--ink),
+    calc(-1 * var(--px)) 0 var(--ink),
+    var(--px) 0 var(--ink);
+}
+
+/* A raised block, which sinks and lights up while pressed. */
+button {
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 0;
+  background: var(--face);
+  box-shadow:
+    inset var(--px) var(--px) var(--light),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) var(--ink);
+  color: var(--text);
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button[aria-pressed="true"] {
+  translate: 0 2px;
+  background: var(--panel);
+  box-shadow:
+    inset var(--px) var(--px) var(--ink),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) var(--light),
+    0 0 0 2px var(--gold);
+  color: var(--gold);
+}
+
+:focus-visible {
+  outline: 2px dashed var(--text);
+  outline-offset: 3px;
+}
+
+h1,
+h2 {
+  color: var(--gold);
+  letter-spacing: 0.2em;
+  text-shadow: 3px 3px var(--ink);
+}
+
+/* A drawing made of cells. */
+.pixels {
+  display: block;
+  fill: currentcolor;
+  shape-rendering: crispedges;
+}
+
+/* A square of a material, speckled like the world by `cells.ts`. */
+.cell {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--colour);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.cell svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispedges;
+}
+
+/* An upright slider, with the most at the top. */
+.slider {
+  appearance: none;
+  -webkit-appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 2.75rem;
+  margin: 0;
+  background: none;
+}
+
+.slider::-webkit-slider-runnable-track {
+  width: 12px;
+  background: repeating-linear-gradient(transparent 0 2px, var(--light) 2px 8px), var(--ink);
+}
+
+.slider::-moz-range-track {
+  width: 12px;
+  background: repeating-linear-gradient(transparent 0 2px, var(--light) 2px 8px), var(--ink);
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 28px;
+  height: 16px;
+  /* Centred over the narrower track. */
+  margin-left: -8px;
+  background: var(--gold);
+  box-shadow: inset -3px -3px rgb(0 0 0 / 0.4);
+}
+
+.slider::-moz-range-thumb {
+  width: 28px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--gold);
+}

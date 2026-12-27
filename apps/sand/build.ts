@@ -12,6 +12,6 @@ await build({
   external: ["./sand.js"],
   outfile: path("dist/main.js"),
 });
-for (const file of ["index.html", "style.css"]) {
+for (const file of ["index.html", "theme.css", "ui.css", "style.css"]) {
   await copyFile(path(`web/${file}`), path(`dist/${file}`));
 }

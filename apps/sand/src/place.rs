@@ -41,7 +41,7 @@ pub trait Place {
     /// How many ticks the world has run.
     fn ticks(&self) -> u32;
 
-    /// A line about the world, for the menu.
+    /// Short lines about the world, for the stats over it.
     fn status(&self) -> String;
 
     /// Fill the view's pixels for the shader, each a `world::pixel`.

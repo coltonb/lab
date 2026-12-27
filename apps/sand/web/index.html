@@ -9,6 +9,8 @@
       content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://lab.coltonb.net; style-src 'self'; form-action 'none'; base-uri 'none'"
     />
     <title>Sandbox</title>
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="ui.css" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
   </head>
@@ -16,15 +18,22 @@
     <canvas id="canvas" aria-label="The sandbox"></canvas>
 
     <header class="hud">
-      <button id="open-menu" type="button" class="glass icon" aria-label="Menu">☰</button>
-      <span id="mode" class="glass chip">Offline</span>
+      <button id="open-menu" type="button" class="panel" aria-label="Menu">
+        <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+          <path d="M0 1h9v1h-9zM0 2h9v1h-9zM0 4h9v1h-9zM0 5h9v1h-9zM0 7h9v1h-9zM0 8h9v1h-9z" />
+        </svg>
+      </button>
+      <span id="mode" class="panel chip">Offline</span>
     </header>
+    <pre id="stats" hidden></pre>
     <footer class="hud">
-      <p id="message" class="glass chip" role="status">Loading…</p>
-      <div class="glass toolbar">
+      <p id="message" class="panel chip" role="status">Loading…</p>
+      <div class="panel toolbar">
         <button id="move" type="button" aria-label="Move" aria-pressed="true">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path
+              d="M4 0h1v1h-1zM3 1h3v1h-3zM4 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM7 3h1v1h-1zM0 4h9v1h-9zM1 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM4 6h1v1h-1zM3 7h3v1h-3zM4 8h1v1h-1z"
+            />
           </svg>
         </button>
         <button
@@ -34,10 +43,12 @@
           aria-label="Pour"
           aria-pressed="false"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z" />
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path
+              d="M4 0h1v1h-1zM4 1h1v1h-1zM3 2h3v1h-3zM2 3h5v1h-5zM1 4h7v1h-7zM1 5h1v1h-1zM3 5h5v1h-5zM1 6h1v1h-1zM3 6h5v1h-5zM1 7h2v1h-2zM5 7h3v1h-3zM2 8h5v1h-5z"
+            />
           </svg>
-          <span class="swatch" hidden></span>
+          <span class="cell"></span>
         </button>
         <button
           id="open-builder"
@@ -46,37 +57,34 @@
           aria-label="Build"
           aria-pressed="false"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 5h18v14H3zM3 12h18M12 5v7M8 12v7M16 12v7" />
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path
+              d="M0 0h9v1h-9zM0 1h1v1h-1zM4 1h1v1h-1zM8 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM8 2h1v1h-1zM0 3h9v1h-9zM0 4h1v1h-1zM2 4h1v1h-1zM6 4h1v1h-1zM8 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM0 6h9v1h-9zM0 7h1v1h-1zM4 7h1v1h-1zM8 7h1v1h-1zM0 8h9v1h-9z"
+            />
           </svg>
-          <span class="swatch" hidden></span>
+          <span class="cell"></span>
         </button>
-        <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
       </div>
     </footer>
 
-    <dialog id="start" aria-labelledby="start-title">
+    <dialog id="start" class="panel" aria-labelledby="start-title">
       <h1 id="start-title">Sandbox</h1>
       <p>Drag to move, or pick something to pour or build. Two fingers move and zoom.</p>
-      <button type="button" data-play="offline" disabled>
-        <strong>Play offline</strong><small>Your own endless world</small>
-      </button>
-      <button type="button" data-play="online" disabled>
-        <strong>Play online</strong><small>One world, shared with everyone</small>
-      </button>
+      <button type="button" data-play="offline" disabled>Play offline</button>
+      <button type="button" data-play="online" disabled>Play online</button>
     </dialog>
 
-    <dialog id="menu" aria-labelledby="menu-title">
+    <dialog id="menu" class="panel" aria-labelledby="menu-title">
       <h2 id="menu-title">Menu</h2>
       <button type="button" data-close>Resume</button>
       <button id="pause" type="button" aria-pressed="false">Pause</button>
       <button id="heat" type="button" aria-pressed="false">Heat view</button>
+      <button id="show-stats" type="button" aria-pressed="false">Stats</button>
       <button id="reset" type="button">Reset world</button>
       <button id="switch" type="button">Play online</button>
-      <p id="stats"></p>
     </dialog>
 
-    <dialog id="picker" aria-label="Materials">
+    <dialog id="picker" class="panel" aria-label="Materials">
       <div class="materials">
         <button type="button" data-pick="sand">Sand</button>
         <button type="button" data-pick="water">Water</button>
@@ -92,9 +100,22 @@
         <button type="button" data-pick="stone">Stone</button>
         <button type="button" data-pick="erase">Erase</button>
       </div>
+      <div class="brush">
+        <!-- A dot as wide as what one touch pours. -->
+        <div class="thickness"><span id="dot"></span></div>
+        <input
+          id="brush"
+          class="slider"
+          type="range"
+          min="1"
+          max="12"
+          value="4"
+          aria-label="Brush size"
+        />
+      </div>
     </dialog>
 
-    <dialog id="builder" aria-label="Machines">
+    <dialog id="builder" class="panel" aria-label="Machines">
       <div class="materials">
         <button type="button" data-pick="wall">Wall</button>
         <button type="button" data-pick="lift">Lift ▲</button>

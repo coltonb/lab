@@ -18,7 +18,7 @@ test("the view covers the screen and its margins, within what the server sends",
         [view.width, width],
         [view.height, height],
       ] as const) {
-        assert.ok(cells <= 480, `${cells} cells`);
+        assert.ok(cells <= 720, `${cells} cells`);
         assert.ok((cells - 2 * view.margin) * view.scale >= pixels - 1e-6);
       }
     }

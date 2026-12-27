@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fit, type View } from "../web/src/view.ts";
+import { fit, MAX_ZOOM, type View } from "../web/src/view.ts";
 import { previewTransform, zoomShift } from "../web/src/zoom.ts";
 
 /** The cell under a point, counted from where the world's view starts. */
@@ -34,5 +34,5 @@ test("the preview stretches no further than the zoom goes", () => {
     origin: `${10 + edge}px ${20 + edge}px`,
     transform: "scale(1)",
   });
-  assert.equal(previewTransform(view, { by: 100, at }).transform, "scale(4)");
+  assert.equal(previewTransform(view, { by: 100, at }).transform, `scale(${MAX_ZOOM})`);
 });

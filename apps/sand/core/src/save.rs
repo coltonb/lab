@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Material, World};
+use crate::world::{CHUNK, Frozen, Material, World};
 
 const SAND1: &[u8] = b"sand1";
 
@@ -29,7 +29,7 @@ fn unpack_heat(packed: u8) -> f32 {
     f32::from(packed) * 8.0 - 100.0
 }
 
-fn runs(world: &World, column: u16, row: u16) -> Vec<u8> {
+fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
     let mut runs: Vec<u8> = Vec::new();
     for (material, temperature) in world.chunk(column.into(), row.into()) {
         let cell = [material as u8, pack_heat(temperature)];
@@ -44,7 +44,7 @@ fn runs(world: &World, column: u16, row: u16) -> Vec<u8> {
 }
 
 #[must_use]
-pub fn save(world: &World) -> Vec<u8> {
+pub fn save(world: &Frozen) -> Vec<u8> {
     let mut bytes = SAND1.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
@@ -97,17 +97,23 @@ fn load_sand1(bytes: &[u8]) -> Option<World> {
 mod tests {
     use super::{load, places, save};
     use crate::map::{SHARED, shared};
-    use crate::world::Material;
+    use crate::world::{Frozen, Material, World};
+
+    fn saved(world: &World) -> Vec<u8> {
+        let mut frozen = Frozen::default();
+        world.freeze(&mut frozen);
+        save(&frozen)
+    }
 
     #[test]
     fn a_saved_world_comes_back() {
         let mut world = shared();
         world.paint(100, 100, 5, Material::Water);
         world.step();
-        let bytes = save(&world);
+        let bytes = saved(&world);
         let back = load(&bytes).unwrap();
         // Materials, temperatures and what was awake.
-        assert!(save(&back) == bytes);
+        assert!(saved(&back) == bytes);
         assert!(back.is_awake(3, 3));
         assert!(!back.is_awake(40, 20));
     }
@@ -142,7 +148,7 @@ mod tests {
 
     #[test]
     fn half_a_file_is_refused() {
-        let bytes = save(&shared());
+        let bytes = saved(&shared());
         assert!(load(&bytes[..bytes.len() / 2]).is_none());
         assert!(load(b"something else").is_none());
     }

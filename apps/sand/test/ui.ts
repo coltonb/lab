@@ -19,6 +19,35 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await ui.shot(phone, "phone-start");
   await phone.locator("[data-play=offline]").click();
+  // Two fingers moving apart zoom the sandbox, not the page.
+  const session = await phone.context().newCDPSession(phone);
+  const scale = () => phone.locator("#canvas").evaluate((canvas) => canvas.style.width);
+  const fitted = await scale();
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", apart: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints:
+        type === "touchEnd"
+          ? []
+          : [
+              { x: 195 - apart, y: 585, id: 1 },
+              { x: 195 + apart, y: 585, id: 2 },
+            ],
+    });
+  for (const [from, to, name] of [
+    [40, 120, "phone-zoomed"],
+    [120, 20, undefined],
+  ] as const) {
+    await touch("touchStart", from);
+    for (let step = 1; step <= 5; step++) await touch("touchMove", from + ((to - from) * step) / 5);
+    await touch("touchEnd", to);
+    await wait(300);
+    if (name) {
+      assert.notEqual(await scale(), fitted, "pinching did not zoom");
+      await ui.shot(phone, name);
+    }
+  }
+  assert.equal(await scale(), fitted, "pinching did not zoom back");
   await phone.locator("#open-picker").click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();

@@ -339,6 +339,35 @@ impl Chunk {
     }
 }
 
+/// What a saved world keeps of one, copied out of it, so that it can go on while
+/// this is written.
+#[derive(Default)]
+pub struct Frozen {
+    width: usize,
+    materials: Vec<Material>,
+    heat: Vec<f32>,
+    awake: Vec<bool>,
+}
+
+impl Frozen {
+    /// The material and temperature of each cell of a chunk.
+    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, f32)> {
+        rows(self.width, column, row).map(|at| (self.materials[at], self.heat[at]))
+    }
+
+    /// Whether a chunk was to be simulated in the next tick.
+    #[must_use]
+    pub fn is_awake(&self, column: usize, row: usize) -> bool {
+        self.awake[row * self.width.div_ceil(CHUNK) + column]
+    }
+}
+
+/// The indices of the cells in a chunk of a grid, `width` cells across, made of
+/// whole chunks.
+fn rows(width: usize, column: usize, row: usize) -> impl Iterator<Item = usize> {
+    (0..CHUNK * CHUNK).map(move |i| (row * CHUNK + i / CHUNK) * width + column * CHUNK + i % CHUNK)
+}
+
 pub struct World {
     width: usize,
     height: usize,
@@ -411,17 +440,20 @@ impl World {
         }
     }
 
-    /// The indices of the cells in a chunk of a grid made of whole chunks.
-    fn rows(&self, column: usize, row: usize) -> impl Iterator<Item = usize> + use<> {
-        let width = self.width;
-        (0..CHUNK * CHUNK)
-            .map(move |i| (row * CHUNK + i / CHUNK) * width + column * CHUNK + i % CHUNK)
-    }
-
     /// The material and temperature of each cell of a chunk.
     pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, f32)> {
-        self.rows(column, row)
-            .map(|at| (self.cells[at].material, self.heat[at]))
+        rows(self.width, column, row).map(|at| (self.cells[at].material, self.heat[at]))
+    }
+
+    /// Copy into `frozen` what is to be saved, reusing what it holds.
+    pub fn freeze(&self, frozen: &mut Frozen) {
+        frozen.width = self.width;
+        frozen.materials.clear();
+        frozen
+            .materials
+            .extend(self.cells.iter().map(|cell| cell.material));
+        frozen.heat.clone_from(&self.heat);
+        frozen.awake.clone_from(&self.woken);
     }
 
     /// Whether a chunk is to be simulated next tick.
@@ -445,7 +477,7 @@ impl World {
     /// All that the next tick takes from each cell of a chunk: its material,
     /// ticks left and temperature.
     pub fn exact(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, u8, f32)> {
-        self.rows(column, row).map(|at| {
+        rows(self.width, column, row).map(|at| {
             let cell = self.cells[at];
             (cell.material, cell.life, self.heat[at])
         })
@@ -460,7 +492,7 @@ impl World {
         cells: &[(Material, u8, f32)],
         awake: bool,
     ) {
-        for (at, &(material, life, heat)) in self.rows(column, row).zip(cells) {
+        for (at, &(material, life, heat)) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
             (cell.material, cell.life, cell.moved) = (material, life, self.tick);
             self.heat[at] = heat;
@@ -485,7 +517,7 @@ impl World {
 
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[(Material, f32)], awake: bool) {
-        for (at, &(material, heat)) in self.rows(column, row).zip(cells) {
+        for (at, &(material, heat)) in rows(self.width, column, row).zip(cells) {
             self.cells[at] = self.fresh_at(at, material);
             self.heat[at] = heat;
         }
@@ -499,15 +531,19 @@ impl World {
     pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
         let chunk = row * self.across() + column;
         self.touched[chunk].then(|| Chunk {
-            cells: self.rows(column, row).map(|at| self.cells[at]).collect(),
-            heat: self.rows(column, row).map(|at| self.heat[at]).collect(),
+            cells: rows(self.width, column, row)
+                .map(|at| self.cells[at])
+                .collect(),
+            heat: rows(self.width, column, row)
+                .map(|at| self.heat[at])
+                .collect(),
             awake: self.woken[chunk],
         })
     }
 
     /// Replace a chunk. `touched` says that it has to be kept.
     pub fn put(&mut self, column: usize, row: usize, chunk: &Chunk, touched: bool) {
-        for (i, at) in self.rows(column, row).enumerate() {
+        for (i, at) in rows(self.width, column, row).enumerate() {
             self.cells[at] = chunk.cells[i];
             self.heat[at] = chunk.heat[i];
         }

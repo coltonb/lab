@@ -19,7 +19,7 @@ use sand_core::protocol::{
     CHECKED, Pour, Request, WORLD, digest, hello, push_digest, push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{Material, World};
+use sand_core::world::{Frozen, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
@@ -225,9 +225,11 @@ fn set_aside(file: &Path) -> Result<PathBuf> {
 }
 
 /// Write the world beside `file`, then swap it in, so that a crash part way
-/// leaves the last one.
-fn write(world: &Shared, file: &Path) -> Result<()> {
-    let bytes = save(&lock(world).world);
+/// leaves the last one. The world is only locked while it is copied into
+/// `frozen`, as encoding it takes much longer.
+fn write(world: &Shared, frozen: &mut Frozen, file: &Path) -> Result<()> {
+    lock(world).world.freeze(frozen);
+    let bytes = save(frozen);
     let next = file.with_extension("next");
     let mut out = File::create(&next)?;
     out.write_all(&bytes)?;
@@ -237,9 +239,11 @@ fn write(world: &Shared, file: &Path) -> Result<()> {
 
 fn keep(world: Shared, file: PathBuf) {
     thread::spawn(move || {
+        // Kept from one save to the next, so as not to allocate it each time.
+        let mut frozen = Frozen::default();
         loop {
             thread::sleep(SAVE_EVERY);
-            if let Err(error) = write(&world, &file) {
+            if let Err(error) = write(&world, &mut frozen, &file) {
                 eprintln!("could not save to {}: {error}", file.display());
             }
         }
@@ -482,7 +486,7 @@ mod tests {
 
     use flate2::read::GzDecoder;
     use sand_core::protocol::{Record, Request, WORLD, decode_update, load_snapshot};
-    use sand_core::world::{Material, World};
+    use sand_core::world::{Frozen, Material, World};
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
 
@@ -630,7 +634,7 @@ mod tests {
         let mut world = shared();
         world.paint(100, 100, 3, Material::Wall);
         let world = Arc::new(Mutex::new(Game::new(world)));
-        write(&world, &file).unwrap();
+        write(&world, &mut Frozen::default(), &file).unwrap();
         let back = open(Some(&file)).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall));

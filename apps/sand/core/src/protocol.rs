@@ -7,13 +7,16 @@
 //! pour to repeat and on which tick, and a digest of some of the chunks, taking
 //! turns. A page whose copy gives another digest asks for the world again. The
 //! page sends where it is looking and what it pours.
+//!
+//! A page also says who is playing, once, and the server tells each page where
+//! the others are looking, whenever that changes.
 
 use crate::map::SHARED;
 use crate::world::{CHUNK, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -28,6 +31,12 @@ const LOOK: u8 = 0;
 const PAINT: u8 = 1;
 const BUILD: u8 = 2;
 const RELOAD: u8 = 3;
+const NAME: u8 = 4;
+/// The most characters in a nickname.
+pub const MAX_NAME: usize = 16;
+/// The longest message from a page: a `Name` of four-byte characters.
+pub const MAX_REQUEST: usize = 1 + 4 + 4 * MAX_NAME;
+const PLAYERS: u8 = b'o';
 const HELLO: u8 = b'v';
 /// The first byte of the message with the world in it. The rest is the gzip of
 /// what `snapshot` returns, which the page's script undoes, so that the page
@@ -54,8 +63,82 @@ pub fn version_of(message: &[u8]) -> Option<u8> {
     }
 }
 
+/// What a nickname may be, made of what was typed: letters, digits, single
+/// spaces and `-_.'!?`, at most `MAX_NAME` of them. Nothing if no letter or digit
+/// is left.
+#[must_use]
+pub fn clean_name(typed: &str) -> Option<String> {
+    // Letters that draw as nothing.
+    let blank = ['\u{115f}', '\u{1160}', '\u{3164}', '\u{ffa0}'];
+    let kept: String = typed
+        .chars()
+        .filter(|c| c.is_whitespace() || c.is_alphanumeric() || "-_.'!?".contains(*c))
+        .filter(|c| !blank.contains(c))
+        .collect();
+    let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = words.chars().take(MAX_NAME).collect();
+    let name = short.trim_end();
+    name.chars()
+        .any(char::is_alphanumeric)
+        .then(|| name.to_owned())
+}
+
+/// A name exactly as `clean_name` leaves it, from the bytes of a message.
+fn sent_name(bytes: &[u8]) -> Option<String> {
+    let name = std::str::from_utf8(bytes).ok()?;
+    clean_name(name).filter(|clean| clean == name)
+}
+
+/// Another player, and the cell in the middle of what they see.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Player {
+    /// The number their browser made up, to colour them by.
+    pub id: u32,
+    pub x: u16,
+    pub y: u16,
+    pub name: String,
+}
+
+/// The message saying who else is playing, and where they look.
+#[must_use]
+pub fn players(players: &[Player]) -> Vec<u8> {
+    let mut message = vec![PLAYERS];
+    for player in players {
+        message.extend(player.id.to_le_bytes());
+        message.extend(player.x.to_le_bytes());
+        message.extend(player.y.to_le_bytes());
+        // A clean name is at most 64 bytes.
+        message.push(u8::try_from(player.name.len()).unwrap_or_default());
+        message.extend(player.name.as_bytes());
+    }
+    message
+}
+
+/// The players in such a message, up to anything malformed, or nothing for
+/// another message.
+#[must_use]
+pub fn decode_players(message: &[u8]) -> Option<Vec<Player>> {
+    let (&PLAYERS, mut rest) = message.split_first()? else {
+        return None;
+    };
+    let mut players = Vec::new();
+    while let Some(player) = decode_player(&mut rest) {
+        players.push(player);
+    }
+    Some(players)
+}
+
+fn decode_player(bytes: &mut &[u8]) -> Option<Player> {
+    let (id, x, y) = (long(bytes)?, short(bytes)?, short(bytes)?);
+    let [length] = take(bytes)?;
+    let (name, rest) = bytes.split_at_checked(length.into())?;
+    *bytes = rest;
+    let name = sent_name(name)?;
+    Some(Player { id, x, y, name })
+}
+
 /// From a page to the server.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     /// The cell at the top left of the view, and its size.
     Look {
@@ -81,12 +164,14 @@ pub enum Request {
     /// Send the world again: the page's copy is not like the server's, or has
     /// fallen too far behind.
     Reload,
+    /// Who is playing on this connection. Sent once, after the version.
+    Name { id: u32, name: String },
 }
 
 impl Request {
     #[must_use]
-    pub fn encode(self) -> Vec<u8> {
-        match self {
+    pub fn encode(&self) -> Vec<u8> {
+        match *self {
             Self::Look {
                 x,
                 y,
@@ -123,6 +208,9 @@ impl Request {
                 [&[BUILD][..], &numbers, &[material as u8]].concat()
             }
             Self::Reload => vec![RELOAD],
+            Self::Name { id, ref name } => {
+                [&[NAME][..], &id.to_le_bytes(), name.as_bytes()].concat()
+            }
         }
     }
 
@@ -170,6 +258,10 @@ impl Request {
                 })
             }
             [RELOAD] => Some(Self::Reload),
+            [NAME, a, b, c, d, ref name @ ..] => Some(Self::Name {
+                id: u32::from_le_bytes([a, b, c, d]),
+                name: sent_name(name)?,
+            }),
             _ => None,
         }
     }
@@ -353,8 +445,9 @@ fn decode_runs(mut runs: &[u8]) -> Option<Vec<(u8, u8, f32)>> {
 mod tests {
     use super::VIEW;
     use super::{
-        Pour, Record, Request, VERSION, decode_update, digest, hello, load_snapshot, push_digest,
-        push_pour, snapshot, update, version_of,
+        MAX_REQUEST, Player, Pour, Record, Request, VERSION, clean_name, decode_players,
+        decode_update, digest, hello, load_snapshot, players, push_digest, push_pour, snapshot,
+        update, version_of,
     };
     use crate::map::shared;
     use crate::world::{Material, World};
@@ -388,13 +481,73 @@ mod tests {
                 material: Material::Deconstruct,
             },
             Request::Reload,
+            Request::Name {
+                id: u32::MAX,
+                name: "𝔸".repeat(16),
+            },
         ] {
-            assert_eq!(Request::decode(&request.encode()), Some(request));
+            let bytes = request.encode();
+            assert!(bytes.len() <= MAX_REQUEST);
+            assert_eq!(Request::decode(&bytes), Some(request));
+        }
+        // Only a name as `clean_name` leaves it.
+        for name in [
+            &b""[..],
+            b" a",
+            b"<b>",
+            b"a\nb",
+            b"seventeen letters",
+            b"\xff",
+        ] {
+            assert_eq!(
+                Request::decode(&[&[4, 0, 0, 0, 0][..], name].concat()),
+                None
+            );
         }
         assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 200, 1]), None);
         assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 1, 99]), None);
         assert_eq!(Request::decode(&[]), None);
         assert_eq!(Request::decode(&[0, 0, 0, 0, 0, 255, 255, 1, 0]), None);
+    }
+
+    #[test]
+    fn names_are_cleaned() {
+        for (typed, name) in [
+            ("  Ada \t Lovelace ", Some("Ada Lovelace")),
+            ("<img src=x>", Some("img srcx")),
+            ("zoë \u{202e}гость", Some("zoë гость")),
+            ("abcdefghijklmno pq", Some("abcdefghijklmno")),
+            ("\u{3164}\u{200b}", None),
+            ("?!", None),
+        ] {
+            assert_eq!(clean_name(typed).as_deref(), name, "{typed:?}");
+        }
+    }
+
+    #[test]
+    fn players_survive_the_trip() {
+        let two = [
+            Player {
+                id: 7,
+                x: 1,
+                y: 2,
+                name: "Ada".into(),
+            },
+            Player {
+                id: 8,
+                x: 3,
+                y: 4,
+                name: "Bo".into(),
+            },
+        ];
+        let message = players(&two);
+        assert_eq!(decode_players(&message), Some(two.to_vec()));
+        assert_eq!(
+            decode_players(&message[..message.len() - 1]),
+            Some(two[..1].to_vec())
+        );
+        assert_eq!(decode_players(&players(&[])), Some(Vec::new()));
+        assert_eq!(decode_players(&hello()), None);
     }
 
     #[test]
@@ -455,9 +608,24 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 4);
-        assert_eq!(hello(), *b"v\x04");
-        assert_eq!(version_of(&hello()), Some(4));
+        assert_eq!(VERSION, 5);
+        assert_eq!(hello(), *b"v\x05");
+        assert_eq!(version_of(&hello()), Some(5));
+        let name = Request::Name {
+            id: 258,
+            name: "Al".into(),
+        };
+        assert_eq!(name.encode(), [4, 2, 1, 0, 0, b'A', b'l']);
+        let player = Player {
+            id: 258,
+            x: 3,
+            y: 4,
+            name: "Al".into(),
+        };
+        assert_eq!(
+            players(&[player]),
+            [b'o', 2, 1, 0, 0, 3, 0, 4, 0, 2, b'A', b'l']
+        );
         let paint = Request::Paint {
             x: 258,
             y: 3,

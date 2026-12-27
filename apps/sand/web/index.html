@@ -16,6 +16,8 @@
   </head>
   <body>
     <canvas id="canvas" aria-label="The sandbox"></canvas>
+    <!-- Where the other players look. -->
+    <div id="players"></div>
 
     <header class="hud">
       <button id="open-menu" type="button" class="panel" aria-label="Menu">
@@ -82,6 +84,27 @@
       <button id="show-stats" type="button" aria-pressed="false">Stats</button>
       <button id="reset" type="button">Reset world</button>
       <button id="switch" type="button">Play online</button>
+      <button id="rename" type="button">Nickname</button>
+    </dialog>
+
+    <dialog id="nickname" class="panel" aria-labelledby="nickname-title">
+      <h2 id="nickname-title">Nickname</h2>
+      <p>Others online see it where you look.</p>
+      <form id="name-form">
+        <input
+          id="name"
+          type="text"
+          maxlength="16"
+          required
+          autocomplete="nickname"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="go"
+          aria-label="Nickname"
+        />
+        <button type="submit">Save</button>
+        <button type="button" data-close>Cancel</button>
+      </form>
     </dialog>
 
     <dialog id="picker" class="panel" aria-label="Materials">

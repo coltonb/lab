@@ -41,9 +41,10 @@ const FRESH: u32 = 60;
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
 const PAINTS: u32 = 90;
-/// With more chunks than this awake, the simulation is near its tick's time, so
-/// only erasing is allowed until things settle.
-const BUSY: usize = 256;
+/// With more chunks than this awake, the simulation may be near its tick's time,
+/// so only erasing is allowed until things settle. Eight lifts at work keep about
+/// 300 awake.
+const BUSY: usize = 512;
 /// How often the world is written to `SAND_WORLD`.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A page says where it looks at least this often, or is gone.
@@ -792,7 +793,7 @@ mod tests {
         assert!(!allowed(&world, view, 300, 100, Material::Sand));
         assert!(!allowed(&world, None, 100, 100, Material::Sand));
         for x in (0..2048).step_by(32) {
-            for y in (0..192).step_by(32) {
+            for y in (0..320).step_by(32) {
                 world.paint(x + 16, y + 16, 4, Material::Water);
             }
         }

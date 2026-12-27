@@ -3,6 +3,8 @@
 
 mod motion;
 
+use std::ops::Range;
+
 use motion::{Motion, UNMOVING};
 
 /// Degrees Celsius.
@@ -17,7 +19,7 @@ const SEEPS: f32 = 0.001;
 /// Hotter or colder than this, a chunk stays awake until it has lost the heat.
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
 /// How far a liquid looks, to each side, for somewhere lower.
-const REACH: isize = 32;
+const REACH: usize = 32;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
@@ -475,6 +477,16 @@ pub struct Saved {
     pub heat: f32,
 }
 
+/// What the last tick worked through, besides looking at every cell of the awake
+/// chunks. The same on every machine, so tests can hold it to limits.
+#[derive(Clone, Copy, Default)]
+pub struct Work {
+    /// Cells that might have reacted or moved.
+    pub cells: u32,
+    /// Chunks that heat was spread in.
+    pub heated: u32,
+}
+
 /// The contents of one chunk, to keep while it is out of the grid.
 pub struct Chunk {
     cells: Vec<Cell>,
@@ -558,6 +570,7 @@ pub struct World {
     pours: u16,
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),
+    work: Work,
 }
 
 impl World {
@@ -578,6 +591,7 @@ impl World {
             draw: 0,
             pours: 0,
             anchor: (0, 0),
+            work: Work::default(),
         }
     }
 
@@ -600,6 +614,12 @@ impl World {
     #[must_use]
     pub fn awake(&self) -> usize {
         self.awake.iter().filter(|&&awake| awake).count()
+    }
+
+    /// What the last tick worked through.
+    #[must_use]
+    pub fn work(&self) -> Work {
+        self.work
     }
 
     fn across(&self) -> usize {
@@ -800,6 +820,11 @@ impl World {
 
     /// The cell `dx` and `dy` from `at`, unless that is off the grid.
     fn offset(&self, at: usize, dx: isize, dy: isize) -> Option<usize> {
+        // Straight up and down needs no division, and is asked for the most.
+        if dx == 0 {
+            let to = at.checked_add_signed(dy * self.width.cast_signed())?;
+            return (to < self.cells.len()).then_some(to);
+        }
         let x = (at % self.width).checked_add_signed(dx)?;
         let y = (at / self.width).checked_add_signed(dy)?;
         (x < self.width && y < self.height).then_some(y * self.width + x)
@@ -936,6 +961,7 @@ impl World {
         self.pours = 0;
         std::mem::swap(&mut self.awake, &mut self.woken);
         self.woken.fill(false);
+        self.work = Work::default();
         self.conduct();
         // From the bottom up, so that a column falls together. The sideways
         // order alternates, so that nothing drifts one way.
@@ -958,6 +984,12 @@ impl World {
                     if self.cells[at].moved != self.tick {
                         self.cells[at].moved = self.tick;
                         self.draw_for(at, 0);
+                        // Nothing ever happens to these, and most cells are
+                        // one of them.
+                        if matches!(self.cells[at].material, Empty | Wall) {
+                            continue;
+                        }
+                        self.work.cells += 1;
                         if self.react(at) {
                             self.fall(at);
                         }
@@ -969,43 +1001,96 @@ impl World {
         self.convey();
     }
 
-    /// The cells of the awake chunks.
-    fn awake_cells(&self) -> impl Iterator<Item = usize> + use<> {
-        let (width, height, across) = (self.width, self.height, self.across());
-        let chunks: Vec<usize> = (0..self.awake.len()).filter(|&c| self.awake[c]).collect();
-        chunks.into_iter().flat_map(move |chunk| {
-            let (left, top) = (chunk % across * CHUNK, chunk / across * CHUNK);
-            (top..(top + CHUNK).min(height))
-                .flat_map(move |y| (left..(left + CHUNK).min(width)).map(move |x| y * width + x))
+    /// The columns and rows of a chunk.
+    fn bounds(&self, chunk: usize) -> (Range<usize>, Range<usize>) {
+        let across = self.across();
+        let (left, top) = (chunk % across * CHUNK, chunk / across * CHUNK);
+        (
+            left..(left + CHUNK).min(self.width),
+            top..(top + CHUNK).min(self.height),
+        )
+    }
+
+    /// Whether everything in a chunk, and everything it borders, is at exactly
+    /// the room's temperature. Then `conduct` would leave it all as it is.
+    fn at_room(&self, chunk: usize) -> bool {
+        let (columns, rows) = self.bounds(chunk);
+        let columns = columns.start.saturating_sub(1)..(columns.end + 1).min(self.width);
+        let rows = rows.start.saturating_sub(1)..(rows.end + 1).min(self.height);
+        rows.into_iter().all(|y| {
+            let row = &self.heat[y * self.width..][columns.clone()];
+            // All of the row, without stopping early, so that it can be done
+            // many at a time.
+            row.iter().fold(true, |same, &heat| {
+                same & (heat.to_bits() == ROOM.to_bits())
+            })
         })
     }
 
     /// Spread heat between neighbours.
     fn conduct(&mut self) {
-        for at in self.awake_cells() {
-            let own = self.cells[at].material.conducts();
-            let temperature = self.heat[at];
-            let mut change = 0.0;
-            for other in self.neighbours(at) {
-                let share = own.min(self.cells[other].material.conducts());
-                change += share * (self.heat[other] - temperature) * 0.25;
+        let chunks: Vec<usize> = (0..self.awake.len())
+            .filter(|&chunk| self.awake[chunk] && !self.at_room(chunk))
+            .collect();
+        // A grid has far fewer chunks than a `u32` counts.
+        self.work.heated = u32::try_from(chunks.len()).unwrap_or_default();
+        for &chunk in &chunks {
+            let (columns, rows) = self.bounds(chunk);
+            for y in rows {
+                for x in columns.clone() {
+                    let at = y * self.width + x;
+                    self.next_heat[at] = self.warmed(at, x, y);
+                }
             }
-            // Lava keeps its own, until something touches it.
-            let loses = match self.cells[at].material {
-                Lava => 0.0,
-                Empty => 0.01,
-                _ => SEEPS,
-            };
-            change += (ROOM - temperature) * loses;
-            self.next_heat[at] = temperature + change;
         }
-        for at in self.awake_cells() {
-            let cooling = self.cells[at].material != Lava && !SETTLED.contains(&self.next_heat[at]);
-            if cooling || (self.next_heat[at] - self.heat[at]).abs() > STILL {
-                self.wake(at);
+        for &chunk in &chunks {
+            let (columns, rows) = self.bounds(chunk);
+            for y in rows {
+                for x in columns.clone() {
+                    let at = y * self.width + x;
+                    let next = self.next_heat[at];
+                    let cooling = !SETTLED.contains(&next) && self.cells[at].material != Lava;
+                    if cooling || (next - self.heat[at]).abs() > STILL {
+                        self.wake(at);
+                    }
+                    self.heat[at] = next;
+                }
             }
-            self.heat[at] = self.next_heat[at];
         }
+    }
+
+    /// The temperature of the cell at `at`, `x` across and `y` down, after this
+    /// tick.
+    fn warmed(&self, at: usize, x: usize, y: usize) -> f32 {
+        let material = self.cells[at].material;
+        let own = material.conducts();
+        let temperature = self.heat[at];
+        let mut change = 0.0;
+        let mut from = |other: usize| {
+            let share = own.min(self.cells[other].material.conducts());
+            change += share * (self.heat[other] - temperature) * 0.25;
+        };
+        // In the order of `neighbours`, as the sum of floats depends on it.
+        if y + 1 < self.height {
+            from(at + self.width);
+        }
+        if x > 0 {
+            from(at - 1);
+        }
+        if x + 1 < self.width {
+            from(at + 1);
+        }
+        if y > 0 {
+            from(at - self.width);
+        }
+        // Lava keeps its own, until something touches it.
+        let loses = match material {
+            Lava => 0.0,
+            Empty => 0.01,
+            _ => SEEPS,
+        };
+        change += (ROOM - temperature) * loses;
+        temperature + change
     }
 
     /// Change the cell if its heat or neighbours call for it. Returns whether it
@@ -1117,20 +1202,25 @@ impl World {
             }
     }
 
-    /// Whether flowing from `from` to the side `dx` would reach a drop, or a
-    /// lift to be drawn into.
+    /// Whether flowing from `from` to the side `dx`, 1 or -1, would reach a
+    /// drop, or a lift to be drawn into.
     fn drop_ahead(&self, from: usize, dx: isize, material: Material) -> bool {
-        (0..REACH)
-            .map_while(|i| {
-                self.offset(from, dx * i, 0)
-                    .filter(|&at| self.gives_way(at, material))
-            })
-            .any(|at| {
-                self.cells[at].lift
-                    || self
-                        .offset(at, 0, 1)
-                        .is_some_and(|below| self.gives_way(below, material))
-            })
+        // How far the row goes that way. Found once, as this looks far, and
+        // `offset` divides at every step.
+        let x = from % self.width;
+        let room = if dx < 0 { x + 1 } else { self.width - x };
+        for i in 0..room.min(REACH) {
+            let at = if dx < 0 { from - i } else { from + i };
+            if !self.gives_way(at, material) {
+                return false;
+            }
+            let below = at + self.width;
+            if self.cells[at].lift || (below < self.cells.len() && self.gives_way(below, material))
+            {
+                return true;
+            }
+        }
+        false
     }
 
     /// Move a cell to another place, unless it is lava, which is thick: it

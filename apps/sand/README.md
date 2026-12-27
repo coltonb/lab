@@ -89,6 +89,21 @@ A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
 workflow run's summary shows the `tag@digest` to pin in
 [the compose file](../../deploy/hosts/lab/compose.yaml).
 
+## Performance
+
+A tick has 16.7 ms, and the server has one ARM CPU. Every cell of an awake chunk
+is looked at, so the cheap way past one that nothing can happen to matters as
+much as the work on the rest. Heat is only spread in chunks that aren't at
+exactly the room's temperature in and around them. With more chunks awake than
+`BUSY` in [the server](server/src/main.rs), it refuses pouring.
+
+`just apps/sand/perf/test` runs [busy scenes](core/tests/scenes/mod.rs) and fails
+if they take more [work](core/tests/perf.rs) than their limits: chunks awake,
+cells that might have acted, chunks that heat was spread in, and ticks until
+asleep. Those are the same on every machine. They miss each cell getting slower,
+so it also prints how long a tick takes, here and on `main`, without failing on
+it.
+
 ## Run locally
 
 ```sh

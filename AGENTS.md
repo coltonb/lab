@@ -12,6 +12,8 @@ and update them. Python tools are in `pyproject.toml`, run with `uv run`,
 JavaScript ones in `package.json`, run with `pnpm exec`, and Rust in
 `rust-toolchain.toml`, installed by the rustup in `aqua.yaml`.
 
+In a cloud session without them, run `bash .github/scripts/agent-setup.sh`.
+
 Install tools only through a package manager, with the version pinned in the
 repo, never by steps that a person or script has to know to run. Use
 `aqua.yaml`, uv, pnpm or Cargo. A Cargo tool is a workspace member in `tools/`,

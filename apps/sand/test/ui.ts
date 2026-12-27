@@ -48,26 +48,35 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     }
   }
   assert.equal(await scale(), fitted, "pinching did not zoom back");
-  await phone.locator("#open-builder").click();
-  await ui.shot(phone, "phone-machines");
-  await phone.locator("[data-pick=lift]").click();
+  // The first tap on a tool only takes it up, with nothing picked.
   const builder = phone.locator("#open-builder");
-  assert.equal(await builder.getAttribute("aria-pressed"), "true");
-  // A second tap on the button lands outside the menu, and puts the lift down.
+  const move = phone.locator("#move");
+  const machines = phone.locator("#builder");
+  const isPressed = (button: typeof move) => button.getAttribute("aria-pressed");
+  assert.equal(await isPressed(move), "true");
+  await builder.click();
+  assert.equal(await isPressed(builder), "true");
+  assert.equal(await machines.isVisible(), false);
+  await ui.shot(phone, "phone-unpicked");
+  await builder.click();
+  await ui.shot(phone, "phone-machines");
+  // A second tap on the button lands outside the menu, and changes nothing.
   const spot = await builder.boundingBox();
   assert.ok(spot);
-  const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
-  await phone.mouse.click(x, y);
-  await phone.mouse.click(x, y);
-  assert.equal(await builder.getAttribute("aria-pressed"), "false");
-  // Move takes over, and puts down whatever is picked when tapped.
-  const move = phone.locator("#move");
-  assert.equal(await move.getAttribute("aria-pressed"), "true");
+  await phone.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  assert.equal(await machines.isVisible(), false);
+  assert.equal(await isPressed(builder), "true");
   await builder.click();
   await phone.locator("[data-pick=belt-left]").click();
   await ui.shot(phone, "phone-picked");
+  // Each tool keeps what it picked, through Move and the other one.
   await move.click();
-  assert.equal(await builder.getAttribute("aria-pressed"), "false");
+  assert.equal(await isPressed(builder), "false");
+  await builder.click();
+  assert.equal(await machines.isVisible(), false);
+  assert.equal(await builder.getAttribute("aria-label"), "Build: ◀ Belt");
+  await builder.click();
+  await phone.locator("[data-pick=wall]").click();
   // A drag shows the line it would build, and builds it when let go.
   await builder.click();
   await phone.locator("[data-pick=wall]").click();
@@ -90,10 +99,40 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.mouse.up();
   await wait(100);
   await ui.shot(phone, "phone-deconstructed");
-  await move.click();
-  await phone.locator("#open-picker").click();
+  const picker = phone.locator("#open-picker");
+  await picker.click();
+  await picker.click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();
+  // The brush's slider stands over its button, with the most at the top.
+  await phone.locator("#open-brush").click();
+  await ui.shot(phone, "phone-brush");
+  const brush = phone.locator("#brush");
+  const track = await brush.boundingBox();
+  assert.ok(track && track.height > 3 * track.width, "the slider is not upright");
+  // A drag past its end, ending outside, leaves it open.
+  const middle = track.x + track.width / 2;
+  await phone.mouse.move(middle, track.y + track.height / 2);
+  await phone.mouse.down();
+  await phone.mouse.move(middle, track.y - 200, { steps: 5 });
+  await phone.mouse.up();
+  assert.equal(await brush.inputValue(), "12");
+  assert.equal(await phone.locator("#brushes").isVisible(), true);
+  await ui.shot(phone, "phone-brush-most");
+  // And a finger drags it, without moving the page or the world.
+  const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: y === undefined ? [] : [{ x: middle, y, id: 1 }],
+    });
+  await finger("touchStart", track.y + track.height / 2);
+  for (let step = 1; step <= 5; step++) {
+    await finger("touchMove", track.y + track.height * (0.5 + step / 10));
+  }
+  await finger("touchEnd");
+  assert.equal(await brush.inputValue(), "1");
+  await phone.mouse.click(40, 200);
+  assert.equal(await phone.locator("#brushes").isVisible(), false);
   await phone.locator("#open-menu").click();
   await ui.shot(phone, "phone-menu");
   // Keep hold of the connection, to drop it later.

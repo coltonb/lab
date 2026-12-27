@@ -37,7 +37,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3c3.5 4.5 6 7.7 6 11a6 6 0 0 1-12 0c0-3.3 2.5-6.5 6-11z" />
           </svg>
-          <span class="swatch" hidden></span>
+          <span class="swatch"></span>
         </button>
         <button
           id="open-builder"
@@ -49,9 +49,13 @@
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 5h18v14H3zM3 12h18M12 5v7M8 12v7M16 12v7" />
           </svg>
-          <span class="swatch" hidden></span>
+          <span class="swatch"></span>
         </button>
-        <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
+        <button id="open-brush" type="button" aria-label="Brush size" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 4c-4 1.5-8 5-10 8l2 2c3-2 6.5-6 8-10zM9 14c-3 0-2 4-5 6 4 1 7-.5 7-4z" />
+          </svg>
+        </button>
       </div>
     </footer>
 
@@ -74,6 +78,12 @@
       <button id="reset" type="button">Reset world</button>
       <button id="switch" type="button">Play online</button>
       <p id="stats"></p>
+    </dialog>
+
+    <dialog id="brushes" aria-label="Brush size">
+      <!-- A dot as wide as what one touch pours. -->
+      <div class="thickness"><span id="dot"></span></div>
+      <input id="brush" type="range" min="1" max="12" value="4" aria-label="Brush size" />
     </dialog>
 
     <dialog id="picker" aria-label="Materials">

@@ -10,6 +10,7 @@ import { previewTransform, zoomShift } from "./zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
+const openBrush = element("open-brush", HTMLButtonElement);
 const move = element("move", HTMLButtonElement);
 const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
@@ -19,7 +20,7 @@ const switchMode = element("switch", HTMLButtonElement);
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-/** What one finger pours or builds. With nothing picked, it moves the world. */
+/** What one finger pours or builds. With nothing to, it moves the world. */
 let material: string | undefined;
 
 async function main() {
@@ -86,43 +87,57 @@ async function main() {
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
-  /** Take up what a button offers, or nothing. */
-  function pick(picked?: HTMLButtonElement) {
-    material = picked?.dataset["pick"];
-    for (const other of picks) press(other, other === picked);
-    press(move, !picked);
-    // The button of the menu it came from shows its colour.
-    for (const menu of menus) {
-      const from = picked?.closest("dialog")?.id === menu.dataset["menu"];
-      const swatch = menu.querySelector<HTMLElement>(".swatch");
-      if (!swatch) continue;
-      swatch.hidden = !from;
-      swatch.dataset["material"] = from ? material : "";
-      // An icon says nothing to a screen reader, so the label does.
-      const name = menu.dataset["name"] ?? "";
-      menu.ariaLabel = from ? `${name}: ${picked?.textContent}` : name;
-      press(menu, from);
-    }
+  /** What was last picked from each menu, by its dialog's id. */
+  const picked = new Map<string, HTMLButtonElement>();
+  /** Move, or pour or build what was last picked from a menu. */
+  function use(tool: HTMLButtonElement) {
+    for (const other of [move, ...menus]) press(other, other === tool);
+    material = picked.get(tool.dataset["menu"] ?? "")?.dataset["pick"];
   }
   for (const menu of menus) {
-    const dialog = element(menu.dataset["menu"] ?? "", HTMLDialogElement);
-    menu.dataset["name"] = menu.ariaLabel ?? "";
+    const id = menu.dataset["menu"] ?? "";
+    const dialog = element(id, HTMLDialogElement);
+    const name = menu.ariaLabel ?? "";
+    // The first tap takes up the tool, and one more opens its menu.
     menu.addEventListener("click", () => {
-      dialog.returnValue = "";
-      openDialog(dialog.id);
+      if (pressed(menu)) openDialog(id);
+      else use(menu);
     });
-    // Closing a menu without picking puts down whatever was picked.
-    dialog.addEventListener("close", () => {
-      if (!dialog.returnValue) pick();
-    });
+    for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
+      button.addEventListener("click", () => {
+        picked.set(id, button);
+        for (const other of picks) {
+          if (dialog.contains(other)) press(other, other === button);
+        }
+        // Its menu's button shows the colour.
+        const swatch = menu.querySelector<HTMLElement>(".swatch");
+        if (swatch) swatch.dataset["material"] = button.dataset["pick"];
+        // An icon says nothing to a screen reader, so the label does.
+        menu.ariaLabel = `${name}: ${button.textContent}`;
+        use(menu);
+        dialog.close();
+      });
+    }
   }
-  for (const button of picks) {
-    button.addEventListener("click", () => {
-      pick(button);
-      button.closest("dialog")?.close("picked");
-    });
+  move.addEventListener("click", () => use(move));
+
+  const brushes = element("brushes", HTMLDialogElement);
+  /** Centre the slider over its button, with a dot the size of the brush. */
+  function showBrush() {
+    const { left, width } = openBrush.getBoundingClientRect();
+    brushes.style.left = `${left + width / 2 - brushes.offsetWidth / 2}px`;
+    // A brush reaches that many cells each way from the middle one.
+    const dot = element("dot", HTMLElement);
+    dot.style.width = dot.style.height = `${(2 * Number(brush.value) + 1) * view.scale}px`;
   }
-  move.addEventListener("click", () => pick());
+  openBrush.addEventListener("click", () => {
+    openDialog(brushes.id);
+    showBrush();
+  });
+  brush.addEventListener("input", showBrush);
+  window.addEventListener("resize", () => {
+    if (brushes.open) showBrush();
+  });
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
     element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");

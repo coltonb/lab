@@ -9,11 +9,15 @@ export function openDialog(id: string): void {
 /** Lets a dialog be closed by its close buttons, or by touching outside it. */
 export function setUpDialogs(): void {
   for (const dialog of document.querySelectorAll("dialog")) {
+    // A drag that ends outside, as on a slider, isn't a touch outside.
+    let from: EventTarget | null = null;
+    dialog.addEventListener("pointerdown", (event) => (from = event.target));
     dialog.addEventListener("click", (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       // The start menu stays until a way to play is chosen.
-      const outside = target === dialog && dialog.id !== "start" && isOutside(dialog, event);
+      const outside =
+        target === dialog && from === dialog && dialog.id !== "start" && isOutside(dialog, event);
       if (outside || target.closest("[data-close]")) dialog.close();
     });
   }

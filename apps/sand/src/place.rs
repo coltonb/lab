@@ -27,6 +27,14 @@ pub trait Place {
     /// first time, that the server speaks another version than this page.
     fn receive(&mut self, message: &[u8]) -> bool;
 
+    /// Whether this device couldn't keep up with the server, and stopped.
+    fn too_slow(&self) -> bool {
+        false
+    }
+
+    /// How many ticks the world has run.
+    fn ticks(&self) -> u32;
+
     /// A line about the world, for the menu.
     fn status(&self) -> String;
 

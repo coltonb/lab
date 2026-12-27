@@ -152,6 +152,19 @@ impl Sandbox {
         self.solo.reset();
     }
 
+    /// Whether this device couldn't keep up with the shared world, so should
+    /// leave it.
+    #[must_use]
+    pub fn too_slow(&self) -> bool {
+        self.place().too_slow()
+    }
+
+    /// How many ticks the world on show has run, to time them by.
+    #[must_use]
+    pub fn ticks(&self) -> u32 {
+        self.place().ticks()
+    }
+
     /// Where the view is, and how much of the grid is being simulated.
     #[must_use]
     pub fn status(&self) -> String {

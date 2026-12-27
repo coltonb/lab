@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 sand-core = { path = "../core" }
+flate2.workspace = true
 tungstenite.workspace = true
 
 [lints]

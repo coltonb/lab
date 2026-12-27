@@ -4,6 +4,7 @@ import init, { Sandbox } from "./sand.js";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
+import { Timing } from "./timing.ts";
 import { clampZoom, fit } from "./view.ts";
 import { previewTransform, zoomShift } from "./zoom.ts";
 
@@ -96,7 +97,7 @@ async function main() {
   }
   element("open-picker", HTMLButtonElement).addEventListener("click", () => openDialog("picker"));
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
-    element("stats", HTMLElement).textContent = sandbox.status();
+    element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
   });
   for (const toggle of [move, pause, heat]) {
@@ -122,6 +123,7 @@ async function main() {
   }
   start.querySelector("button")?.focus();
 
+  const timing = new Timing();
   const step = 1000 / 60;
   let last = performance.now();
   let owed = 0;
@@ -143,9 +145,18 @@ async function main() {
           online.send(sandbox.paint(x, y, Number(brush.value), material));
         }
       }
-      if (!pressed(pause) || online.state !== "offline") sandbox.step();
+      if (!pressed(pause) || online.state !== "offline") {
+        timing.run(
+          () => sandbox.step(),
+          () => sandbox.ticks(),
+        );
+      }
     }
-    // Chunks of the shared world to ask for again.
+    if (sandbox.too_slow()) {
+      online.leave();
+      toast("This device can't keep up with the shared world. You are back in your own.", 0);
+    }
+    // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat));
     requestAnimationFrame(frame);

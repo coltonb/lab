@@ -7,6 +7,13 @@ const ROOM: f32 = 20.0;
 pub const CHUNK: usize = 32;
 /// A chunk stays awake while a temperature in it changes this much in a tick.
 const STILL: f32 = 0.05;
+/// The share of its difference from the room that everything loses in a tick, as
+/// if to the ground behind, so that heat doesn't stay forever.
+const SEEPS: f32 = 0.001;
+/// Hotter or colder than this, a chunk stays awake until it has lost the heat.
+const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
+/// How far a liquid looks, to each side, for somewhere lower.
+const REACH: isize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -414,14 +421,18 @@ impl World {
                 let share = own.min(self.cells[other].material.conducts());
                 change += share * (self.heat[other] - temperature) * 0.25;
             }
-            // Open air loses heat to the room.
-            if self.cells[at].material == Empty {
-                change += (ROOM - temperature) * 0.01;
-            }
+            // Lava keeps its own, until something touches it.
+            let loses = match self.cells[at].material {
+                Lava => 0.0,
+                Empty => 0.01,
+                _ => SEEPS,
+            };
+            change += (ROOM - temperature) * loses;
             self.next_heat[at] = temperature + change;
         }
         for at in self.awake_cells() {
-            if (self.next_heat[at] - self.heat[at]).abs() > STILL {
+            let cooling = self.cells[at].material != Lava && !SETTLED.contains(&self.next_heat[at]);
+            if cooling || (self.next_heat[at] - self.heat[at]).abs() > STILL {
                 self.wake(at);
             }
             self.heat[at] = self.next_heat[at];
@@ -459,7 +470,7 @@ impl World {
         }
 
         // These change by chance, so look again next tick.
-        if matches!(material, Fire | Smoke | Steam | Lava) || (material == Wood && heat > 300.0) {
+        if matches!(material, Fire | Smoke | Steam) || (material == Wood && heat > 300.0) {
             self.wake(at);
         }
 
@@ -524,15 +535,37 @@ impl World {
         true
     }
 
-    /// Move a loose cell: down if it can, or up for a gas, and else sideways.
+    /// Whether a cell of `material` can change places with the one at `to`.
+    fn gives_way(&self, to: usize, material: Material) -> bool {
+        let other = self.cells[to].material;
+        other.kind() != Kind::Solid
+            && other.kind() != Kind::Grain
+            && if material.kind() == Kind::Gas {
+                other.density() > material.density()
+            } else {
+                other.density() < material.density()
+            }
+    }
+
+    /// Whether flowing from `from` to the side `dx` would reach a drop.
+    fn drop_ahead(&self, from: usize, dx: isize, material: Material) -> bool {
+        (0..REACH)
+            .map_while(|i| {
+                self.offset(from, dx * i, 0)
+                    .filter(|&at| self.gives_way(at, material))
+            })
+            .any(|at| {
+                self.offset(at, 0, 1)
+                    .is_some_and(|below| self.gives_way(below, material))
+            })
+    }
+
+    /// Move a loose cell: down if it can, or up for a gas, and else sideways. A
+    /// liquid only flows sideways towards somewhere lower, so that pools settle.
     fn fall(&mut self, at: usize) {
         let material = self.cells[at].material;
         let kind = material.kind();
         if kind == Kind::Solid || material == Empty {
-            return;
-        }
-        // Lava is thick.
-        if material == Lava && !self.chance(3) {
             return;
         }
         let down = if kind == Kind::Gas { -1 } else { 1 };
@@ -547,27 +580,24 @@ impl World {
         ];
         // Grains don't flow sideways.
         let count = if kind == Kind::Grain { 3 } else { 5 };
-        for (dx, dy) in ways.into_iter().take(count) {
-            let Some(to) = self.offset(at, dx, dy) else {
-                continue;
-            };
-            let other = self.cells[to].material;
-            let gives_way = other.kind() != Kind::Solid
-                && other.kind() != Kind::Grain
-                && if kind == Kind::Gas {
-                    other.density() > material.density()
-                } else {
-                    other.density() < material.density()
-                };
-            if gives_way {
-                self.cells.swap(at, to);
-                self.heat.swap(at, to);
-                self.cells[to].moved = self.tick;
-                self.wake(at);
-                self.wake(to);
-                return;
-            }
+        let way = ways.into_iter().take(count).find_map(|(dx, dy)| {
+            let to = self.offset(at, dx, dy)?;
+            let flows = dy != 0 || kind == Kind::Gas || self.drop_ahead(to, dx, material);
+            (self.gives_way(to, material) && flows).then_some(to)
+        });
+        let Some(to) = way else {
+            return;
+        };
+        // Lava is thick: it often waits, awake to try again.
+        if material == Lava && !self.chance(3) {
+            self.wake(at);
+            return;
         }
+        self.cells.swap(at, to);
+        self.heat.swap(at, to);
+        self.cells[to].moved = self.tick;
+        self.wake(at);
+        self.wake(to);
     }
 
     /// Describe the cells from `left` and `top` for the shader, four bytes each:
@@ -611,6 +641,34 @@ mod tests {
             .iter()
             .filter(|c| c.material == material)
             .count()
+    }
+
+    /// Steps until nothing is awake.
+    fn settle(world: &mut World) {
+        for _ in 0..20_000 {
+            world.step();
+            if world.awake() == 0 {
+                return;
+            }
+        }
+        panic!("never settled");
+    }
+
+    #[test]
+    fn poured_water_comes_to_rest() {
+        let mut world = World::new(96, 64);
+        world.paint(48, 40, 12, Water);
+        settle(&mut world);
+    }
+
+    #[test]
+    fn hot_rock_cools() {
+        let mut world = World::new(64, 64);
+        world.paint(32, 32, 20, Stone);
+        world.heat.fill(700.0);
+        world.paint(32, 4, 2, Water);
+        settle(&mut world);
+        assert!(world.heat.iter().all(|&t| t < 100.0));
     }
 
     #[test]

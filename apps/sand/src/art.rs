@@ -22,64 +22,62 @@ struct Tile {
     right: &'static str,
 }
 
-/// A riveted steel plate, bevelled like the interface's buttons.
+/// Brickwork.
 const WALL: Tile = Tile {
     colours: &[
-        (b'l', [166, 168, 188]),
-        (b'm', [116, 118, 136]),
-        (b'd', [68, 68, 86]),
-        (b'r', [206, 208, 224]),
+        (b'B', [196, 106, 74]),
+        (b'b', [164, 80, 60]),
+        (b'm', [96, 74, 70]),
     ],
-    face: ["llllm", "lmmmd", "lmrmd", "lmmmd", "mdddd"],
+    face: ["BBBmB", "bbbmb", "mmmmm", "BmBBB", "bmbbb"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
 };
 
-/// A shaft with arrows that rise in it, between two rails.
+/// A timber ladder that rises, between two posts.
 const LIFT: Tile = Tile {
     colours: &[
-        (b'b', [24, 44, 48]),
-        (b'a', [74, 150, 138]),
-        (b'L', [150, 196, 186]),
-        (b'D', [66, 104, 102]),
+        (b'r', [190, 140, 82]),
+        (b'R', [130, 90, 54]),
+        (b'b', [34, 26, 24]),
     ],
-    face: ["bbbbb", "bbabb", "babab", "bbbbb", "bbbbb"],
+    face: ["bbbbb", "bbbbb", "brrrb", "bRRRb", "bbbbb"],
     moves: (0, -1),
-    left: "LLDLL",
-    right: "DDbDD",
+    left: "rrRrr",
+    right: "RRbRR",
 };
 
-/// A band with a tread and arrows that travel right, on rollers.
+/// Wooden slats with arrows that travel right, on brass rollers.
 const BELT_RIGHT: Tile = Tile {
     colours: &[
-        (b't', [150, 146, 164]),
-        (b's', [92, 88, 108]),
-        (b'k', [44, 36, 52]),
-        (b'a', [232, 112, 184]),
-        (b'u', [24, 20, 32]),
-        (b'w', [214, 210, 228]),
+        (b'H', [214, 166, 100]),
+        (b'h', [146, 100, 58]),
+        (b'k', [70, 46, 34]),
+        (b'y', [236, 200, 110]),
+        (b'u', [34, 24, 20]),
+        (b'a', [240, 120, 185]),
     ],
-    face: ["tttss", "kakkk", "kkakk", "kakkk", "uuuuu"],
+    face: ["HHHkH", "kakkk", "kkakk", "kakkk", "hhhuh"],
     moves: (1, 0),
-    left: "sswsu",
-    right: "sswsu",
+    left: "hyuyu",
+    right: "hyuyu",
 };
 
 /// The same, travelling left, in its own colour.
 const BELT_LEFT: Tile = Tile {
     colours: &[
-        (b't', [150, 146, 164]),
-        (b's', [92, 88, 108]),
-        (b'k', [50, 40, 34]),
-        (b'a', [246, 180, 62]),
-        (b'u', [24, 20, 32]),
-        (b'w', [214, 210, 228]),
+        (b'H', [214, 166, 100]),
+        (b'h', [146, 100, 58]),
+        (b'k', [70, 46, 34]),
+        (b'y', [236, 200, 110]),
+        (b'u', [34, 24, 20]),
+        (b'a', [255, 188, 60]),
     ],
-    face: ["ssttt", "kkkak", "kkakk", "kkkak", "uuuuu"],
+    face: ["HkHHH", "kkkak", "kkakk", "kkkak", "huhhh"],
     moves: (-1, 0),
-    left: "sswsu",
-    right: "sswsu",
+    left: "hyuyu",
+    right: "hyuyu",
 };
 
 /// The machines in the atlas, a row of tiles each, in the shader's order.

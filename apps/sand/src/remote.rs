@@ -111,10 +111,10 @@ impl Remote {
         while let Some(update) = self.queue.front_mut() {
             let now = self.world.tick();
             while let Some(pour) = update.pours.pop_front_if(|pour| pour.tick <= now) {
-                self.world.paint_as(
+                self.world.pour_as(
                     pour.nth,
-                    pour.x.into(),
-                    pour.y.into(),
+                    (pour.x.into(), pour.y.into()),
+                    (pour.to.0.into(), pour.to.1.into()),
                     pour.radius.into(),
                     pour.material,
                 );
@@ -171,6 +171,22 @@ impl Place for Remote {
                 x,
                 y,
                 radius,
+                material,
+            }
+            .encode(),
+        )
+    }
+
+    fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>> {
+        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
+        let cell = |(x, y): (i32, i32)| at(self.camera.0, x).zip(at(self.camera.1, y));
+        let ((x, y), (to_x, to_y)) = cell(from).zip(cell(to))?;
+        Some(
+            Request::Build {
+                x,
+                y,
+                to_x,
+                to_y,
                 material,
             }
             .encode(),
@@ -334,6 +350,7 @@ mod tests {
                 nth,
                 x,
                 y,
+                to: (x, y),
                 radius: 6,
                 material: Material::Water,
             },

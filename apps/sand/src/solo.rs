@@ -43,6 +43,13 @@ impl Place for Solo {
         None
     }
 
+    fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>> {
+        let (left, top) = self.map.corner();
+        let cell = |(x, y): (i32, i32)| (left + x, top + y);
+        self.map.world.build(cell(from), cell(to), material);
+        None
+    }
+
     fn step(&mut self) {
         self.map.world.step();
     }

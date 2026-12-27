@@ -26,6 +26,7 @@ pub const MAX_RADIUS: u8 = 12;
 
 const LOOK: u8 = 0;
 const PAINT: u8 = 1;
+const BUILD: u8 = 2;
 const RELOAD: u8 = 3;
 const HELLO: u8 = b'v';
 /// The first byte of the message with the world in it. The rest is the gzip of
@@ -69,6 +70,14 @@ pub enum Request {
         radius: u8,
         material: Material,
     },
+    /// Build or take down every block from one cell to another.
+    Build {
+        x: u16,
+        y: u16,
+        to_x: u16,
+        to_y: u16,
+        material: Material,
+    },
     /// Send the world again: the page's copy is not like the server's, or has
     /// fallen too far behind.
     Reload,
@@ -103,6 +112,16 @@ impl Request {
                 &[radius, material as u8],
             ]
             .concat(),
+            Self::Build {
+                x,
+                y,
+                to_x,
+                to_y,
+                material,
+            } => {
+                let numbers = [x, y, to_x, to_y].map(u16::to_le_bytes).concat();
+                [&[BUILD][..], &numbers, &[material as u8]].concat()
+            }
             Self::Reload => vec![RELOAD],
         }
     }
@@ -136,19 +155,35 @@ impl Request {
                 radius,
                 material: Material::from_id(material)?,
             }),
+            [BUILD, ref numbers @ .., material] => {
+                let &[x, y, to_x, to_y] = numbers.as_chunks::<2>().0 else {
+                    return None;
+                };
+                let [x, y, to_x, to_y] = [x, y, to_x, to_y].map(u16::from_le_bytes);
+                let material = Material::from_id(material)?;
+                (numbers.len() == 8 && material.is_building()).then_some(Self::Build {
+                    x,
+                    y,
+                    to_x,
+                    to_y,
+                    material,
+                })
+            }
             [RELOAD] => Some(Self::Reload),
             _ => None,
         }
     }
 }
 
-/// A pour to repeat: `World::paint_as` after the `tick`th tick.
+/// A pour to repeat after the `tick`th tick: `World::pour_as`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pour {
     pub tick: u32,
     pub nth: u16,
     pub x: u16,
     pub y: u16,
+    /// Where a building goes to. The same as `x` and `y` for a brush.
+    pub to: (u16, u16),
     pub radius: u8,
     pub material: Material,
 }
@@ -174,7 +209,7 @@ pub fn update(tick: u32) -> Vec<u8> {
 pub fn push_pour(message: &mut Vec<u8>, pour: &Pour) {
     message.push(POUR);
     message.extend(pour.tick.to_le_bytes());
-    for number in [pour.nth, pour.x, pour.y] {
+    for number in [pour.nth, pour.x, pour.y, pour.to.0, pour.to.1] {
         message.extend(number.to_le_bytes());
     }
     message.extend([pour.radius, pour.material as u8]);
@@ -288,6 +323,7 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
                 nth: short(bytes)?,
                 x: short(bytes)?,
                 y: short(bytes)?,
+                to: (short(bytes)?, short(bytes)?),
                 radius: take(bytes).map(|[radius]| radius)?,
                 material: Material::from_id(take(bytes).map(|[id]| id)?)?,
             };
@@ -344,6 +380,13 @@ mod tests {
                 radius: 4,
                 material: Material::Lava,
             },
+            Request::Build {
+                x: 1000,
+                y: 2,
+                to_x: 1100,
+                to_y: 2,
+                material: Material::Deconstruct,
+            },
             Request::Reload,
         ] {
             assert_eq!(Request::decode(&request.encode()), Some(request));
@@ -362,6 +405,7 @@ mod tests {
             x: 40,
             y: 41,
             radius: 3,
+            to: (40, 41),
             material: Material::Water,
         };
         let mut message = update(9);
@@ -421,6 +465,14 @@ mod tests {
             material: Material::Lava,
         };
         assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 13]);
+        let build = Request::Build {
+            x: 258,
+            y: 3,
+            to_x: 4,
+            to_y: 5,
+            material: Material::Lift,
+        };
+        assert_eq!(build.encode(), [2, 2, 1, 3, 0, 4, 0, 5, 0, 17]);
         assert_eq!(Request::Reload.encode(), [3]);
         let mut message = update(258);
         push_pour(
@@ -430,6 +482,7 @@ mod tests {
                 nth: 2,
                 x: 3,
                 y: 4,
+                to: (6, 7),
                 radius: 5,
                 material: Material::Sand,
             },
@@ -438,7 +491,8 @@ mod tests {
         assert_eq!(
             message,
             [
-                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 5, 8, b'd', 1, 0, 3, 0, 0, 0
+                b'u', 2, 1, 0, 0, b'p', 1, 0, 0, 0, 2, 0, 3, 0, 4, 0, 6, 0, 7, 0, 5, 8, b'd', 1, 0,
+                3, 0, 0, 0
             ]
         );
     }

@@ -84,6 +84,24 @@ impl Game {
         let nth = self
             .world
             .paint(x.into(), y.into(), radius.into(), material);
+        self.log(nth, (x, y), (x, y), radius, material);
+    }
+
+    fn build(&mut self, from: (u16, u16), to: (u16, u16), material: Material) {
+        let cell = |(x, y): (u16, u16)| (x.into(), y.into());
+        let nth = self.world.build(cell(from), cell(to), material);
+        self.log(nth, from, to, 0, material);
+    }
+
+    /// Keep a pour just made, for players to repeat.
+    fn log(
+        &mut self,
+        nth: u16,
+        (x, y): (u16, u16),
+        to: (u16, u16),
+        radius: u8,
+        material: Material,
+    ) {
         let tick = self.world.tick();
         while (self.pours.front()).is_some_and(|old| tick.wrapping_sub(old.tick) > LOG_TICKS) {
             self.pours.pop_front();
@@ -94,6 +112,7 @@ impl Game {
             nth,
             x,
             y,
+            to,
             radius,
             material,
         });
@@ -305,7 +324,7 @@ impl Drop for Seat {
 fn allowed(world: &World, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
     let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
     view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
-        && (material == Material::Empty || world.awake() <= BUSY)
+        && (matches!(material, Material::Empty | Material::Deconstruct) || world.awake() <= BUSY)
 }
 
 fn lock(world: &Shared) -> MutexGuard<'_, Game> {
@@ -417,6 +436,14 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
     let mut sent = Sent::default();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
     let (mut second, mut paints) = (Instant::now(), 0);
+    // Whether there is room for another pour or building this second.
+    let mut another = move || {
+        if second.elapsed() >= Duration::from_secs(1) {
+            (second, paints) = (Instant::now(), 0);
+        }
+        paints += 1;
+        paints <= PAINTS
+    };
 
     while heard.elapsed() < SILENCE {
         match socket.read() {
@@ -437,14 +464,25 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                         radius,
                         material,
                     }) => {
-                        if second.elapsed() >= Duration::from_secs(1) {
-                            (second, paints) = (Instant::now(), 0);
-                        }
-                        if paints < PAINTS {
-                            paints += 1;
+                        if another() {
                             let mut game = lock(world);
                             if allowed(&game.world, view, x, y, material) {
                                 game.pour(x, y, radius, material);
+                            }
+                        }
+                    }
+                    Some(Request::Build {
+                        x,
+                        y,
+                        to_x,
+                        to_y,
+                        material,
+                    }) => {
+                        if another() {
+                            let mut game = lock(world);
+                            let seen = |x, y| allowed(&game.world, view, x, y, material);
+                            if seen(x, y) && seen(to_x, to_y) {
+                                game.build((x, y), (to_x, to_y), material);
                             }
                         }
                     }

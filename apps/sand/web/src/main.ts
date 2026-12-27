@@ -10,6 +10,7 @@ import { previewTransform, zoomShift } from "./zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
+const move = element("move", HTMLButtonElement);
 const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
@@ -89,20 +90,23 @@ async function main() {
   function pick(picked?: HTMLButtonElement) {
     material = picked?.dataset["pick"];
     for (const other of picks) press(other, other === picked);
-    // The button of the menu it came from shows it, and the other its own name.
+    press(move, !picked);
+    // The button of the menu it came from shows its colour.
     for (const menu of menus) {
       const from = picked?.closest("dialog")?.id === menu.dataset["menu"];
-      const [swatch, name] = menu.children;
-      if (!(swatch instanceof HTMLElement) || !name) continue;
+      const swatch = menu.querySelector<HTMLElement>(".swatch");
+      if (!swatch) continue;
       swatch.hidden = !from;
       swatch.dataset["material"] = from ? material : "";
-      name.textContent = from ? (picked?.textContent ?? "") : (menu.dataset["name"] ?? "");
+      // An icon says nothing to a screen reader, so the label does.
+      const name = menu.dataset["name"] ?? "";
+      menu.ariaLabel = from ? `${name}: ${picked?.textContent}` : name;
       press(menu, from);
     }
   }
   for (const menu of menus) {
     const dialog = element(menu.dataset["menu"] ?? "", HTMLDialogElement);
-    menu.dataset["name"] = menu.textContent.trim();
+    menu.dataset["name"] = menu.ariaLabel ?? "";
     menu.addEventListener("click", () => {
       dialog.returnValue = "";
       openDialog(dialog.id);
@@ -118,7 +122,7 @@ async function main() {
       button.closest("dialog")?.close("picked");
     });
   }
-  pick();
+  move.addEventListener("click", () => pick());
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
     element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
@@ -150,6 +154,21 @@ async function main() {
   const step = 1000 / 60;
   let last = performance.now();
   let owed = 0;
+  const building = () => pressed(element("open-builder", HTMLButtonElement));
+  /** Show what a drag would build, and build it once the finger lifts. */
+  function drag() {
+    // Taken even when pouring, so that an old one isn't built later.
+    const done = fingers.takeStroke();
+    const now = fingers.stroking;
+    sandbox.unplan();
+    if (!material || !building()) return;
+    if (done) {
+      const { from, to } = done;
+      online.send(sandbox.build(from.x, from.y, to.x, to.y, material));
+    }
+    if (now) sandbox.plan(now.from.x, now.from.y, now.to.x, now.to.y, material);
+  }
+
   function frame(now: number) {
     // 60 ticks a second whatever the screen's rate, without catching up after a
     // pause.
@@ -160,10 +179,11 @@ async function main() {
     preview(fingers.pinching);
     const [dx, dy] = fingers.takeDrag();
     if (dx || dy) online.send(sandbox.pan(dx, dy));
+    drag();
     while (owed >= step) {
       owed -= step;
       // Painting every tick keeps a held finger pouring.
-      if (material) {
+      if (material && !building()) {
         for (const { x, y } of fingers.pouring()) {
           online.send(sandbox.paint(x, y, Number(brush.value), material));
         }
@@ -181,8 +201,7 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
-    const building = document.querySelector("#open-builder[aria-pressed=true]") !== null;
-    sandbox.draw(pressed(heat), building);
+    sandbox.draw(pressed(heat), building());
     requestAnimationFrame(frame);
   }
   fingers.moveAlone = () => !material;

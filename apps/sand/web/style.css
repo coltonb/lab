@@ -123,13 +123,23 @@ footer {
 }
 
 .toolbar button {
+  position: relative;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-width: 6rem;
-  padding: 0 0.6rem;
-  white-space: nowrap;
+  width: 3rem;
+  padding: 0;
+}
+
+.toolbar svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 label {
@@ -146,12 +156,15 @@ input {
   accent-color: #fff;
 }
 
+/* What is picked, in the corner of its menu's button. */
 .swatch {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.3rem;
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.2rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1px solid #fff;
+  border-radius: 0.2rem;
 }
 
 dialog {
@@ -296,6 +309,10 @@ small,
 
 :is([data-pick="belt-right"], [data-material="belt-right"]) {
   --colour: rgb(175 85 140);
+}
+
+:is([data-pick="deconstruct"], [data-material="deconstruct"]) {
+  --colour: rgb(220 60 60);
 }
 
 :is([data-pick="erase"], [data-material="erase"]) {

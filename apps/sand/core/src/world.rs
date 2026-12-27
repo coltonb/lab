@@ -50,11 +50,13 @@ pub enum Material {
     Lift = 17,
     BeltLeft = 18,
     BeltRight = 19,
+    /// Never in a cell either: it takes machines down.
+    Deconstruct = 20,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Empty, Fire, Glass, Ice, Lava, Lift, Metal, Oil, Plant, Powder,
-    Sand, Smoke, Steam, Stone, Wall, Water, Wood,
+    Acid, BeltLeft, BeltRight, Deconstruct, Empty, Fire, Glass, Ice, Lava, Lift, Metal, Oil, Plant,
+    Powder, Sand, Smoke, Steam, Stone, Wall, Water, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,7 +84,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 20;
+const COUNT: usize = 21;
 
 /// Each material at the index of its id.
 const TABLE: [Properties; COUNT] = [
@@ -266,6 +268,15 @@ const TABLE: [Properties; COUNT] = [
         starts_at: ROOM,
         colour: [175, 85, 140],
     },
+    Properties {
+        material: Deconstruct,
+        name: Some("deconstruct"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [220, 60, 60],
+    },
 ];
 
 impl Material {
@@ -327,7 +338,12 @@ impl Material {
         self.properties().colour
     }
 
-    /// Built a whole block at a time, not poured.
+    /// Worked from the build menu a whole block at a time, not poured.
+    #[must_use]
+    pub fn is_building(self) -> bool {
+        self == Deconstruct || self.is_machine()
+    }
+
     fn is_machine(self) -> bool {
         matches!(self, Wall | Lift | BeltLeft | BeltRight)
     }
@@ -690,8 +706,8 @@ impl World {
             .flatten()
     }
 
-    /// Fill a circle, or for a machine, build the block that the cell is in,
-    /// whatever the radius. Returns how many pours came before it this tick, for
+    /// Fill a circle, or with something from the build menu, work the block that
+    /// the cell is in, whatever the radius. Returns how many pours came before it this tick, for
     /// `paint_as` to repeat it in a copy of the world.
     pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: Material) -> u16 {
         let nth = self.pours;
@@ -704,8 +720,8 @@ impl World {
         self.pours = nth.wrapping_add(1);
         // Apart from the numbers that stepping draws, and each other pour's.
         let draws = 0x8000_0000 | u32::from(nth) << 8;
-        if material.is_machine() {
-            self.build(draws, x, y, material);
+        if material.is_building() {
+            self.build_block(draws, x, y, material);
             return;
         }
         for dy in -radius..=radius {
@@ -719,15 +735,11 @@ impl World {
                     continue;
                 }
                 let at = row * self.width + column;
-                let cell = self.cells[at];
-                // A machine only comes down whole.
-                if material == Empty && (cell.lift || cell.material.is_machine()) {
-                    self.dismantle(x + dx, y + dy);
-                }
                 self.draw_for(at, draws);
-                // Only erasing replaces what is there, and loose things are
+                // Only erasing replaces what is there, though not machines, and loose things are
                 // sprinkled, so that they pour.
-                let free = material == Empty || self.cells[at].material == Empty;
+                let there = self.cells[at].material;
+                let free = there == Empty || (material == Empty && !there.is_machine());
                 let loose = matches!(material.kind(), Kind::Grain | Kind::Liquid);
                 if free && !(loose && self.chance(2)) {
                     self.set(at, material);
@@ -750,15 +762,56 @@ impl World {
             })
     }
 
-    /// Put a machine in place of the block that a cell is in. A lift keeps what
-    /// is loose there, to lift it. Building what is there already changes
-    /// nothing.
-    fn build(&mut self, draws: u32, x: i32, y: i32, machine: Material) {
+    /// Work every block from the one that `from` is in to the one that `to` is
+    /// in, as one pour, the `nth` of this tick.
+    pub fn build_as(&mut self, nth: u16, from: (i32, i32), to: (i32, i32), material: Material) {
+        self.pours = nth.wrapping_add(1);
+        let draws = 0x8000_0000 | u32::from(nth) << 8;
+        // The first cell of the block, along one side.
+        let start = |at: i32, anchor: i32| at - (at + anchor).rem_euclid(BLOCK);
+        let along = |from: i32, to: i32, anchor: i32| {
+            (start(from.min(to), anchor)..=from.max(to)).step_by(BLOCK.unsigned_abs() as usize)
+        };
+        for y in along(from.1, to.1, self.anchor.1) {
+            for x in along(from.0, to.0, self.anchor.0) {
+                self.build_block(draws, x.max(0), y.max(0), material);
+            }
+        }
+    }
+
+    /// Repeat another copy's pour, of either kind.
+    pub fn pour_as(
+        &mut self,
+        nth: u16,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: i32,
+        material: Material,
+    ) {
+        if material.is_building() {
+            self.build_as(nth, from, to, material);
+        } else {
+            self.paint_as(nth, from.0, from.1, radius, material);
+        }
+    }
+
+    /// `build_as`, as the next pour. Returns how many came before it.
+    pub fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> u16 {
+        let nth = self.pours;
+        self.build_as(nth, from, to, material);
+        nth
+    }
+
+    /// Put a machine in place of the block that a cell is in, or with
+    /// `Deconstruct` take away what machines are there. A lift keeps what is
+    /// loose, to lift it. Building what is there already changes nothing.
+    fn build_block(&mut self, draws: u32, x: i32, y: i32, what: Material) {
         for at in self.block(x, y) {
             let cell = self.cells[at];
-            let (new, lift) = match machine {
+            let (new, lift) = match what {
                 Lift => ((cell.material.kind() == Kind::Solid).then_some(Empty), true),
-                _ => ((cell.material != machine).then_some(machine), false),
+                Deconstruct => (cell.material.is_machine().then_some(Empty), false),
+                _ => ((cell.material != what).then_some(what), false),
             };
             if let Some(new) = new {
                 self.draw_for(at, draws);
@@ -768,20 +821,6 @@ impl World {
             if cell.lift != lift {
                 self.cells[at].lift = lift;
                 self.wake(at);
-            }
-        }
-    }
-
-    /// Take away the machines in the block that a cell is in.
-    fn dismantle(&mut self, x: i32, y: i32) {
-        for at in self.block(x, y) {
-            if self.cells[at].lift {
-                self.cells[at].lift = false;
-                self.wake(at);
-            }
-            if self.cells[at].material.is_machine() {
-                self.set(at, Empty);
-                self.heat[at] = ROOM;
             }
         }
     }
@@ -1160,6 +1199,7 @@ mod tests {
             Material::Lift,
             Material::BeltLeft,
             Material::BeltRight,
+            Material::Deconstruct,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1242,9 +1282,22 @@ mod tests {
         assert_eq!(at(&world, 11, 11), Wall);
         world.paint(8, 10, 1, Wall);
         assert_eq!(count(&world, Wall), 25);
-        // Touching any of it takes all of it away.
-        world.paint(7, 7, 0, Empty);
+        // Erasing leaves it, and deconstructing any of it takes all of it away.
+        world.paint(9, 9, 12, Empty);
+        assert_eq!(count(&world, Wall), 25);
+        world.paint(7, 7, 0, Material::Deconstruct);
         assert_eq!(count(&world, Wall), 0);
+    }
+
+    #[test]
+    fn building_from_one_cell_to_another_fills_the_blocks_between() {
+        let mut world = World::new(40, 20);
+        world.build((22, 2), (3, 2), Wall);
+        assert_eq!(count(&world, Wall), 5 * 25);
+        world.set(10 * 40, Sand);
+        world.build((0, 0), (39, 19), Material::Deconstruct);
+        assert_eq!(count(&world, Wall), 0);
+        assert_eq!(count(&world, Sand), 1);
     }
 
     #[test]

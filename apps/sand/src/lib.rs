@@ -2,6 +2,7 @@
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
 mod place;
+mod plan;
 mod remote;
 mod screen;
 mod solo;
@@ -24,11 +25,17 @@ pub struct Sandbox {
     screen: Screen,
     size: (u16, u16),
     cells: Vec<u8>,
+    /// The building being dragged out, to show.
+    plan: Option<(plan::Area, Material)>,
 }
 
 /// A view the server and the GPU will take.
 fn view_size(width: u16, height: u16) -> (u16, u16) {
     (width.clamp(1, MAX_VIEW), height.clamp(1, MAX_VIEW))
+}
+
+fn named(material: &str) -> Result<Material, JsError> {
+    Material::named(material).ok_or_else(|| JsError::new("no such material"))
 }
 
 fn cells_for((width, height): (u16, u16)) -> Vec<u8> {
@@ -69,6 +76,7 @@ impl Sandbox {
             screen: Screen::new(canvas, size)?,
             size,
             cells: cells_for(size),
+            plan: None,
         })
     }
 
@@ -136,8 +144,52 @@ impl Sandbox {
         radius: u8,
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
-        let material = Material::named(material).ok_or_else(|| JsError::new("no such material"))?;
+        let material = named(material)?;
         Ok(self.place_mut().paint(x, y, radius, material))
+    }
+
+    /// Show what `build` with the same cells would cover, until `unplan`.
+    ///
+    /// # Errors
+    ///
+    /// If there is no material of that name.
+    pub fn plan(
+        &mut self,
+        x: i32,
+        y: i32,
+        to_x: i32,
+        to_y: i32,
+        material: &str,
+    ) -> Result<(), JsError> {
+        let material = named(material)?;
+        let to = plan::end((x, y), (to_x, to_y), material);
+        let area = plan::area((x, y), to, self.place().corner());
+        self.plan = Some((area, material));
+        Ok(())
+    }
+
+    pub fn unplan(&mut self) {
+        self.plan = None;
+    }
+
+    /// Build along a drag from one cell of the view to another, or take down
+    /// what is in the rectangle between them. When joined, returns the message
+    /// asking the server to.
+    ///
+    /// # Errors
+    ///
+    /// If there is no material of that name.
+    pub fn build(
+        &mut self,
+        x: i32,
+        y: i32,
+        to_x: i32,
+        to_y: i32,
+        material: &str,
+    ) -> Result<Option<Vec<u8>>, JsError> {
+        let material = named(material)?;
+        let to = plan::end((x, y), (to_x, to_y), material);
+        Ok(self.place_mut().build((x, y), to, material))
     }
 
     /// Move the view by that many cells. Returns what to tell the server, when
@@ -183,7 +235,8 @@ impl Sandbox {
         place.pixels(&mut cells);
         let (corner, ticks) = (place.corner(), place.ticks());
         self.cells = cells;
-        self.screen.draw(&self.cells, corner, ticks, heat, grid)
+        self.screen
+            .draw(&self.cells, corner, ticks, heat, grid, self.plan)
     }
 }
 

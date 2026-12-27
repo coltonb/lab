@@ -14,6 +14,9 @@ uniform bool grid;
 uniform ivec2 corner;
 // Counts round a block, for the patterns that move.
 uniform int ticks;
+// The area a drag covers: left, top, right and bottom, the last two excluded.
+uniform ivec4 plan;
+uniform vec3 plan_colour;
 out vec4 colour;
 
 uvec4 cell(ivec2 at) {
@@ -73,5 +76,9 @@ void main() {
             }
         }
     }
-    colour = vec4(base + vec3(1.0, 0.45, 0.1) * min(light, 0.6), 1.0);
+    vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6);
+    if (all(greaterThanEqual(at, plan.xy)) && all(lessThan(at, plan.zw))) {
+        lit = mix(lit, plan_colour, 0.6);
+    }
+    colour = vec4(lit, 1.0);
 }

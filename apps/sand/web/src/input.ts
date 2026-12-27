@@ -3,6 +3,8 @@ import type { View } from "./view.ts";
 type Point = { x: number; y: number };
 /** How much to zoom by, keeping what is at `at`, in CSS pixels, in place. */
 export type Pinch = { by: number; at: Point };
+/** One finger's drag, in cells of the view. */
+export type Stroke = { from: Point; to: Point };
 
 /**
  * The fingers, or mouse, on the sandbox. Two fingers move the world and zoom it.
@@ -19,6 +21,9 @@ export class Fingers {
   // Set from a second finger until all are lifted, so that the last one doesn't
   // pour on its way up.
   #gesture = false;
+  // Where a lone finger went down, and the drag it made once lifted.
+  #start: Point | undefined;
+  #stroke: Stroke | undefined;
   #view: () => View;
 
   constructor(canvas: HTMLCanvasElement, view: () => View) {
@@ -28,6 +33,7 @@ export class Fingers {
       canvas.setPointerCapture(event.pointerId);
       this.#down.set(event.pointerId, locate(event));
       if (this.#down.size > 1) this.#gesture = true;
+      else this.#start = locate(event);
     });
     canvas.addEventListener("pointermove", (event) => {
       if (!this.#down.has(event.pointerId)) return;
@@ -48,6 +54,14 @@ export class Fingers {
     });
     for (const end of ["pointerup", "pointercancel"] as const) {
       canvas.addEventListener(end, (event) => {
+        if (
+          end === "pointerup" &&
+          !this.#gesture &&
+          this.#start &&
+          this.#down.has(event.pointerId)
+        ) {
+          this.#stroke = { from: this.#cell(this.#start), to: this.#cell(locate(event)) };
+        }
         this.#down.delete(event.pointerId);
         if (this.#down.size < 2 && this.#pinch) {
           this.#pinched = this.#pinch;
@@ -86,13 +100,27 @@ export class Fingers {
     return [x, y];
   }
 
+  #cell({ x, y }: Point): Point {
+    const { scale, margin } = this.#view();
+    return { x: Math.floor(x / scale) + margin, y: Math.floor(y / scale) + margin };
+  }
+
   /** The cells of the view to pour at. */
   pouring(): Point[] {
     if (this.#gesture) return [];
-    const { scale, margin } = this.#view();
-    return [...this.#down.values()].map(({ x, y }) => ({
-      x: Math.floor(x / scale) + margin,
-      y: Math.floor(y / scale) + margin,
-    }));
+    return [...this.#down.values()].map((at) => this.#cell(at));
+  }
+
+  /** The drag under way. A second finger calls it off. */
+  get stroking(): Stroke | undefined {
+    const [at] = this.pouring();
+    return at && this.#start && { from: this.#cell(this.#start), to: at };
+  }
+
+  /** The drag that has just ended, once. */
+  takeStroke(): Stroke | undefined {
+    const stroke = this.#stroke;
+    this.#stroke = undefined;
+    return stroke;
   }
 }

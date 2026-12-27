@@ -37,6 +37,8 @@ env_file:
 
 The app starts without a missing value, so it must exit when one is missing.
 
+## Apps with source here
+
 A Python app with dependencies is a member of the `uv` workspace: add it to
 `members` in the root `pyproject.toml`, run `uv lock`, and run `ty check` in the
 `test` recipe of its `justfile`. There is one lock file, at the root, so its
@@ -49,7 +51,7 @@ A Rust app is a member of the Cargo workspace: add it to `members` in the root
 its `justfile`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
 also builds from the root.
 
-## Images built here
+### Images built here
 
 For an app whose source is in this repo, as `adonis` and `sand-server` are, also:
 

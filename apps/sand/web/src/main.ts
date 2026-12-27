@@ -126,9 +126,13 @@ async function main() {
   function showBrush() {
     const { left, width } = openBrush.getBoundingClientRect();
     brushes.style.left = `${left + width / 2 - brushes.offsetWidth / 2}px`;
-    // A brush reaches that many cells each way from the middle one.
+    // A brush reaches that many cells each way from the middle one. The dot is
+    // that wide on screen, until zoomed in so far that the most wouldn't fit.
+    const across = (cells: number) => 2 * cells + 1;
+    const room = element("dot", HTMLElement).parentElement?.clientWidth ?? 0;
+    const scale = Math.min(view.scale, room / across(Number(brush.max)));
     const dot = element("dot", HTMLElement);
-    dot.style.width = dot.style.height = `${(2 * Number(brush.value) + 1) * view.scale}px`;
+    dot.style.width = dot.style.height = `${across(Number(brush.value)) * scale}px`;
   }
   openBrush.addEventListener("click", () => {
     openDialog(brushes.id);

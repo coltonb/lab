@@ -21,7 +21,6 @@ vaults, keys, secrets, dynamic groups and policies.
    to your domain. The WAF ruleset replaces the zone's custom rules, so move any
    you have into `terraform/cloudflare.tf` first.
 6. In GitHub, create the environment `production` (Settings > Environments):
-   add yourself as a **required reviewer** with **Prevent self-review** off,
    uncheck **Allow administrators to bypass**, and limit deployments to `main`.
 7. Add these as **environment** secrets, not repository secrets:
 
@@ -44,7 +43,7 @@ vaults, keys, secrets, dynamic groups and policies.
 
 8. Add a ruleset for `main` that requires a pull request (0 approvals), requires
    the `required` status check from GitHub Actions and blocks force pushes.
-9. Run Actions > **terraform** > **Run workflow** and approve it. The new VMs
+9. Run Actions > **terraform** > **Run workflow**. The new VMs
    install everything themselves from cloud-init.
 10. [Create the age key](age-key.md).
 11. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,

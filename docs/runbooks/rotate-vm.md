@@ -17,7 +17,7 @@ It keeps the tunnel token. If the VM was compromised, also
 
 ## Before you start
 
-- A GitHub sign-in with access to approve the `production` environment.
+- A GitHub sign-in that can run this repository's workflows.
 - Everything on the VM is lost, the sandbox's shared world on `lab` included.
   Secrets come back from git. The new VM runs none of the existing [migrations](../../deploy/README.md#migrations).
 - `lab` is an Arm VM. Once terminated, Oracle may have no capacity to give you
@@ -25,8 +25,8 @@ It keeps the tunnel token. If the VM was compromised, also
 
 ## Steps
 
-1. In GitHub, go to Actions > **rotate vm** > **Run workflow**, choose the `vm`,
-   and approve the `production` deployment.
+1. In GitHub, go to Actions > **rotate vm** > **Run workflow**, and choose the `vm`.
+   It starts at once.
 2. The workflow terminates the VM and its boot volume, and creates a new VM with
    Terraform. Its plan must create that one VM and delete nothing, or it stops
    before creating it.

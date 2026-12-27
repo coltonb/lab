@@ -39,7 +39,8 @@ look at the screenshots, show the owner, and say what wasn't tried.
 - Layout descriptions don't list subfolders.
 - In the repo, say "agents", not the name of one.
 - The repo and CI logs are public.
-- Merging `deploy/` runs it as root on the VMs, without approval.
+- Merging is the only approval. `terraform/` is then applied, and `deploy/` runs
+  as root on the VMs.
 - The owner develops from a phone. Don't require a local terminal.
 - VMs are replaceable. Deploy, migrate and roll back through git only. SSH is
   breakglass, never part of a normal change.

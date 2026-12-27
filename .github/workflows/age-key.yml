@@ -17,7 +17,7 @@ jobs:
   age-key:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # Waits for approval, and is where the OCI credentials are.
+    # Where the OCI credentials are.
     environment: production
     concurrency: age-key
     steps:

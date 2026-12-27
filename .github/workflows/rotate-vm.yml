@@ -18,7 +18,7 @@ jobs:
   rotate:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Waits for approval. Shares a lock with terraform, so applies never overlap.
+    # Shares a lock with terraform, so applies never overlap.
     environment: production
     concurrency: terraform-apply
     env:

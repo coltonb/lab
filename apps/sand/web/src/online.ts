@@ -52,11 +52,19 @@ export class Online {
       this.#socket.send(new Uint8Array(data));
   }
 
-  join(): void {
+  join(id: number, name: string): void {
     this.#sandbox.join();
+    this.#sandbox.name(id, name);
     this.#joined = false;
     this.#tries = 0;
     this.#connect();
+  }
+
+  /** Play under another name, which takes another connection. */
+  rename(id: number, name: string): void {
+    if (this.state === "offline") return;
+    this.#sandbox.name(id, name);
+    this.#resync();
   }
 
   #visibility(): void {

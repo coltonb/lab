@@ -124,3 +124,20 @@ h2 {
   border-radius: 0;
   background: var(--gold);
 }
+
+/* A sunk field to type in. At least 16px, or iOS zooms the page to it. */
+input[type="text"] {
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+  box-shadow:
+    inset var(--px) var(--px) rgb(0 0 0),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) var(--light);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: inherit;
+  text-align: center;
+}

@@ -38,6 +38,17 @@ the tick and the cell, so that a copy gets the same ones. The menu can show, ove
 the world, how long a tick takes the device. One
 that can't keep up with the server leaves the shared world.
 
+Each of the others shows as a dot where the middle of their view is, with their
+nickname, or at the edge of the screen towards them. It is faint, so as not to
+hide the world. The page asks for a
+nickname before joining, and the menu changes it. The browser remembers it, with
+a number made up once that gives the dot its colour. Names are cut to 16 letters,
+digits and a little punctuation, by the same code in the page and the server,
+and are only ever shown as text. Nothing checks who anyone is: two can share a
+name, or copy a colour. The server takes the middle from what each page already
+says it sees, and tells the others at most 20 times a second. It forgets a
+player when they leave, and hides one who has been quiet for a while.
+
 A page that loses its connection, or was hidden for more than a few seconds,
 connects again and gets the world afresh. It goes back to its own world only if
 the server stays out of reach.

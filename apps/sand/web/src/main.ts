@@ -10,7 +10,6 @@ import { previewTransform, zoomShift } from "./zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
-const move = element("move", HTMLButtonElement);
 const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
@@ -19,7 +18,8 @@ const switchMode = element("switch", HTMLButtonElement);
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-let material = "sand";
+/** What one finger pours or builds. With nothing picked, it moves the world. */
+let material: string | undefined;
 
 async function main() {
   await init();
@@ -84,23 +84,46 @@ async function main() {
   }
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
-  for (const button of picks) {
-    button.addEventListener("click", () => {
-      material = button.dataset["pick"] ?? material;
-      element("current", HTMLElement).textContent = button.textContent;
-      element("swatch", HTMLElement).dataset["material"] = material;
-      for (const other of picks) press(other, other === button);
-      // Picking something to pour means being done with moving.
-      press(move, false);
-      button.closest("dialog")?.close();
+  const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
+  /** Take up what a button offers, or nothing. */
+  function pick(picked?: HTMLButtonElement) {
+    material = picked?.dataset["pick"];
+    for (const other of picks) press(other, other === picked);
+    // The button of the menu it came from shows it, and the other its own name.
+    for (const menu of menus) {
+      const from = picked?.closest("dialog")?.id === menu.dataset["menu"];
+      const [swatch, name] = menu.children;
+      if (!(swatch instanceof HTMLElement) || !name) continue;
+      swatch.hidden = !from;
+      swatch.dataset["material"] = from ? material : "";
+      name.textContent = from ? (picked?.textContent ?? "") : (menu.dataset["name"] ?? "");
+      press(menu, from);
+    }
+  }
+  for (const menu of menus) {
+    const dialog = element(menu.dataset["menu"] ?? "", HTMLDialogElement);
+    menu.dataset["name"] = menu.textContent.trim();
+    menu.addEventListener("click", () => {
+      dialog.returnValue = "";
+      openDialog(dialog.id);
+    });
+    // Closing a menu without picking puts down whatever was picked.
+    dialog.addEventListener("close", () => {
+      if (!dialog.returnValue) pick();
     });
   }
-  element("open-picker", HTMLButtonElement).addEventListener("click", () => openDialog("picker"));
+  for (const button of picks) {
+    button.addEventListener("click", () => {
+      pick(button);
+      button.closest("dialog")?.close("picked");
+    });
+  }
+  pick();
   element("open-menu", HTMLButtonElement).addEventListener("click", () => {
     element("stats", HTMLElement).textContent = `${sandbox.status()} ${timing.report()}`;
     openDialog("menu");
   });
-  for (const toggle of [move, pause, heat]) {
+  for (const toggle of [pause, heat]) {
     toggle.addEventListener("click", () => press(toggle, !pressed(toggle)));
   }
   reset.addEventListener("click", () => {
@@ -140,7 +163,7 @@ async function main() {
     while (owed >= step) {
       owed -= step;
       // Painting every tick keeps a held finger pouring.
-      if (!pressed(move)) {
+      if (material) {
         for (const { x, y } of fingers.pouring()) {
           online.send(sandbox.paint(x, y, Number(brush.value), material));
         }
@@ -158,10 +181,11 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
-    sandbox.draw(pressed(heat));
+    const building = document.querySelector("#open-builder[aria-pressed=true]") !== null;
+    sandbox.draw(pressed(heat), building);
     requestAnimationFrame(frame);
   }
-  fingers.moveAlone = () => pressed(move);
+  fingers.moveAlone = () => !material;
   toast("");
   requestAnimationFrame(frame);
 }

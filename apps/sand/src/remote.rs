@@ -262,6 +262,10 @@ impl Place for Remote {
         self.gave_up
     }
 
+    fn corner(&self) -> (i32, i32) {
+        (self.camera.0.into(), self.camera.1.into())
+    }
+
     fn ticks(&self) -> u32 {
         self.world.tick()
     }

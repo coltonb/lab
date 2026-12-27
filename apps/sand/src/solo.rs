@@ -59,6 +59,10 @@ impl Place for Solo {
         false
     }
 
+    fn corner(&self) -> (i32, i32) {
+        self.map.camera()
+    }
+
     fn ticks(&self) -> u32 {
         self.map.world.tick()
     }

@@ -9,11 +9,11 @@
 //! page sends where it is looking and what it pours.
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Material, World};
+use crate::world::{CHUNK, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -207,16 +207,16 @@ pub fn digest(world: &World, first: u16) -> u32 {
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
 /// then each chunk as whether it is awake, a length, and runs of
-/// `[length, material, life, temperature]`.
+/// `[length, code, life, temperature]`.
 #[must_use]
 pub fn snapshot(world: &World) -> Vec<u8> {
     let mut bytes = world.tick().to_le_bytes().to_vec();
     let mut runs: Vec<u8> = Vec::new();
     for (column, row) in places() {
         runs.clear();
-        for (material, life, heat) in world.exact(column, row) {
+        for (code, life, heat) in world.exact(column, row) {
             let [a, b, c, d] = heat.to_le_bytes();
-            let cell = [material as u8, life, a, b, c, d];
+            let cell = [code, life, a, b, c, d];
             match runs.last_chunk_mut::<7>() {
                 Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
                 _ => {
@@ -302,12 +302,12 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
 }
 
 /// The cells of a whole chunk.
-fn decode_runs(mut runs: &[u8]) -> Option<Vec<(Material, u8, f32)>> {
+fn decode_runs(mut runs: &[u8]) -> Option<Vec<(u8, u8, f32)>> {
     let mut cells = Vec::with_capacity(CHUNK * CHUNK);
     while !runs.is_empty() {
-        let [length, material, life] = take(&mut runs)?;
+        let [length, code, life] = take(&mut runs)?;
         let heat = f32::from_le_bytes(take(&mut runs)?);
-        let cell = (Material::from_id(material)?, life, heat);
+        let cell = is_code(code).then_some((code, life, heat))?;
         cells.extend(std::iter::repeat_n(cell, length.into()));
     }
     (cells.len() == CHUNK * CHUNK).then_some(cells)
@@ -382,6 +382,8 @@ mod tests {
     #[test]
     fn a_snapshot_runs_on_as_the_world_it_is_of() {
         let pour = |world: &mut World| {
+            world.paint(900, 510, 0, Material::Lift);
+            world.paint(905, 510, 0, Material::BeltLeft);
             world.paint(900, 500, 8, Material::Water);
             world.paint(960, 500, 6, Material::Lava);
             world.paint(930, 540, 4, Material::Fire);
@@ -409,9 +411,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 3);
-        assert_eq!(hello(), *b"v\x03");
-        assert_eq!(version_of(&hello()), Some(3));
+        assert_eq!(VERSION, 4);
+        assert_eq!(hello(), *b"v\x04");
+        assert_eq!(version_of(&hello()), Some(4));
         let paint = Request::Paint {
             x: 258,
             y: 3,

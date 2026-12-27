@@ -171,16 +171,19 @@ impl Sandbox {
         self.place().status()
     }
 
-    /// Draw the materials, or with `heat` their temperatures.
+    /// Draw the materials, or with `heat` their temperatures, and with `grid`
+    /// the lines between the blocks that machines are built in.
     ///
     /// # Errors
     ///
     /// If the GPU rejects the cells.
-    pub fn draw(&mut self, heat: bool) -> Result<(), JsError> {
+    pub fn draw(&mut self, heat: bool, grid: bool) -> Result<(), JsError> {
         let mut cells = std::mem::take(&mut self.cells);
-        self.place().pixels(&mut cells);
+        let place = self.place();
+        place.pixels(&mut cells);
+        let (corner, ticks) = (place.corner(), place.ticks());
         self.cells = cells;
-        self.screen.draw(&self.cells, heat)
+        self.screen.draw(&self.cells, corner, ticks, heat, grid)
     }
 }
 

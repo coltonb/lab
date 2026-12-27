@@ -48,6 +48,18 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     }
   }
   assert.equal(await scale(), fitted, "pinching did not zoom back");
+  await phone.locator("#open-builder").click();
+  await ui.shot(phone, "phone-machines");
+  await phone.locator("[data-pick=lift]").click();
+  const builder = phone.locator("#open-builder");
+  assert.equal(await builder.getAttribute("aria-pressed"), "true");
+  // A second tap on the button lands outside the menu, and puts the lift down.
+  const spot = await builder.boundingBox();
+  assert.ok(spot);
+  const [x, y] = [spot.x + spot.width / 2, spot.y + spot.height / 2];
+  await phone.mouse.click(x, y);
+  await phone.mouse.click(x, y);
+  assert.equal(await builder.getAttribute("aria-pressed"), "false");
   await phone.locator("#open-picker").click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();

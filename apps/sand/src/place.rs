@@ -32,6 +32,9 @@ pub trait Place {
         false
     }
 
+    /// Where the view's top left cell is in the world.
+    fn corner(&self) -> (i32, i32);
+
     /// How many ticks the world has run.
     fn ticks(&self) -> u32;
 

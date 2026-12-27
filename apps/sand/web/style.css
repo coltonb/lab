@@ -122,11 +122,14 @@ footer {
   border-radius: 1.25rem;
 }
 
-#open-picker {
+.toolbar button {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  min-width: 6.5rem;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 6rem;
+  padding: 0 0.6rem;
+  white-space: nowrap;
 }
 
 label {
@@ -144,6 +147,7 @@ input {
 }
 
 .swatch {
+  flex: none;
   width: 1rem;
   height: 1rem;
   border: 1px solid var(--line);
@@ -192,10 +196,13 @@ small,
   opacity: 0.75;
 }
 
-/* The picker is a sheet from the bottom. */
-#picker {
+/* The menus of things to pick are sheets above the toolbar, so that a second tap
+   on the button that opened one lands outside it, and closes it. */
+#picker,
+#builder {
   width: min(30rem, 100% - 1rem);
-  margin-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  max-height: calc(100% - 6rem - env(safe-area-inset-bottom));
+  margin-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
 .materials {
@@ -277,6 +284,18 @@ small,
 
 :is([data-pick="wall"], [data-material="wall"]) {
   --colour: rgb(120 120 130);
+}
+
+:is([data-pick="lift"], [data-material="lift"]) {
+  --colour: rgb(55 90 85);
+}
+
+:is([data-pick="belt-left"], [data-material="belt-left"]) {
+  --colour: rgb(180 130 50);
+}
+
+:is([data-pick="belt-right"], [data-material="belt-right"]) {
+  --colour: rgb(175 85 140);
 }
 
 :is([data-pick="erase"], [data-material="erase"]) {

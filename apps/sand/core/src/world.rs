@@ -17,6 +17,11 @@ const REACH: isize = 32;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
+/// The side of the squares that machines are built in, in a grid that is the
+/// same all over the world.
+pub const BLOCK: i32 = 5;
+/// Added to a material's id where the cell is in a lift.
+pub const LIFTED: u8 = 0x80;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -41,11 +46,15 @@ pub enum Material {
     Fire = 14,
     Smoke = 15,
     Steam = 16,
+    /// Never in a cell: a lift is something a cell is in, whatever it holds.
+    Lift = 17,
+    BeltLeft = 18,
+    BeltRight = 19,
 }
 
 use Material::{
-    Acid, Empty, Fire, Glass, Ice, Lava, Metal, Oil, Plant, Powder, Sand, Smoke, Steam, Stone,
-    Wall, Water, Wood,
+    Acid, BeltLeft, BeltRight, Empty, Fire, Glass, Ice, Lava, Lift, Metal, Oil, Plant, Powder,
+    Sand, Smoke, Steam, Stone, Wall, Water, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -73,7 +82,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 17;
+const COUNT: usize = 20;
 
 /// Each material at the index of its id.
 const TABLE: [Properties; COUNT] = [
@@ -230,6 +239,33 @@ const TABLE: [Properties; COUNT] = [
         starts_at: 120.0,
         colour: [190, 200, 215],
     },
+    Properties {
+        material: Lift,
+        name: Some("lift"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [55, 90, 85],
+    },
+    Properties {
+        material: BeltLeft,
+        name: Some("belt-left"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [180, 130, 50],
+    },
+    Properties {
+        material: BeltRight,
+        name: Some("belt-right"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [175, 85, 140],
+    },
 ];
 
 impl Material {
@@ -290,6 +326,23 @@ impl Material {
     pub fn colour(self) -> [u8; 3] {
         self.properties().colour
     }
+
+    /// Built a whole block at a time, not poured.
+    fn is_machine(self) -> bool {
+        matches!(self, Wall | Lift | BeltLeft | BeltRight)
+    }
+}
+
+/// Whether a byte is a material's id, with or without `LIFTED`.
+#[must_use]
+pub fn is_code(code: u8) -> bool {
+    Material::from_id(code & !LIFTED).is_some()
+}
+
+/// The material in a code, and whether it is in a lift.
+fn unpack(code: u8) -> (Material, bool) {
+    let material = Material::from_id(code & !LIFTED).unwrap_or(Empty);
+    (material, code & LIFTED != 0)
 }
 
 #[derive(Clone, Copy)]
@@ -301,6 +354,14 @@ struct Cell {
     shade: u8,
     /// The tick this cell last moved in, so that it moves once a tick.
     moved: u32,
+    /// Whether this place is in a lift. It stays when what is in it moves.
+    lift: bool,
+}
+
+impl Cell {
+    fn code(self) -> u8 {
+        self.material as u8 | if self.lift { LIFTED } else { 0 }
+    }
 }
 
 const NOTHING: Cell = Cell {
@@ -308,6 +369,7 @@ const NOTHING: Cell = Cell {
     life: 0,
     shade: 0,
     moved: 0,
+    lift: false,
 };
 
 /// The contents of one chunk, to keep while it is out of the grid.
@@ -344,15 +406,15 @@ impl Chunk {
 #[derive(Default)]
 pub struct Frozen {
     width: usize,
-    materials: Vec<Material>,
+    codes: Vec<u8>,
     heat: Vec<f32>,
     awake: Vec<bool>,
 }
 
 impl Frozen {
-    /// The material and temperature of each cell of a chunk.
-    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, f32)> {
-        rows(self.width, column, row).map(|at| (self.materials[at], self.heat[at]))
+    /// The code and temperature of each cell of a chunk.
+    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (u8, f32)> {
+        rows(self.width, column, row).map(|at| (self.codes[at], self.heat[at]))
     }
 
     /// Whether a chunk was to be simulated in the next tick.
@@ -386,6 +448,8 @@ pub struct World {
     draw: u32,
     /// How many times `paint` was called since the last tick.
     pours: u16,
+    /// Where the top left cell is in the world, to line blocks up by.
+    anchor: (i32, i32),
 }
 
 impl World {
@@ -405,7 +469,13 @@ impl World {
             stream: 0,
             draw: 0,
             pours: 0,
+            anchor: (0, 0),
         }
+    }
+
+    /// Say where in the world the top left cell is.
+    pub fn set_anchor(&mut self, anchor: (i32, i32)) {
+        self.anchor = anchor;
     }
 
     #[must_use]
@@ -440,18 +510,18 @@ impl World {
         }
     }
 
-    /// The material and temperature of each cell of a chunk.
-    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, f32)> {
-        rows(self.width, column, row).map(|at| (self.cells[at].material, self.heat[at]))
+    /// The code and temperature of each cell of a chunk.
+    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = (u8, f32)> {
+        rows(self.width, column, row).map(|at| (self.cells[at].code(), self.heat[at]))
     }
 
     /// Copy into `frozen` what is to be saved, reusing what it holds.
     pub fn freeze(&self, frozen: &mut Frozen) {
         frozen.width = self.width;
-        frozen.materials.clear();
+        frozen.codes.clear();
         frozen
-            .materials
-            .extend(self.cells.iter().map(|cell| cell.material));
+            .codes
+            .extend(self.cells.iter().map(|cell| cell.code()));
         frozen.heat.clone_from(&self.heat);
         frozen.awake.clone_from(&self.woken);
     }
@@ -474,27 +544,22 @@ impl World {
         self.pours = 0;
     }
 
-    /// All that the next tick takes from each cell of a chunk: its material,
-    /// ticks left and temperature.
-    pub fn exact(&self, column: usize, row: usize) -> impl Iterator<Item = (Material, u8, f32)> {
+    /// All that the next tick takes from each cell of a chunk: its code, ticks
+    /// left and temperature.
+    pub fn exact(&self, column: usize, row: usize) -> impl Iterator<Item = (u8, u8, f32)> {
         rows(self.width, column, row).map(|at| {
             let cell = self.cells[at];
-            (cell.material, cell.life, self.heat[at])
+            (cell.code(), cell.life, self.heat[at])
         })
     }
 
     /// Replace a chunk with what `exact` gave for another copy of this world.
     /// The grain stays where it was.
-    pub fn load_exact(
-        &mut self,
-        column: usize,
-        row: usize,
-        cells: &[(Material, u8, f32)],
-        awake: bool,
-    ) {
-        for (at, &(material, life, heat)) in rows(self.width, column, row).zip(cells) {
+    pub fn load_exact(&mut self, column: usize, row: usize, cells: &[(u8, u8, f32)], awake: bool) {
+        for (at, &(code, life, heat)) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.life, cell.moved) = (material, life, self.tick);
+            (cell.material, cell.lift) = unpack(code);
+            (cell.life, cell.moved) = (life, self.tick);
             self.heat[at] = heat;
         }
         let index = row * self.across() + column;
@@ -509,16 +574,18 @@ impl World {
         let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
         let start = mix(0x811c_9dc5, u32::from(self.is_awake(column, row)));
         self.exact(column, row)
-            .fold(start, |hash, (material, life, heat)| {
-                let cell = u32::from(material as u8) | u32::from(life) << 8;
+            .fold(start, |hash, (code, life, heat)| {
+                let cell = u32::from(code) | u32::from(life) << 8;
                 mix(mix(hash, cell), heat.to_bits())
             })
     }
 
     /// Fill a chunk with saved cells, without waking what wasn't awake.
-    pub fn restore(&mut self, column: usize, row: usize, cells: &[(Material, f32)], awake: bool) {
-        for (at, &(material, heat)) in rows(self.width, column, row).zip(cells) {
+    pub fn restore(&mut self, column: usize, row: usize, cells: &[(u8, f32)], awake: bool) {
+        for (at, &(code, heat)) in rows(self.width, column, row).zip(cells) {
+            let (material, lift) = unpack(code);
             self.cells[at] = self.fresh_at(at, material);
+            self.cells[at].lift = lift;
             self.heat[at] = heat;
         }
         let index = row * self.across() + column;
@@ -582,7 +649,9 @@ impl World {
 
     fn set(&mut self, at: usize, material: Material) {
         self.wake(at);
+        let lift = self.cells[at].lift;
         self.cells[at] = self.fresh(material);
+        self.cells[at].lift = lift;
     }
 
     /// `fresh`, for a cell that nothing else is being drawn for.
@@ -603,6 +672,7 @@ impl World {
                 _ => 0,
             },
             moved: self.tick,
+            lift: false,
         }
     }
 
@@ -620,7 +690,8 @@ impl World {
             .flatten()
     }
 
-    /// Fill a circle. Returns how many pours came before it this tick, for
+    /// Fill a circle, or for a machine, build the block that the cell is in,
+    /// whatever the radius. Returns how many pours came before it this tick, for
     /// `paint_as` to repeat it in a copy of the world.
     pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: Material) -> u16 {
         let nth = self.pours;
@@ -633,6 +704,10 @@ impl World {
         self.pours = nth.wrapping_add(1);
         // Apart from the numbers that stepping draws, and each other pour's.
         let draws = 0x8000_0000 | u32::from(nth) << 8;
+        if material.is_machine() {
+            self.build(draws, x, y, material);
+            return;
+        }
         for dy in -radius..=radius {
             for dx in -radius..=radius {
                 let (Ok(column), Ok(row)) = (usize::try_from(x + dx), usize::try_from(y + dy))
@@ -644,6 +719,11 @@ impl World {
                     continue;
                 }
                 let at = row * self.width + column;
+                let cell = self.cells[at];
+                // A machine only comes down whole.
+                if material == Empty && (cell.lift || cell.material.is_machine()) {
+                    self.dismantle(x + dx, y + dy);
+                }
                 self.draw_for(at, draws);
                 // Only erasing replaces what is there, and loose things are
                 // sprinkled, so that they pour.
@@ -653,6 +733,55 @@ impl World {
                     self.set(at, material);
                     self.heat[at] = material.starts_at();
                 }
+            }
+        }
+    }
+
+    /// The cells on the grid of the block that a cell is in.
+    fn block(&self, x: i32, y: i32) -> impl Iterator<Item = usize> + use<> {
+        let left = x - (x + self.anchor.0).rem_euclid(BLOCK);
+        let top = y - (y + self.anchor.1).rem_euclid(BLOCK);
+        let (width, height) = (self.width, self.height);
+        (top..top + BLOCK)
+            .flat_map(move |y| (left..left + BLOCK).map(move |x| (x, y)))
+            .filter_map(move |(x, y)| {
+                let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+                (x < width && y < height).then_some(y * width + x)
+            })
+    }
+
+    /// Put a machine in place of the block that a cell is in. A lift keeps what
+    /// is loose there, to lift it. Building what is there already changes
+    /// nothing.
+    fn build(&mut self, draws: u32, x: i32, y: i32, machine: Material) {
+        for at in self.block(x, y) {
+            let cell = self.cells[at];
+            let (new, lift) = match machine {
+                Lift => ((cell.material.kind() == Kind::Solid).then_some(Empty), true),
+                _ => ((cell.material != machine).then_some(machine), false),
+            };
+            if let Some(new) = new {
+                self.draw_for(at, draws);
+                self.set(at, new);
+                self.heat[at] = new.starts_at();
+            }
+            if cell.lift != lift {
+                self.cells[at].lift = lift;
+                self.wake(at);
+            }
+        }
+    }
+
+    /// Take away the machines in the block that a cell is in.
+    fn dismantle(&mut self, x: i32, y: i32) {
+        for at in self.block(x, y) {
+            if self.cells[at].lift {
+                self.cells[at].lift = false;
+                self.wake(at);
+            }
+            if self.cells[at].material.is_machine() {
+                self.set(at, Empty);
+                self.heat[at] = ROOM;
             }
         }
     }
@@ -840,7 +969,8 @@ impl World {
             }
     }
 
-    /// Whether flowing from `from` to the side `dx` would reach a drop.
+    /// Whether flowing from `from` to the side `dx` would reach a drop, or a
+    /// lift to be drawn into.
     fn drop_ahead(&self, from: usize, dx: isize, material: Material) -> bool {
         (0..REACH)
             .map_while(|i| {
@@ -848,20 +978,45 @@ impl World {
                     .filter(|&at| self.gives_way(at, material))
             })
             .any(|at| {
-                self.offset(at, 0, 1)
-                    .is_some_and(|below| self.gives_way(below, material))
+                self.cells[at].lift
+                    || self
+                        .offset(at, 0, 1)
+                        .is_some_and(|below| self.gives_way(below, material))
             })
     }
 
-    /// Move a loose cell: down if it can, or up for a gas, and else sideways. A
-    /// liquid only flows sideways towards somewhere lower, so that pools settle.
+    /// Move a loose cell. In a lift it only goes up, and on top of one only
+    /// sideways, to get off. On a belt it goes the belt's way. Else it goes
+    /// down if it can, or up for a gas, and else sideways. A liquid only flows
+    /// sideways towards somewhere lower, so that pools settle. Gases take no
+    /// notice of machines.
     fn fall(&mut self, at: usize) {
         let material = self.cells[at].material;
         let kind = material.kind();
         if kind == Kind::Solid || material == Empty {
             return;
         }
-        let down = if kind == Kind::Gas { -1 } else { 1 };
+        let gas = kind == Kind::Gas;
+        if !gas && self.cells[at].lift {
+            self.rise(at);
+            return;
+        }
+        let below = self.offset(at, 0, 1).map(|below| self.cells[below]);
+        let on_lift = !gas && below.is_some_and(|below| below.lift);
+        let belt = match below.map(|below| below.material) {
+            Some(BeltLeft) if !gas => Some(-1),
+            Some(BeltRight) if !gas => Some(1),
+            _ => None,
+        };
+        if let Some(dx) = belt
+            && !on_lift
+            && let Some(to) = self.offset(at, dx, 0)
+            && self.gives_way(to, material)
+        {
+            self.shift(at, to);
+            return;
+        }
+        let down = if gas { -1 } else { 1 };
         let side = if self.chance(2) { 1 } else { -1 };
         // An array, not a `Vec`: this runs for every loose cell, every tick.
         let ways = [
@@ -871,22 +1026,50 @@ impl World {
             (side, 0),
             (-side, 0),
         ];
-        // Grains don't flow sideways.
-        let count = if kind == Kind::Grain { 3 } else { 5 };
-        let way = ways.into_iter().take(count).find_map(|(dx, dy)| {
+        // Grains don't flow sideways, and nothing goes against a belt.
+        let ways = if on_lift {
+            &ways[3..]
+        } else if kind == Kind::Grain || belt.is_some() {
+            &ways[..3]
+        } else {
+            &ways[..]
+        };
+        let way = ways.iter().find_map(|&(dx, dy)| {
             let to = self.offset(at, dx, dy)?;
-            let flows = dy != 0 || kind == Kind::Gas || self.drop_ahead(to, dx, material);
+            let flows = dy != 0 || gas || on_lift || self.drop_ahead(to, dx, material);
             (self.gives_way(to, material) && flows).then_some(to)
         });
-        let Some(to) = way else {
-            return;
-        };
+        if let Some(to) = way {
+            self.shift(at, to);
+        }
+    }
+
+    /// Take a loose cell up its lift, drifting across it so that the whole
+    /// width gets used. It only moves into air and gas, so that what is lifted
+    /// doesn't churn.
+    fn rise(&mut self, at: usize) {
+        let free = |world: &Self, to: usize| world.cells[to].material.kind() == Kind::Gas;
+        let drift = [-1, 0, 1][(self.random() % 3) as usize];
+        let aslant = self
+            .offset(at, drift, -1)
+            .filter(|&to| self.cells[to].lift && free(self, to));
+        // Straight up is the only way out of the top.
+        let up = aslant.or_else(|| self.offset(at, 0, -1).filter(|&to| free(self, to)));
+        if let Some(to) = up {
+            self.shift(at, to);
+        }
+    }
+
+    /// Change what is in two places round, leaving the lifts where they are.
+    fn shift(&mut self, at: usize, to: usize) {
         // Lava is thick: it often waits, awake to try again.
-        if material == Lava && !self.chance(3) {
+        if self.cells[at].material == Lava && !self.chance(3) {
             self.wake(at);
             return;
         }
+        let lifts = (self.cells[at].lift, self.cells[to].lift);
         self.cells.swap(at, to);
+        (self.cells[at].lift, self.cells[to].lift) = lifts;
         self.heat.swap(at, to);
         self.cells[to].moved = self.tick;
         self.wake(at);
@@ -898,19 +1081,19 @@ impl World {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let at = (top + i / width) * self.width + left + i % width;
             let cell = self.cells[at];
-            *pixel = self::pixel(cell.material as u8, cell.shade, self.heat[at]);
+            *pixel = self::pixel(cell.code(), cell.shade, self.heat[at]);
         }
     }
 }
 
-/// A cell as the shader takes it: material, shade, and temperature plus 1000 as
+/// A cell as the shader takes it: code, shade, and temperature plus 1000 as
 /// a big-endian number.
 #[must_use]
-pub fn pixel(material: u8, shade: u8, temperature: f32) -> [u8; 4] {
+pub fn pixel(code: u8, shade: u8, temperature: f32) -> [u8; 4] {
     // `as` from float to u16 keeps to its range.
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let [high, low] = ((temperature + 1000.0) as u16).to_be_bytes();
-    [material, shade, high, low]
+    [code, shade, high, low]
 }
 
 #[cfg(test)]
@@ -974,6 +1157,9 @@ mod tests {
             Fire,
             Material::Smoke,
             Steam,
+            Material::Lift,
+            Material::BeltLeft,
+            Material::BeltRight,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1039,6 +1225,80 @@ mod tests {
             world.step();
         }
         assert!(count(&world, Wood) < wood / 2, "{}", count(&world, Wood));
+    }
+
+    fn at(world: &World, x: usize, y: usize) -> Material {
+        world.cells[y * world.width + x].material
+    }
+
+    #[test]
+    fn machines_fill_a_square_of_the_world_s_grid() {
+        let mut world = World::new(20, 20);
+        world.set_anchor((-32, 3));
+        world.paint(9, 9, 12, Wall);
+        assert_eq!(count(&world, Wall), 25);
+        // World cells -25 to -21 across and 10 to 14 down.
+        assert_eq!(at(&world, 7, 7), Wall);
+        assert_eq!(at(&world, 11, 11), Wall);
+        world.paint(8, 10, 1, Wall);
+        assert_eq!(count(&world, Wall), 25);
+        // Touching any of it takes all of it away.
+        world.paint(7, 7, 0, Empty);
+        assert_eq!(count(&world, Wall), 0);
+    }
+
+    #[test]
+    fn a_lift_takes_sand_up_and_lets_it_off_the_top() {
+        let mut world = World::new(25, 40);
+        // A shaft off the floor, from row 10 to 29, with sand in its foot.
+        for y in [10, 15, 20, 25] {
+            world.paint(12, y, 0, Material::Lift);
+        }
+        world.paint(12, 27, 2, Sand);
+        let sand = count(&world, Sand);
+        assert!(sand > 0);
+        let mut highest = 40;
+        for _ in 0..600 {
+            world.step();
+            let top = (0..25 * 40).find(|&i| world.cells[i].material == Sand);
+            highest = highest.min(top.unwrap() / 25);
+        }
+        assert!(highest < 10, "{highest}");
+        assert_eq!(count(&world, Sand), sand);
+        // It comes to rest, none of it left on top.
+        settle(&mut world);
+        assert!((0..25).all(|x| at(&world, x, 9) != Sand || !(10..15).contains(&x)));
+        assert_eq!(world.cells.iter().filter(|c| c.lift).count(), 100);
+    }
+
+    #[test]
+    fn a_lift_draws_water_in_from_beside_it() {
+        let mut world = World::new(30, 20);
+        world.paint(10, 17, 0, Material::Lift);
+        world.paint(10, 12, 0, Material::Lift);
+        for x in 15..20 {
+            world.set(19 * 30 + x, Water);
+        }
+        for _ in 0..60 {
+            world.step();
+        }
+        assert_eq!(count(&world, Water), 5);
+        assert!((0..19).any(|y| (0..30).any(|x| at(&world, x, y) == Water)));
+    }
+
+    #[test]
+    fn belts_carry_what_is_on_them() {
+        for (belt, end) in [(Material::BeltLeft, 0), (Material::BeltRight, 29)] {
+            for material in [Sand, Water] {
+                let mut world = World::new(30, 10);
+                for x in (0..30).step_by(5) {
+                    world.paint(x, 7, 0, belt);
+                }
+                world.set(4 * 30 + 15, material);
+                settle(&mut world);
+                assert_eq!(at(&world, end, 4), material);
+            }
+        }
     }
 
     #[test]

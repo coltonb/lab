@@ -22,18 +22,21 @@
     <footer class="hud">
       <p id="message" class="glass chip" role="status">Loading…</p>
       <div class="glass toolbar">
-        <button id="open-picker" type="button">
-          <span id="swatch" class="swatch" data-material="sand"></span>
-          <span id="current">Sand</span>
+        <button id="open-picker" type="button" data-menu="picker" aria-pressed="false">
+          <span class="swatch"></span>
+          <span>Pour</span>
         </button>
-        <button id="move" type="button" aria-pressed="false">Move</button>
+        <button id="open-builder" type="button" data-menu="builder" aria-pressed="false">
+          <span class="swatch"></span>
+          <span>Build</span>
+        </button>
         <label>Brush <input id="brush" type="range" min="1" max="12" value="4" /></label>
       </div>
     </footer>
 
     <dialog id="start" aria-labelledby="start-title">
       <h1 id="start-title">Sandbox</h1>
-      <p>Touch and hold to pour. Two fingers move and zoom.</p>
+      <p>Drag to move, or pick something to pour or build. Two fingers move and zoom.</p>
       <button type="button" data-play="offline" disabled>
         <strong>Play offline</strong><small>Your own endless world</small>
       </button>
@@ -56,7 +59,7 @@
 
     <dialog id="picker" aria-label="Materials">
       <div class="materials">
-        <button type="button" data-pick="sand" aria-pressed="true">Sand</button>
+        <button type="button" data-pick="sand">Sand</button>
         <button type="button" data-pick="water">Water</button>
         <button type="button" data-pick="oil">Oil</button>
         <button type="button" data-pick="acid">Acid</button>
@@ -68,8 +71,16 @@
         <button type="button" data-pick="ice">Ice</button>
         <button type="button" data-pick="metal">Metal</button>
         <button type="button" data-pick="stone">Stone</button>
-        <button type="button" data-pick="wall">Wall</button>
         <button type="button" data-pick="erase">Erase</button>
+      </div>
+    </dialog>
+
+    <dialog id="builder" aria-label="Machines">
+      <div class="materials">
+        <button type="button" data-pick="wall">Wall</button>
+        <button type="button" data-pick="lift">Lift ▲</button>
+        <button type="button" data-pick="belt-left">◀ Belt</button>
+        <button type="button" data-pick="belt-right">Belt ▶</button>
       </div>
     </dialog>
   </body>

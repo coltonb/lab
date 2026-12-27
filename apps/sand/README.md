@@ -6,7 +6,8 @@ it is TypeScript:
 
 - [`core/src/world.rs`](core/src/world.rs) simulates a grid. Each tick it
   spreads heat, then lets cells react and move, but only in chunks where
-  something is happening.
+  something is happening. It also works the machines: walls, lifts and belts,
+  each built a 5 by 5 block at a time, on one grid over the whole world.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.

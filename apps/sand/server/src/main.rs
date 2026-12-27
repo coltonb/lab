@@ -560,7 +560,9 @@ mod tests {
             // As a pour to repeat, or in the world, if it was made before that
             // was copied.
             let seen = if message.first() == Some(&WORLD) {
-                opened(&message).chunk(0, 0).any(|c| c.0 == Material::Wall)
+                opened(&message)
+                    .chunk(0, 0)
+                    .any(|c| c.0 == Material::Wall as u8)
             } else {
                 let records = decode_update(&message).map_or_else(Vec::new, |(_, r)| r);
                 records.iter().any(
@@ -590,7 +592,11 @@ mod tests {
         lock(&game).pour(100, 100, 3, Material::Wall);
         let mut sent = Sent::default();
         let first = sent.message(&game).unwrap().unwrap();
-        assert!(opened(&first).chunk(3, 3).any(|c| c.0 == Material::Wall));
+        assert!(
+            opened(&first)
+                .chunk(3, 3)
+                .any(|c| c.0 == Material::Wall as u8)
+        );
         // Only pours made since are told of, wherever they are.
         lock(&game).world.step();
         lock(&game).pour(1900, 900, 3, Material::Wall);
@@ -637,7 +643,7 @@ mod tests {
         write(&world, &mut Frozen::default(), &file).unwrap();
         let back = open(Some(&file)).unwrap();
         std::fs::remove_file(&file).unwrap();
-        assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall));
+        assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall as u8));
     }
 
     #[test]

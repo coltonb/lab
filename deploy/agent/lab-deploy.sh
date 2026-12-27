@@ -193,10 +193,32 @@ apply() {
   echo "Applied $part."
 }
 
+# restart_unhealthy <container>
+# Docker only restarts a container that exits, not one that fails its
+# healthcheck. At most 3 times a day each, so that a bad one doesn't loop. A
+# redeploy makes a new container, which starts a new count.
+restart_unhealthy() {
+  local name=$1 id record now recent
+  id=$(docker inspect --type container --format '{{.Id}}' "$name") || return 1
+  record=${state:?}/restarts/$id
+  now=$(date +%s) || return 1
+  mkdir -p "$state/restarts" || return 1
+  # When it was restarted in the last day.
+  recent=$(cat "$record" 2>/dev/null | awk -v since=$((now - 86400)) '$1 > since')
+  if (($(grep -c . <<<"$recent") >= 3)); then
+    echo "ERROR: $name has been restarted 3 times in a day; leaving it." >&2
+    return
+  fi
+  # Recorded first, so that a restart that fails counts too.
+  printf '%s\n' ${recent:+"$recent"} "$now" > "$record" || return 1
+  echo "Restarting $name, which is unhealthy."
+  docker restart "$name" > /dev/null
+}
+
 # A part is applied once, so this is what notices a container that goes bad
 # later, such as one whose token was revoked.
 check_health() {
-  local project filter found failed=0
+  local project filter found name failed=0
   for project in lab-tunnel lab-apps; do
     for filter in health=unhealthy status=restarting; do
       found=$(docker ps --filter "label=com.docker.compose.project=$project" \
@@ -204,6 +226,11 @@ check_health() {
       if [[ -n $found ]]; then
         echo "ERROR: $project has containers with $filter: ${found//$'\n'/ }" >&2
         failed=1
+      fi
+      if [[ $filter == health=unhealthy ]]; then
+        for name in $found; do
+          restart_unhealthy "$name" || echo "ERROR: could not restart $name." >&2
+        done
       fi
     done
   done

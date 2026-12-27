@@ -110,7 +110,8 @@ Bot Fight Mode may challenge scripts that fetch it, so open it in a browser.
 ## Failed runs
 
 A run fails if a part cannot be applied, a migration fails, or a container is
-unhealthy or restarting. Nothing sends an alert yet
+unhealthy or restarting. The poller restarts an unhealthy container, at most 3
+times a day, as Docker only restarts one that exits. Nothing sends an alert yet
 ([#25](https://github.com/coltonb/lab/issues/25)).
 
 ## Operations

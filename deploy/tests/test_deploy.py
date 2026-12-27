@@ -36,6 +36,8 @@ echo "$*" >> "$DOCKER_LOG"
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
+  ps*project=lab-apps*health=unhealthy*) [[ -z ${UNHEALTHY-} ]] || echo "$UNHEALTHY" ;;
+  inspect*) echo some-id ;;
 esac
 """
 
@@ -270,6 +272,22 @@ class Box(unittest.TestCase):
         self.assertEqual(report["compose"], "2.40.3")
         self.assertFalse(report["reboot_required"])
         self.assertEqual((self.state / "public/status.json").stat().st_mode & 0o777, 0o644)
+
+    def restarts(self) -> int:
+        """Count how often the bot has been restarted."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return lines.count("restart lab-apps-adonis-1")
+
+    def test_unhealthy_is_restarted_but_not_forever(self) -> None:
+        """Three restarts a day, and the run fails each time."""
+        self.env["UNHEALTHY"] = "lab-apps-adonis-1"
+        for expected in (1, 2, 3, 3):
+            self.poll(expect=1)
+            self.assertEqual(self.restarts(), expected)
+        # A day later, the count starts again.
+        (self.state / "restarts/some-id").write_text("1\n2\n3\n")
+        self.poll(expect=1)
+        self.assertEqual(self.restarts(), 4)
 
     def test_status_is_written_when_the_fetch_fails(self) -> None:
         """A run that stops early still reports."""

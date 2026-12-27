@@ -5,6 +5,9 @@ multi-ecosystem-groups:
   rust:
     schedule:
       interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -53,9 +56,6 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: rust
-    commit-message:
-      prefix: chore
-      include: scope
   # The pnpm workspace, apps included. Review closely what ends up in the page
   # that encrypts secrets.
   - package-ecosystem: npm
@@ -76,6 +76,3 @@ updates:
     directory: /apps/sand/server
     patterns: ["*"]
     multi-ecosystem-group: rust
-    commit-message:
-      prefix: chore
-      include: scope

@@ -9,7 +9,7 @@ Terraform is applied.
 
 ## Steps
 
-1. Run Actions > **age key** > **Run workflow** and approve it. Choose `create`
+1. Run Actions > **age key** > **Run workflow**. Choose `create`
    the first time, `rotate` for a new key, or `show` to print the current one.
 2. Commit the public key it prints as `deploy/age.recipient`.
 3. After a rotation, include every secret encrypted again in the same pull

@@ -18,7 +18,7 @@ A published image. `lab` is arm64, `lab-micro` is x86.
    - Don't use `build:`. The deploy does not rebuild when the source changes.
 2. For a hostname, add to the `sites` variable (`lab`) or the tunnel ingress in
    `terraform/micro.tf` (`lab-micro`).
-3. Merge. Changes under `deploy/` need no approval.
+3. Merge.
 
 To remove an app, delete its service. To update one, change its `tag@digest`.
 Compose does not notice edits inside a mounted file, so change the service too,

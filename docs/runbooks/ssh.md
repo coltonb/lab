@@ -16,7 +16,7 @@ The private key for `SSH_PUBLIC_KEY`. Access is off until you enable one of:
 - **Direct, when a tunnel is down:** set the `ADMIN_SSH_CIDR` secret to your IP
   as `x.x.x.x/32`. This opens port 22 to it on both VMs.
 
-Then run Actions > **terraform** > **Run workflow** and approve it.
+Then run Actions > **terraform** > **Run workflow**.
 
 ## Steps
 

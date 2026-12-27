@@ -28,8 +28,7 @@ time, so both apps are down together for a few minutes.
 ## Trust boundary
 
 The poller runs as root. **Anyone who can merge to `main` gets root on both
-VMs**, and changes under `deploy/` do **not** wait for the `production`
-approval that Terraform does.
+VMs.** Nothing asks for approval after the merge.
 
 ## Tools
 

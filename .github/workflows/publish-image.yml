@@ -1,0 +1,69 @@
+name: publish image
+
+# Builds an image and pushes it to ghcr.io, then opens the pull request that
+# pins it on the VMs. Merging that one stays a person's job: it deploys as root.
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: The image's name, under this repository's owner.
+        required: true
+        type: string
+      dockerfile:
+        description: Built from the root of the repository.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    # arm64, like the VM that runs it.
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.name }}
+    outputs:
+      ref: ${{ steps.push.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          DOCKERFILE: ${{ inputs.dockerfile }}
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE:$GITHUB_SHA" --file "$DOCKERFILE" .
+      - name: Push
+        id: push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$GITHUB_SHA"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          ref="$IMAGE:$GITHUB_SHA@${digest#*@}"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Published \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # A job of its own: the build runs code from dependencies, which must not get a
+  # token that can write to the repository.
+  pin:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ needs.publish.outputs.ref }}
+        run: .github/scripts/pin-image.sh "$REF"

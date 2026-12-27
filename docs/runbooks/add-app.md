@@ -57,7 +57,8 @@ For an app whose source is in this repo, as `adonis` and `sand-server` are, also
 
 - Allow what its Dockerfile copies in `.dockerignore`.
 - Add a build job to `ci.yml`, and to the `needs` of its `required` job.
-- Add a workflow that publishes the image, like `adonis.yml`.
+- Add a workflow that publishes the image, like `adonis.yml`. Once a compose file
+  pins the image, later publishes open the pull request that updates the pin.
 - Add its Dockerfile's directory to `dependabot.yml`.
 
 A new image's package may be private at first; the VMs can only pull public ones.

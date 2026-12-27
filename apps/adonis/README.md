@@ -23,6 +23,6 @@ docker run --rm -e DISCORD_TOKEN adonis
 
 ## Release
 
-Merging a change here or to the workspace files to `main` publishes an arm64 image to
-`ghcr.io/coltonb/adonis`. The workflow run's summary shows the `tag@digest` to
-pin in the compose file.
+Merging a change here or to the workspace files to `main` publishes an arm64
+image to `ghcr.io/coltonb/adonis`, and opens a pull request that pins it in the
+compose file. Merging that one deploys it.

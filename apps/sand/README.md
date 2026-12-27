@@ -44,8 +44,10 @@ and one that can't be read stops the server. On
 start a new world, change the number in the file's name in
 [the compose file](../../deploy/hosts/lab/compose.yaml).
 
-A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
-workflow run's summary shows the `tag@digest` to pin in [the compose file](../../deploy/hosts/lab/compose.yaml).
+A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`, and
+opens a pull request that pins it in
+[the compose file](../../deploy/hosts/lab/compose.yaml). Merging that one deploys
+it.
 
 ## Run locally
 

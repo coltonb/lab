@@ -41,12 +41,15 @@ vaults, keys, secrets, dynamic groups and policies.
    | `DOMAIN`                | e.g. `example.com`                    |
    | `ALERT_EMAIL`           | optional, enables a budget alert      |
 
-8. Add a ruleset for `main` that requires a pull request (0 approvals), requires
+8. Under Settings > Actions > General, check **Allow GitHub Actions to create
+   and approve pull requests**, so that publishing an image can open the pull
+   request that pins it.
+9. Add a ruleset for `main` that requires a pull request (0 approvals), requires
    the `required` status check from GitHub Actions and blocks force pushes.
-9. Run Actions > **terraform** > **Run workflow**. The new VMs
-   install everything themselves from cloud-init.
-10. [Create the age key](age-key.md).
-11. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,
+10. Run Actions > **terraform** > **Run workflow**. The new VMs
+    install everything themselves from cloud-init.
+11. [Create the age key](age-key.md).
+12. For the page that [encrypts secrets](add-secret.md): under Settings > Pages,
     set **Source** to **GitHub Actions** and **Custom domain** to
     `lab-pages.<your domain>`. Once GitHub has issued the certificate, which can
     take an hour, check **Enforce HTTPS**. Under Settings > Environments >
@@ -55,7 +58,7 @@ vaults, keys, secrets, dynamic groups and policies.
     change the CNAME target in `terraform/cloudflare.tf` to
     `<owner>.github.io` first, and the domain in `apps/sand/web/` and
     `deploy/hosts/lab/compose.yaml`. The custom domain is not tried yet.
-12. For each VM, [add its tunnel's token](rotate-tunnel-token.md). A VM has no
+13. For each VM, [add its tunnel's token](rotate-tunnel-token.md). A VM has no
     tunnel until then. In a fork, delete the committed `deploy/hosts/*/secrets/`
     first: they are encrypted to another key.
 

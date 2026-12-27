@@ -8,6 +8,9 @@ on:
     # fires when only the description changes, and then every job skips: see the
     # `if` on each.
     types: [opened, edited, reopened, synchronize]
+  # For pull requests that a workflow opens, which start nothing by themselves:
+  # see .github/scripts/pin-image.sh.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -84,6 +87,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check PR title
+        # A run started by hand has no pull request. pin-image.sh writes a title
+        # that passes.
+        if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: .github/scripts/check-conventional-commits.sh "$PR_TITLE"

@@ -12,9 +12,10 @@ it is TypeScript:
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
   One at rest falls, piles and flows a cell at a time. One with a velocity
   speeds up under gravity, flies, and splashes, scatters or bounces where it
-  comes down, each material in its own way. A lift throws what reaches its top,
-  and a belt carries its load off the end. Velocities are whole numbers, so every
-  copy of a world gets the same.
+  comes down, each material in its own way, as its row in `world.rs` says. A
+  lift throws what reaches its top. A belt carries the whole pile on it, but of
+  a liquid only the bottom, and throws it off the end. Velocities are whole
+  numbers, so every copy of a world gets the same.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.

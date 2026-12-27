@@ -3,6 +3,8 @@
 
 mod motion;
 
+use motion::{Motion, UNMOVING};
+
 /// Degrees Celsius.
 const ROOM: f32 = 20.0;
 /// The side of a chunk, in cells.
@@ -83,6 +85,7 @@ struct Properties {
     conducts: f32,
     starts_at: f32,
     colour: [u8; 3],
+    motion: Motion,
 }
 
 /// How many materials there are.
@@ -98,6 +101,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.008,
         starts_at: ROOM,
         colour: [16, 16, 24],
+        motion: UNMOVING,
     },
     Properties {
         material: Wall,
@@ -107,6 +111,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [120, 120, 130],
+        motion: UNMOVING,
     },
     Properties {
         material: Stone,
@@ -116,6 +121,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.3,
         starts_at: ROOM,
         colour: [105, 100, 95],
+        motion: UNMOVING,
     },
     Properties {
         material: Metal,
@@ -125,6 +131,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.95,
         starts_at: ROOM,
         colour: [170, 185, 200],
+        motion: UNMOVING,
     },
     Properties {
         material: Glass,
@@ -134,6 +141,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.3,
         starts_at: ROOM,
         colour: [180, 225, 225],
+        motion: UNMOVING,
     },
     Properties {
         material: Wood,
@@ -143,6 +151,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: ROOM,
         colour: [130, 85, 45],
+        motion: UNMOVING,
     },
     Properties {
         material: Plant,
@@ -152,6 +161,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: ROOM,
         colour: [60, 170, 70],
+        motion: UNMOVING,
     },
     Properties {
         material: Ice,
@@ -161,6 +171,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.3,
         starts_at: -30.0,
         colour: [170, 215, 250],
+        motion: UNMOVING,
     },
     Properties {
         material: Sand,
@@ -170,6 +181,13 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.3,
         starts_at: ROOM,
         colour: [220, 190, 110],
+        // It thuds, and barely slides.
+        motion: Motion {
+            throw: 40,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
     },
     Properties {
         material: Powder,
@@ -179,6 +197,13 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: ROOM,
         colour: [90, 90, 90],
+        // Light and dusty.
+        motion: Motion {
+            throw: 44,
+            scatter: 8,
+            bounce: 3,
+            friction: 2,
+        },
     },
     Properties {
         material: Water,
@@ -188,6 +213,13 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.5,
         starts_at: ROOM,
         colour: [50, 110, 220],
+        // Splashes, and skims along.
+        motion: Motion {
+            throw: 40,
+            scatter: 8,
+            bounce: 4,
+            friction: 2,
+        },
     },
     Properties {
         material: Oil,
@@ -197,6 +229,12 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: ROOM,
         colour: [110, 80, 40],
+        motion: Motion {
+            throw: 40,
+            scatter: 8,
+            bounce: 3,
+            friction: 2,
+        },
     },
     Properties {
         material: Acid,
@@ -206,6 +244,12 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.5,
         starts_at: ROOM,
         colour: [150, 240, 60],
+        motion: Motion {
+            throw: 40,
+            scatter: 8,
+            bounce: 4,
+            friction: 2,
+        },
     },
     Properties {
         material: Lava,
@@ -215,6 +259,13 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.5,
         starts_at: 1400.0,
         colour: [250, 100, 20],
+        // Thick: thrown less far, and it stays where it lands.
+        motion: Motion {
+            throw: 28,
+            scatter: 0,
+            bounce: 0,
+            friction: 16,
+        },
     },
     Properties {
         material: Fire,
@@ -224,6 +275,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.3,
         starts_at: 800.0,
         colour: [255, 170, 40],
+        motion: UNMOVING,
     },
     Properties {
         material: Smoke,
@@ -233,6 +285,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: ROOM,
         colour: [75, 75, 80],
+        motion: UNMOVING,
     },
     Properties {
         material: Steam,
@@ -242,6 +295,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.15,
         starts_at: 120.0,
         colour: [190, 200, 215],
+        motion: UNMOVING,
     },
     Properties {
         material: Lift,
@@ -251,6 +305,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [55, 90, 85],
+        motion: UNMOVING,
     },
     Properties {
         material: BeltLeft,
@@ -260,6 +315,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [180, 130, 50],
+        motion: UNMOVING,
     },
     Properties {
         material: BeltRight,
@@ -269,6 +325,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [175, 85, 140],
+        motion: UNMOVING,
     },
     Properties {
         material: Deconstruct,
@@ -278,6 +335,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [220, 60, 60],
+        motion: UNMOVING,
     },
 ];
 
@@ -333,6 +391,10 @@ impl Material {
 
     fn starts_at(self) -> f32 {
         self.properties().starts_at
+    }
+
+    fn motion(self) -> Motion {
+        self.properties().motion
     }
 
     #[must_use]
@@ -903,6 +965,8 @@ impl World {
                 }
             }
         }
+        // After the rest, so that what is carried has also had its turn.
+        self.convey();
     }
 
     /// The cells of the awake chunks.
@@ -956,7 +1020,7 @@ impl World {
             Steam if heat < 95.0 && self.chance(60) => Some(Water),
             Sand if heat > 600.0 => Some(Glass),
             // Not in flight, or thrown lava would leave stone hanging in the air.
-            Lava if heat < 700.0 && self.cells[at].velocity == (0, 0) => Some(Stone),
+            Lava if heat < 700.0 && self.rests(at) => Some(Stone),
             Stone if heat > 1100.0 => Some(Lava),
             Oil if heat > 220.0 => Some(Fire),
             Wood if heat > 300.0 && self.chance(20) => Some(Fire),
@@ -1383,6 +1447,24 @@ mod tests {
         assert!(landed > 30, "{landed}");
     }
 
+    /// Not only the first: what is still falling under the end doesn't stop the
+    /// rest.
+    #[test]
+    fn a_belt_throws_all_that_comes_off_it() {
+        let mut world = World::new(80, 60);
+        for x in [0, 5, 10] {
+            world.paint(x, 12, 0, Material::BeltRight);
+        }
+        for y in 6..10 {
+            for x in 0..10 {
+                world.set(y * 80 + x, Sand);
+            }
+        }
+        settle(&mut world);
+        assert_eq!(count(&world, Sand), 40);
+        assert!((0..30).all(|x| at(&world, x, 59) != Sand));
+    }
+
     #[test]
     fn a_jam_on_a_belt_comes_to_rest() {
         for material in [Sand, Water, Material::Oil, Material::Lava] {
@@ -1426,6 +1508,83 @@ mod tests {
         assert_eq!(count(&world, Material::Lava), 1);
         settle(&mut world);
         assert_eq!(at(&world, 0, 99), Stone);
+    }
+
+    #[test]
+    fn a_belt_carries_a_whole_pile() {
+        let mut world = World::new(60, 20);
+        for x in (0..60).step_by(5) {
+            world.paint(x, 17, 0, Material::BeltRight);
+        }
+        // A pyramid resting on the belt, which holds its shape by itself.
+        let pyramid = |world: &World, left: usize| {
+            (0..5).all(|up| (left + up..left + 9 - up).all(|x| at(world, x, 14 - up) == Sand))
+        };
+        for up in 0..5 {
+            for x in 10 + up..19 - up {
+                world.set((14 - up) * 60 + x, Sand);
+            }
+        }
+        run(&mut world, 10);
+        assert!(pyramid(&world, 20));
+        assert_eq!(count(&world, Sand), 25);
+    }
+
+    #[test]
+    fn a_belt_carries_only_the_bottom_of_a_pool() {
+        let mut world = World::new(40, 10);
+        for x in (0..40).step_by(5) {
+            world.paint(x, 7, 0, Material::BeltRight);
+        }
+        world.set(4 * 40 + 10, Water);
+        world.set(3 * 40 + 10, Water);
+        // Nothing is awake until a step.
+        world.awake.fill(true);
+        world.convey();
+        assert_eq!(at(&world, 11, 4), Water);
+        assert_eq!(at(&world, 10, 3), Water);
+    }
+
+    #[test]
+    fn belts_that_meet_pile_up_and_rest() {
+        let mut world = World::new(30, 20);
+        for x in [0, 5, 10] {
+            world.paint(x, 17, 0, Material::BeltRight);
+            world.paint(x + 15, 17, 0, Material::BeltLeft);
+        }
+        world.paint(14, 8, 3, Sand);
+        let sand = count(&world, Sand);
+        settle(&mut world);
+        assert_eq!(count(&world, Sand), sand);
+    }
+
+    #[test]
+    fn a_hard_landing_bounces_on_a_belt_as_on_a_floor() {
+        for under in [Material::Wall, Material::BeltRight] {
+            let mut bounced = 0;
+            for x in 0..20 {
+                let mut world = World::new(200, 60);
+                for column in (0..200).step_by(5) {
+                    world.paint(column, 57, 0, under);
+                }
+                world.set(10 * 200 + 10 + x, Water);
+                for _ in 0..80 {
+                    world.step();
+                    bounced += u32::from(world.cells.iter().any(|c| c.velocity.1 < 0));
+                }
+            }
+            assert!(bounced > 100, "{bounced}");
+        }
+    }
+
+    #[test]
+    fn lava_at_the_top_of_its_arc_does_not_set() {
+        let mut world = column(100, &[Material::Lava]);
+        world.cells[0].velocity = (0, -1);
+        world.heat[0] = 100.0;
+        run(&mut world, 1);
+        run(&mut world, 1);
+        assert_eq!(count(&world, Material::Lava), 1);
     }
 
     #[test]

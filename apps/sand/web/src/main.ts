@@ -2,9 +2,9 @@
 import init, { Sandbox } from "./sand.js";
 
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
-import { Fingers } from "./input.ts";
+import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
-import { fit } from "./view.ts";
+import { clampZoom, fit } from "./view.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
@@ -21,11 +21,13 @@ let material = "sand";
 
 async function main() {
   await init();
-  let view = fit(window.innerWidth, window.innerHeight);
+  let view = fit(window.innerWidth, window.innerHeight, 1);
   const sandbox = new Sandbox(canvas, view.width, view.height);
+  // The canvas reaches past the screen by the margins.
   const stretch = () => {
     canvas.style.width = `${view.width * view.scale}px`;
     canvas.style.height = `${view.height * view.scale}px`;
+    canvas.style.left = canvas.style.top = `${-view.margin * view.scale}px`;
   };
   stretch();
 
@@ -39,15 +41,57 @@ async function main() {
     pause.disabled = reset.disabled = state !== "offline";
     switchMode.textContent = state === "offline" ? "Play online" : "Play offline";
   });
-  const fingers = new Fingers(canvas, () => view.scale);
+  const fingers = new Fingers(canvas, () => view);
 
-  window.addEventListener("resize", () => {
-    const next = fit(window.innerWidth, window.innerHeight);
+  /** Show the screen at a new size or zoom, around the same place. */
+  function refit(zoom: number) {
+    const next = fit(window.innerWidth, window.innerHeight, zoom);
     const same = next.width === view.width && next.height === view.height;
     view = next;
     stretch();
     if (!same) online.send(sandbox.resize(view.width, view.height));
-  });
+  }
+  window.addEventListener("resize", () => refit(view.zoom));
+
+  /** Zoom, keeping what is under a point of the screen there. */
+  function zoom({ by, at }: Pinch) {
+    const before = view;
+    refit(clampZoom(before.zoom * by));
+    // The cell at that point, then and now. Resizing keeps the middle cell.
+    const moved = (point: number, from: number, to: number) =>
+      Math.round(
+        point / before.scale +
+          before.margin -
+          Math.trunc((from - to) / 2) -
+          point / view.scale -
+          view.margin,
+      );
+    const dx = moved(at.x, before.width, view.width);
+    const dy = moved(at.y, before.height, view.height);
+    online.send(sandbox.pan(dx, dy));
+  }
+  // A trackpad's pinch comes as a wheel with Ctrl.
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      zoom({ by: Math.exp(-event.deltaY / 100), at: { x: event.clientX, y: event.clientY } });
+    },
+    { passive: false },
+  );
+
+  /** While fingers pinch, only stretch the picture: resizing the world is slow. */
+  function preview(pinch: Pinch | undefined) {
+    if (!pinch) {
+      canvas.style.transform = "";
+      return;
+    }
+    const by = clampZoom(view.zoom * pinch.by) / view.zoom;
+    const edge = view.margin * view.scale;
+    canvas.style.transformOrigin = `${pinch.at.x + edge}px ${pinch.at.y + edge}px`;
+    canvas.style.transform = `scale(${by})`;
+  }
 
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   for (const button of picks) {
@@ -97,6 +141,9 @@ async function main() {
     // pause.
     owed = Math.min(owed + now - last, 3 * step);
     last = now;
+    const pinched = fingers.takePinch();
+    if (pinched) zoom(pinched);
+    preview(fingers.pinching);
     const [dx, dy] = fingers.takeDrag();
     if (dx || dy) online.send(sandbox.pan(dx, dy));
     while (owed >= step) {
@@ -117,6 +164,8 @@ async function main() {
   requestAnimationFrame(frame);
 }
 
+// Safari zooms the page on a pinch whatever touch-action says.
+document.addEventListener("gesturestart", (event) => event.preventDefault());
 setUpDialogs();
 openDialog("start");
 main().catch((error: unknown) => {

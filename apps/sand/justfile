@@ -13,6 +13,8 @@ build:
     pnpm run bundle
 
 test: deps build
+    # The server's image has to start from the toolchain's version of Rust.
+    grep -q "^FROM rust:$(sed -n 's/^channel = "\(.*\)"$/\1/p' ../../rust-toolchain.toml)-alpine@" server/Dockerfile
     pnpm run check
     # The page calls init() with no path, so sand.js needs its default one.
     grep -q sand_bg.wasm dist/sand.js

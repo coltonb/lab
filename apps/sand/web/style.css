@@ -195,18 +195,22 @@ dialog :is(h1, h2, p) {
   margin-bottom: calc(5rem + env(safe-area-inset-bottom));
 }
 
-/* The brush's slider stands over its button, which `main.ts` finds. */
-#brushes {
-  width: 5rem;
-  margin: 0 0 calc(5rem + env(safe-area-inset-bottom));
-  inset: auto auto 0 0;
-  padding: 0.6rem 0;
+/* The brush's size stands beside what it pours. */
+#picker[open] {
+  flex-direction: row;
   align-items: center;
 }
 
-/* Little shade, to see the world and judge the size against it. */
-#brushes::backdrop {
-  background: transparent;
+#picker .materials {
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(3.8rem, 1fr));
+}
+
+.brush {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
 }
 
 .thickness {

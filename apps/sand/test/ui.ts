@@ -97,12 +97,12 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.mouse.up();
   await wait(100);
   await ui.shot(phone, "phone-deconstructed");
-  await phone.locator("#open-picker").click();
+  const picker = phone.locator("#open-picker");
+  await picker.click();
   await ui.shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();
-  // The brush's slider stands over its button, with the most at the top.
-  await phone.locator("#open-brush").click();
-  await ui.shot(phone, "phone-brush");
+  // The brush's slider is in Pour's menu, with the most at the top.
+  await picker.click();
   const brush = phone.locator("#brush");
   const track = await brush.boundingBox();
   assert.ok(track && track.height > 3 * track.width, "the slider is not upright");
@@ -113,7 +113,7 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.mouse.move(middle, track.y - 200, { steps: 5 });
   await phone.mouse.up();
   assert.equal(await brush.inputValue(), "12");
-  assert.equal(await phone.locator("#brushes").isVisible(), true);
+  assert.equal(await phone.locator("#picker").isVisible(), true);
   await ui.shot(phone, "phone-brush-most");
   // And a finger drags it, without moving the page or the world.
   const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
@@ -128,7 +128,7 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await finger("touchEnd");
   assert.equal(await brush.inputValue(), "1");
   await phone.mouse.click(40, 200);
-  assert.equal(await phone.locator("#brushes").isVisible(), false);
+  assert.equal(await phone.locator("#picker").isVisible(), false);
   await phone.locator("#open-menu").click();
   await ui.shot(phone, "phone-menu");
   // Keep hold of the connection, to drop it later.

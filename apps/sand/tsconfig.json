@@ -13,5 +13,5 @@
     // The page imports ./sand.js, which wasm-bindgen writes, types too, to dist/.
     "rootDirs": ["web/src", "dist"]
   },
-  "include": ["build.ts", "web/src"]
+  "include": ["build.ts", "test", "web/src"]
 }

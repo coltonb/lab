@@ -1,5 +1,13 @@
-test:
+test: && ui
     pnpm install --frozen-lockfile --reporter=silent
     pnpm run check
     pnpm test
     pnpm run build
+
+# Drive the built site in a browser, and leave screenshots in screenshots/.
+ui:
+    pnpm install --frozen-lockfile --reporter=silent
+    pnpm run build
+    # The browser that goes with the pinned Playwright. Quick once it is there.
+    pnpm --filter ui-test exec playwright install chromium
+    pnpm run test:ui

@@ -38,6 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-tools
+      - uses: ./.github/actions/check-cache
       - run: just check
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
@@ -96,3 +97,26 @@ jobs:
           for result in $RESULTS; do
             [ "$result" = success ] || exit 1
           done
+
+  # The goal is CI in under a minute. Jobs run side by side, so each gets 50s,
+  # which leaves time to get a runner and for `required`. Not in `required`: it
+  # fails the pull request's checks without blocking the merge.
+  time-budget:
+    if: always()
+    needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Check job durations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUDGET: 50
+        run: |
+          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
+          gh api "$jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success")
+            | "\((.completed_at | fromdate) - (.started_at | fromdate)) \(.name)"' |
+            sort -rn |
+            awk -v budget="$BUDGET" '
+              { print $0 ($1 > budget ? "  <- over " budget "s" : ""); if ($1 > budget) over = 1 }
+              END { exit over }'

@@ -1,0 +1,19 @@
+name: check-cache
+description: >-
+  Keep what `just check` downloads and compiles. A pull request reads its own
+  caches and main's, so ci-cache.yml fills main's.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.local/share/aquaproj-aqua
+          ~/.local/share/pnpm/store
+          ~/.cache/uv
+          ~/.cargo/registry
+          ~/.rustup/toolchains/1.*
+          ~/.rustup/update-hashes/1.*
+          target
+        key: check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
+        restore-keys: check-${{ runner.os }}-${{ runner.arch }}-

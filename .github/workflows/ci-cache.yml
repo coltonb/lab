@@ -1,0 +1,27 @@
+name: ci cache
+
+# Fills the cache that the `check` job in ci.yml starts from. Only caches saved
+# on main are visible to every pull request.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cache
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - uses: ./.github/actions/check-cache
+      - run: just check
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}

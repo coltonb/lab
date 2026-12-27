@@ -18,7 +18,7 @@ pub const VERSION: u8 = 3;
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
 /// The most it may ask for, each way.
-pub const MAX_VIEW: u16 = 480;
+pub const MAX_VIEW: u16 = 720;
 /// Where a page starts looking: the middle of the surface.
 pub const START: (u16, u16) = (924, 392);
 /// The widest brush.

@@ -8,6 +8,8 @@ on:
     paths:
       - apps/github-pages/**
       - apps/sand/**
+      - packages/**
+      - tsconfig.base.json
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml

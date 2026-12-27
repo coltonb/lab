@@ -8,10 +8,13 @@
     "check": "tsc --noEmit",
     "test:ui": "node --test test/ui.ts"
   },
+  "dependencies": {
+    "dom": "workspace:*"
+  },
   "devDependencies": {
-    "@types/node": "26.6.12",
-    "esbuild": "0.28.2",
-    "typescript": "7.1.2",
+    "@types/node": "catalog:",
+    "esbuild": "catalog:",
+    "typescript": "catalog:",
     "ui-test": "workspace:*"
   }
 }

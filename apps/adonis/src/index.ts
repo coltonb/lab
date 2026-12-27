@@ -1,5 +1,7 @@
 import { writeFileSync } from "node:fs";
-import { Client, Events, GatewayIntentBits, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { Client, Events, GatewayIntentBits } from "discord.js";
+
+import { commands, handle } from "./commands.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
@@ -8,10 +10,6 @@ if (!token) {
 
 // The Dockerfile's HEALTHCHECK fails once this file stops being updated.
 const heartbeatFile = "/tmp/heartbeat";
-
-const commands = [
-  new SlashCommandBuilder().setName("ping").setDescription("Check that Adonis is awake"),
-];
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -27,15 +25,7 @@ client.once(Events.ClientReady, async (ready) => {
   setInterval(beat, 15_000);
 });
 
-client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-  if (interaction.commandName === "ping") {
-    await interaction.reply({
-      content: "Pong!",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-});
+client.on(Events.InteractionCreate, handle);
 
 // Log failed handlers instead of crashing.
 client.on(Events.Error, (error) => console.error(error));

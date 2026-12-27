@@ -1,15 +1,7 @@
 {
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "target": "es2024",
-    "module": "nodenext",
     "lib": ["es2024", "dom", "dom.iterable"],
-    "types": ["node"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "skipLibCheck": true,
-    "noEmit": true,
     // The page imports ./sand.js, which wasm-bindgen writes, types too, to dist/.
     "rootDirs": ["web/src", "dist"]
   },

@@ -1,13 +1,9 @@
+import { element } from "dom";
+
 import { encryptSecret } from "./encrypt.ts";
 
 // Filled in by build.ts from deploy/age.recipient.
 declare const RECIPIENT: string;
-
-function element<T extends HTMLElement>(id: string, type: new () => T): T {
-  const found = document.getElementById(id);
-  if (!(found instanceof type)) throw new Error(`missing element: ${id}`);
-  return found;
-}
 
 const form = element("form", HTMLFormElement);
 const value = element("value", HTMLInputElement);

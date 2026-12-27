@@ -8,6 +8,7 @@ on:
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
+      - tsconfig.base.json
       - .dockerignore
       - .github/workflows/adonis.yml
   workflow_dispatch:

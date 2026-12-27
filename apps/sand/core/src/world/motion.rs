@@ -1,0 +1,456 @@
+//! How loose cells move. Each tick, what a cell is on settles its velocity, and
+//! then it goes that far, or with none, piles and flows a cell at a time as in
+//! any falling-sand game. A belt moves what is on it in a step of its own. All in
+//! whole numbers, so that every copy of a world gets the same.
+
+use super::Material::{BeltLeft, BeltRight, Lava};
+use super::{CHUNK, Kind, Material, World};
+
+/// Speeds are in these parts of a cell a tick. A cell moves the whole cells of
+/// its speed, and one more by chance for what is left over.
+pub const CELL: i8 = 16;
+/// What a falling cell gains every tick.
+const GRAVITY: i8 = 1;
+/// The fastest anything goes, each way.
+const FASTEST: i8 = 3 * CELL;
+/// A cell this fast splashes, bounces or scatters where it lands. A slower one
+/// only stops.
+const HARD: i8 = 24;
+/// The least speed worth bouncing with.
+const BOUNCE: i8 = 8;
+/// How much slower, or faster, than the others a lift may throw a cell to
+/// either side.
+const SPREAD: (i8, i8) = (2, 6);
+
+/// How a material flies and lands.
+#[derive(Clone, Copy)]
+pub(super) struct Motion {
+    /// How fast a lift throws it up. It rises about `throw² / 32` cells.
+    pub throw: i8,
+    /// The share of a hard landing's speed, in sixteenths, that may turn
+    /// sideways.
+    pub scatter: i8,
+    /// The share of its speed, in sixteenths, that it bounces back with.
+    pub bounce: i8,
+    /// What it loses every tick while sliding along.
+    pub friction: i8,
+}
+
+/// What never flies: solids and gases.
+pub(super) const UNMOVING: Motion = Motion {
+    throw: 0,
+    scatter: 0,
+    bounce: 0,
+    friction: 0,
+};
+
+/// What a cell is on, which is what decides how its velocity changes.
+#[derive(Clone, Copy, PartialEq)]
+enum On {
+    /// Nothing, or something that is falling too. Also anything going up.
+    Air,
+    /// A lift, just below.
+    Lift,
+    Belt,
+    /// Anything else that holds it up, the edge of the grid included.
+    Ground,
+}
+
+fn loose(material: Material) -> bool {
+    matches!(material.kind(), Kind::Grain | Kind::Liquid)
+}
+
+/// `share` sixteenths of `speed`, towards zero.
+fn share(speed: i8, share: i8) -> i8 {
+    let part = i16::from(speed) * i16::from(share) / 16;
+    i8::try_from(part).unwrap_or_default()
+}
+
+/// `speed` moved towards `target` by no more than `step`.
+fn approach(speed: i8, target: i8, step: i8) -> i8 {
+    if speed < target {
+        speed.saturating_add(step).min(target)
+    } else {
+        speed.saturating_sub(step).max(target)
+    }
+}
+
+impl World {
+    /// Move a loose cell or a gas. A cell in a lift only goes up.
+    pub(super) fn fall(&mut self, at: usize) {
+        let material = self.cells[at].material;
+        if material.kind() == Kind::Gas {
+            self.drift(at);
+            return;
+        }
+        if !loose(material) {
+            return;
+        }
+        if self.cells[at].lift {
+            self.cells[at].velocity = (0, 0);
+            self.rise(at);
+            return;
+        }
+        let (vx, vy) = self.cells[at].velocity;
+        let on = if vy < 0 { On::Air } else { self.under(at) };
+        // Gravity, on what already has a way to fall.
+        let fallen = vy.saturating_add(GRAVITY).min(FASTEST);
+        let velocity = match on {
+            On::Lift => self.launch(at),
+            // Lava is too thick to fall fast, unless it is thrown.
+            On::Air if (vx, vy) == (0, 0) => (0, if material == Lava { 0 } else { CELL }),
+            // What is settled on a belt is for `convey` to move.
+            On::Belt if vy == 0 => return,
+            On::Air | On::Belt => (vx, fallen),
+            // Still coming down, so it goes on until it hits.
+            On::Ground if vy > 0 => (vx, fallen),
+            On::Ground => (approach(vx, 0, material.motion().friction), 0),
+        };
+        self.cells[at].velocity = velocity;
+        // Awake as long as it has a velocity, even in a tick where it goes
+        // nowhere, and in the one where it comes to rest.
+        if (vx, vy) != (0, 0) || velocity != (0, 0) {
+            self.wake(at);
+        }
+        if velocity != (0, 0) {
+            let (dx, dy) = (self.cells_of(velocity.0), self.cells_of(velocity.1));
+            self.travel(at, dx, dy);
+        } else if on == On::Lift {
+            self.walk_off(at);
+        } else {
+            self.flow(at);
+        }
+    }
+
+    /// What the loose cell at `at` is on.
+    fn under(&self, at: usize) -> On {
+        let Some(below) = self.offset(at, 0, 1) else {
+            return On::Ground;
+        };
+        let cell = self.cells[below];
+        if cell.lift {
+            On::Lift
+        } else if matches!(cell.material, BeltLeft | BeltRight) {
+            On::Belt
+        } else if self.gives_way(below, self.cells[at].material)
+            || (loose(cell.material) && cell.velocity.1 > 0)
+        {
+            On::Air
+        } else {
+            On::Ground
+        }
+    }
+
+    /// Whether the cell at `at` is neither moving nor about to.
+    pub(super) fn rests(&self, at: usize) -> bool {
+        self.cells[at].velocity == (0, 0) && self.under(at) != On::Air
+    }
+
+    /// Go down, or else aslant, or a liquid sideways towards somewhere lower, so
+    /// that pools settle.
+    fn flow(&mut self, at: usize) {
+        let material = self.cells[at].material;
+        let side = if self.chance(2) { 1 } else { -1 };
+        // An array, not a `Vec`: this runs for every loose cell, every tick.
+        let ways = [(0, 1), (side, 1), (-side, 1), (side, 0), (-side, 0)];
+        // Grains don't flow sideways.
+        let ways = if material.kind() == Kind::Grain {
+            &ways[..3]
+        } else {
+            &ways[..]
+        };
+        let way = ways.iter().find_map(|&(dx, dy)| {
+            let to = self.offset(at, dx, dy)?;
+            let flows = dy != 0 || self.drop_ahead(to, dx, material);
+            (self.gives_way(to, material) && flows).then_some((to, dx))
+        });
+        if let Some((to, dx)) = way {
+            // A grain that slides forward off a pile on a belt was moving with
+            // it, so it leaves as fast.
+            if material.kind() == Kind::Grain && dx != 0 && self.belt_below(at) == Some(dx) {
+                let speed = if dx < 0 { -CELL } else { CELL };
+                self.cells[at].velocity = (speed, 0);
+            }
+            self.shift(at, to);
+        }
+    }
+
+    /// Which way the belt runs that the pile holding `at` stands on, if any.
+    fn belt_below(&self, mut at: usize) -> Option<isize> {
+        loop {
+            if let Some(way) = self.belt_under(at) {
+                return Some(way);
+            }
+            at = self.offset(at, 0, 1)?;
+            if !loose(self.cells[at].material) {
+                return None;
+            }
+        }
+    }
+
+    /// Move a gas: up if it can, or else sideways.
+    fn drift(&mut self, at: usize) {
+        let material = self.cells[at].material;
+        if material == Material::Empty {
+            return;
+        }
+        let side = if self.chance(2) { 1 } else { -1 };
+        let ways = [(0, -1), (side, -1), (-side, -1), (side, 0), (-side, 0)];
+        let way = ways.iter().find_map(|&(dx, dy)| {
+            self.offset(at, dx, dy)
+                .filter(|&to| self.gives_way(to, material))
+        });
+        if let Some(to) = way {
+            self.shift(at, to);
+        }
+    }
+
+    /// The velocity a lift throws the cell just above it with: up and to one
+    /// side, or nothing if there is no room.
+    fn launch(&mut self, at: usize) -> (i8, i8) {
+        let material = self.cells[at].material;
+        let room = self
+            .offset(at, 0, -1)
+            .is_some_and(|above| self.gives_way(above, material));
+        if !room {
+            return (0, 0);
+        }
+        let (least, most) = SPREAD;
+        // The range is a few, so the remainder fits.
+        let range = u32::from((most - least + 1).unsigned_abs());
+        let across = least + i8::try_from(self.random() % range).unwrap_or_default();
+        let across = if self.chance(2) { across } else { -across };
+        (across, -material.motion().throw)
+    }
+
+    /// Step sideways off a lift that can't throw.
+    fn walk_off(&mut self, at: usize) {
+        let material = self.cells[at].material;
+        let side = if self.chance(2) { 1 } else { -1 };
+        let way = [side, -side].into_iter().find_map(|dx| {
+            self.offset(at, dx, 0)
+                .filter(|&to| self.gives_way(to, material))
+        });
+        if let Some(to) = way {
+            self.shift(at, to);
+        }
+    }
+
+    /// Which way the belt under `at` runs, if there is one.
+    fn belt_under(&self, at: usize) -> Option<isize> {
+        match self.cells[self.offset(at, 0, 1)?].material {
+            BeltLeft => Some(-1),
+            BeltRight => Some(1),
+            _ => None,
+        }
+    }
+
+    /// Move what is on the belts a cell along, a row at a time, from the front
+    /// of each belt to the back, so that what is on it moves together.
+    pub(super) fn convey(&mut self) {
+        let across = self.across();
+        for y in (0..self.height.saturating_sub(1)).rev() {
+            for (way, belt) in [(-1, BeltLeft), (1, BeltRight)] {
+                for i in 0..across {
+                    let column = if way < 0 { i } else { across - 1 - i };
+                    if !self.awake[y / CHUNK * across + column] {
+                        continue;
+                    }
+                    let span = column * CHUNK..((column + 1) * CHUNK).min(self.width);
+                    for j in 0..span.len() {
+                        let x = if way < 0 {
+                            span.start + j
+                        } else {
+                            span.end - 1 - j
+                        };
+                        let at = y * self.width + x;
+                        // Every awake cell is looked at, so only its index.
+                        if self.cells[at + self.width].material == belt {
+                            self.carry(at, way);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Move the cell at `base`, which is on a belt, and the grains piled on it.
+    /// Of a liquid only what touches the belt goes. Nothing goes onto a belt
+    /// that runs the other way.
+    fn carry(&mut self, base: usize, way: isize) {
+        // The belt under where the pile would go. Where there is none, what
+        // moves there leaves with the belt's speed.
+        let onto = self
+            .offset(base, way, 0)
+            .and_then(|ahead| self.belt_under(ahead));
+        let against = onto.is_some_and(|other| other != way);
+        let mut next = Some(base);
+        while let Some(at) = next {
+            let cell = self.cells[at];
+            let kind = cell.material.kind();
+            let rides = kind == Kind::Grain || (at == base && kind == Kind::Liquid);
+            if !rides || cell.lift || cell.velocity.1 != 0 {
+                return;
+            }
+            next = self.offset(at, 0, -1);
+            self.cells[at].velocity = (0, 0);
+            let ahead = self
+                .offset(at, way, 0)
+                .filter(|&to| !against && self.gives_way(to, cell.material));
+            let Some(to) = ahead else {
+                continue;
+            };
+            if onto.is_none() && cell.material != Lava {
+                let speed = if way < 0 { -CELL } else { CELL };
+                self.cells[at].velocity = (speed, 0);
+            }
+            self.shift(at, to);
+        }
+    }
+
+    /// Whether what is at `at` is loose and has a velocity.
+    fn is_moving(&self, at: usize) -> bool {
+        let cell = self.cells[at];
+        loose(cell.material) && cell.velocity != (0, 0)
+    }
+
+    /// How many cells a speed goes this tick.
+    fn cells_of(&mut self, speed: i8) -> isize {
+        let parts = u32::from(speed.unsigned_abs());
+        let whole = u32::from(CELL.unsigned_abs());
+        let extra = self.random() % whole < parts % whole;
+        // A few cells at most.
+        let cells = isize::try_from(parts / whole + u32::from(extra)).unwrap_or_default();
+        if speed < 0 { -cells } else { cells }
+    }
+
+    /// Go `dx` and `dy` from `at`, a cell at a time, until something is in the
+    /// way.
+    fn travel(&mut self, at: usize, dx: isize, dy: isize) {
+        let material = self.cells[at].material;
+        let steps = dx.abs().max(dy.abs());
+        // How far along one side the `i`th step is, rounded.
+        let along =
+            |length: isize, i: isize| (2 * length * i + steps * length.signum()) / (2 * steps);
+        let mut here = at;
+        for i in 1..=steps {
+            let sx = along(dx, i) - along(dx, i - 1);
+            let sy = along(dy, i) - along(dy, i - 1);
+            let Some(to) = self
+                .offset(here, sx, sy)
+                .filter(|&to| self.gives_way(to, material))
+            else {
+                self.collide(here, sx, sy);
+                return;
+            };
+            let wet = self.cells[to].material.kind() == Kind::Liquid;
+            self.swap(here, to);
+            if wet {
+                self.plunge(to, here);
+            }
+            here = to;
+            // A lift catches it.
+            if self.cells[here].lift
+                || (sy > 0
+                    && self
+                        .offset(here, 0, 1)
+                        .is_some_and(|below| self.cells[below].lift))
+            {
+                return;
+            }
+        }
+    }
+
+    /// The cell at `at` went into a liquid, which is now at `behind`. It is
+    /// slowed, and if it was fast, the liquid splashes up.
+    fn plunge(&mut self, at: usize, behind: usize) {
+        let (vx, vy) = self.cells[at].velocity;
+        self.cells[at].velocity = (vx / 2, vy / 2);
+        if vy >= HARD {
+            let across = self.spray(vy / 2);
+            self.cells[behind].velocity = (across, -(vy / 2));
+        }
+    }
+
+    /// A speed to either side, of no more than `most`.
+    fn spray(&mut self, most: i8) -> i8 {
+        let most = i32::from(most.unsigned_abs());
+        // From -most to most, so it fits.
+        let range = u32::try_from(2 * most + 1).unwrap_or(1);
+        let at = i32::try_from(self.random() % range).unwrap_or_default();
+        i8::try_from(at - most).unwrap_or_default()
+    }
+
+    /// The velocity after coming down hard on something that stays put.
+    fn land(&mut self, material: Material, vx: i8, vy: i8) -> (i8, i8) {
+        let motion = material.motion();
+        let spray = self.spray(share(vy, motion.scatter));
+        let vx = vx.saturating_add(spray).clamp(-FASTEST, FASTEST);
+        let back = share(vy, motion.bounce);
+        (vx, if back >= BOUNCE { -back } else { 0 })
+    }
+
+    /// The cell at `at` could not step `sx` and `sy`. What stopped it takes its
+    /// speed that way, if that is moving too, or else it lands or bounces.
+    fn collide(&mut self, mut at: usize, mut sx: isize, mut sy: isize) {
+        let material = self.cells[at].material;
+        // Only aslant is it unclear what is in the way, and one side of the step
+        // may still be open.
+        if sx != 0 && sy != 0 {
+            let open = |world: &Self, dx, dy| {
+                world
+                    .offset(at, dx, dy)
+                    .filter(|&to| world.gives_way(to, material))
+            };
+            if let Some(to) = open(self, 0, sy) {
+                self.swap(at, to);
+                (at, sy) = (to, 0);
+            } else if let Some(to) = open(self, sx, 0) {
+                self.swap(at, to);
+                (at, sx) = (to, 0);
+            }
+        }
+        if sy != 0 {
+            let other = self.offset(at, 0, sy);
+            let (vx, vy) = self.cells[at].velocity;
+            if let Some(other) = other.filter(|&other| self.is_moving(other)) {
+                self.cells[at].velocity.1 = self.cells[other].velocity.1;
+                self.cells[other].velocity.1 = vy;
+                self.wake(other);
+            } else {
+                self.cells[at].velocity = if sy > 0 && vy >= HARD {
+                    self.land(material, vx, vy)
+                } else {
+                    (vx, 0)
+                };
+            }
+        }
+        if sx != 0 {
+            let other = self.offset(at, sx, 0);
+            let vx = self.cells[at].velocity.0;
+            if let Some(other) = other.filter(|&other| self.is_moving(other)) {
+                self.cells[at].velocity.0 = self.cells[other].velocity.0;
+                self.cells[other].velocity.0 = vx;
+                self.wake(other);
+            } else {
+                self.cells[at].velocity.0 = 0;
+            }
+        }
+    }
+
+    /// Take a loose cell up its lift, drifting across it so that the whole
+    /// width gets used. It only moves into air and gas, so that what is lifted
+    /// doesn't churn.
+    fn rise(&mut self, at: usize) {
+        let free = |world: &Self, to: usize| world.cells[to].material.kind() == Kind::Gas;
+        let drift = [-1, 0, 1][(self.random() % 3) as usize];
+        let aslant = self
+            .offset(at, drift, -1)
+            .filter(|&to| self.cells[to].lift && free(self, to));
+        // Straight up is the only way out of the top.
+        let up = aslant.or_else(|| self.offset(at, 0, -1).filter(|&to| free(self, to)));
+        if let Some(to) = up {
+            self.shift(at, to);
+        }
+    }
+}

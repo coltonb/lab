@@ -12,11 +12,11 @@
 //! the others are looking, whenever that changes.
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Material, World, is_code};
+use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 5;
+pub const VERSION: u8 = 6;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -334,17 +334,18 @@ pub fn digest(world: &World, first: u16) -> u32 {
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
 /// then each chunk as whether it is awake, a length, and runs of
-/// `[length, code, life, temperature]`.
+/// `[length, code, life, velocity across, velocity down, temperature]`.
 #[must_use]
 pub fn snapshot(world: &World) -> Vec<u8> {
     let mut bytes = world.tick().to_le_bytes().to_vec();
     let mut runs: Vec<u8> = Vec::new();
     for (column, row) in places() {
         runs.clear();
-        for (code, life, heat) in world.exact(column, row) {
-            let [a, b, c, d] = heat.to_le_bytes();
-            let cell = [code, life, a, b, c, d];
-            match runs.last_chunk_mut::<7>() {
+        for exact in world.exact(column, row) {
+            let [a, b, c, d] = exact.heat.to_le_bytes();
+            let [vx, vy] = [exact.velocity.0, exact.velocity.1].map(i8::cast_unsigned);
+            let cell = [exact.code, exact.life, vx, vy, a, b, c, d];
+            match runs.last_chunk_mut::<9>() {
                 Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
                 _ => {
                     runs.push(1);
@@ -353,7 +354,7 @@ pub fn snapshot(world: &World) -> Vec<u8> {
             }
         }
         bytes.push(u8::from(world.is_awake(column, row)));
-        // Seven bytes for each of 1024 cells at most.
+        // Nine bytes for each of 1024 cells at most.
         let length = u16::try_from(runs.len()).unwrap_or_default();
         bytes.extend(length.to_le_bytes());
         bytes.extend(&runs);
@@ -430,12 +431,18 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
 }
 
 /// The cells of a whole chunk.
-fn decode_runs(mut runs: &[u8]) -> Option<Vec<(u8, u8, f32)>> {
+fn decode_runs(mut runs: &[u8]) -> Option<Vec<Exact>> {
     let mut cells = Vec::with_capacity(CHUNK * CHUNK);
     while !runs.is_empty() {
-        let [length, code, life] = take(&mut runs)?;
+        let [length, code, life, vx, vy] = take(&mut runs)?;
+        let velocity = (vx.cast_signed(), vy.cast_signed());
         let heat = f32::from_le_bytes(take(&mut runs)?);
-        let cell = is_code(code).then_some((code, life, heat))?;
+        let cell = is_code(code).then_some(Exact {
+            code,
+            life,
+            velocity,
+            heat,
+        })?;
         cells.extend(std::iter::repeat_n(cell, length.into()));
     }
     (cells.len() == CHUNK * CHUNK).then_some(cells)
@@ -608,9 +615,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 5);
-        assert_eq!(hello(), *b"v\x05");
-        assert_eq!(version_of(&hello()), Some(5));
+        assert_eq!(VERSION, 6);
+        assert_eq!(hello(), *b"v\x06");
+        assert_eq!(version_of(&hello()), Some(6));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),

@@ -42,14 +42,18 @@ lint:
     lefthook validate
     bash .github/scripts/check-secrets.sh
 
-# Run every module's tests, builds and whole-project checks. A module is a
-# directory with its own justfile, which needs a `test` recipe. `just <dir>/test`
-# is built into just and runs one; finding them all is our rule.
+# List the modules: the directories with their own justfile.
+@modules:
+    git ls-files --cached --others --exclude-standard -- '*/justfile' | sed 's|/justfile$||'
+
+# Run every module's tests, builds and whole-project checks. A module needs a
+# `test` recipe. `just <dir>/test` is built into just and runs one; finding them
+# all is our rule.
 test:
     #!/usr/bin/env bash
     set -euo pipefail
-    mapfile -t modules < <(git ls-files --cached --others --exclude-standard -- '*/justfile')
-    for module in "${modules[@]%/justfile}"; do
+    mapfile -t modules < <(just modules)
+    for module in "${modules[@]}"; do
       echo "+ just $module/test"
       just "$module/test"
     done

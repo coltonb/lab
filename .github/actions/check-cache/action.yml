@@ -2,6 +2,10 @@ name: check-cache
 description: >-
   Keep what `just check` downloads and compiles. A pull request reads its own
   caches and main's, so ci-cache.yml fills main's.
+inputs:
+  name:
+    description: The job's own name for its cache, as each compiles something else.
+    required: true
 runs:
   using: composite
   steps:
@@ -16,5 +20,5 @@ runs:
           ~/.rustup/toolchains/1.*
           ~/.rustup/update-hashes/1.*
           target
-        key: check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
-        restore-keys: check-${{ runner.os }}-${{ runner.arch }}-
+        key: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
+        restore-keys: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-

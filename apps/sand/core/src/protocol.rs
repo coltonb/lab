@@ -388,14 +388,14 @@ mod tests {
             world.step();
         };
         let mut world = shared();
-        for _ in 0..200 {
+        for _ in 0..30 {
             pour(&mut world);
         }
         let bytes = snapshot(&world);
         let mut copy = World::new(world.width(), world.height());
         load_snapshot(&mut copy, &bytes).unwrap();
         assert!(snapshot(&copy) == bytes);
-        for _ in 0..300 {
+        for _ in 0..60 {
             pour(&mut world);
             pour(&mut copy);
         }

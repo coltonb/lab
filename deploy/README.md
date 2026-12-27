@@ -75,7 +75,7 @@ migrations/lab/2026-12-26-name.sh    one box
 After applying, `agent/runner.py` runs the scripts added since the commit in
 `/var/lib/lab-deploy/migrated`, in file name order, each for at most 5 minutes.
 Exit 0 means done, 75 means waiting for a precondition, and anything else fails
-the run. It stops at the first script that does not exit 0, and moves the record
+the run. So does waiting for more than a day. It stops at the first script that does not exit 0, and moves the record
 only once all have, so **every script must be safe to run again**.
 
 - Scripts run as root from the checkout, with `LAB_HOST` set.
@@ -83,6 +83,7 @@ only once all have, so **every script must be safe to run again**.
   So **the install and the normal deploy alone must leave a box working**.
 - Editing a script only affects boxes that have not passed it. Renaming one runs
   it again.
+- Delete a script once every box's `migrated` commit is past it.
 - Reverting a commit does not undo a migration. Check that a replacement works
   before deleting anything.
 
@@ -102,6 +103,7 @@ Each run writes `status.json`, which `nginx` serves at
 | `unhealthy`       | containers that are unhealthy or restarting                                |
 | `migrated`        | the recorded commit; `null` until every migration has succeeded            |
 | `pending`         | migrations still to run: `waiting`, `failed` or `queued`                   |
+| `waiting_since`   | when the `waiting` one was first found so                                  |
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 

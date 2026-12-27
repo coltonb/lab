@@ -1,5 +1,7 @@
 # Run our images as latest
 
+Superseded by [pin our images](2026-12-27-pin-our-images.md).
+
 ## Context
 
 A release took two merges: the source, then a pull request copying the image's

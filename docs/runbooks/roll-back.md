@@ -10,12 +10,9 @@ The pull request that caused it.
 
 1. Revert it: **Revert** on the merged pull request, then merge the new one.
 
-For an app built here, revert the change to its source: the image is built again
-and published as `latest`.
-
 ## Verify
 
-The VMs pick it up within about 5 minutes, plus the build for an image, even if the bad change took a tunnel
+The VMs pick it up within about 5 minutes, even if the bad change took a tunnel
 down, because they pull straight from GitHub. Then
 [check on them](check-vms.md).
 

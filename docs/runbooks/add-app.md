@@ -4,14 +4,12 @@ The VMs pick up the change within about 5 minutes of merging.
 
 ## Before you start
 
-A published image. `lab` is arm64, `lab-micro` is x86. For an app with source
-here, merge its publish workflow first, so that `latest` exists.
+A published image. `lab` is arm64, `lab-micro` is x86.
 
 ## Steps
 
 1. Add a service to `deploy/hosts/<box>/compose.yaml`:
-   - Pin the image as `tag@digest`. One built here is `:latest` instead, with
-     `pull_policy: always`.
+   - Pin the image as `tag@digest`.
    - Give it a `healthcheck`. Without one, a crash-looping container can be
      recorded as a successful deploy.
    - Set `mem_limit`, and publish ports on `127.0.0.1` only.
@@ -22,8 +20,7 @@ here, merge its publish workflow first, so that `latest` exists.
    `terraform/micro.tf` (`lab-micro`).
 3. Merge.
 
-To remove an app, delete its service. To update one, change its `tag@digest`;
-one built here updates when its source merges.
+To remove an app, delete its service. To update one, change its `tag@digest`.
 Compose does not notice edits inside a mounted file, so give the service a
 `config` label holding the file's hash. `just deploy/test` says what it should be.
 

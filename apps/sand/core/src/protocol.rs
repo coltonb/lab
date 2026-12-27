@@ -8,8 +8,8 @@
 use crate::map::SHARED;
 use crate::world::{CHUNK, Material, World};
 
-/// Raise this when a message changes meaning. The page and the server are not
-/// released together, so the page has to be able to tell.
+/// Raise this when a message changes meaning. The page is published before the
+/// server is, so it has to be able to tell.
 pub const VERSION: u8 = 1;
 
 /// The cells a page shows, across and down, unless it says otherwise.

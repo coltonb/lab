@@ -18,14 +18,6 @@ applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
 
-## Images
-
-Third-party images are pinned as `tag@digest`, and change only through git. Images
-built in this repo run as `latest`, with `pull_policy: always`: the poller pulls
-them at every run and recreates a container whose image has changed. So merging an
-app's source deploys it. `images` in the [status](#status) says which commit each
-one was built from.
-
 ## Reboots
 
 `unattended-upgrades` installs updates but does not reboot. `lab-reboot.timer`
@@ -37,10 +29,6 @@ time, so both apps are down together for a few minutes.
 
 The poller runs as root. **Anyone who can merge to `main` gets root on both
 VMs.** Nothing asks for approval after the merge.
-
-The [images built here](#images) are a second way in: whoever can push their
-`latest` tag runs code in that app's container, with its secrets, and that
-includes a workflow on any branch of this repo that asks for `packages: write`.
 
 ## Tools
 

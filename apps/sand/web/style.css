@@ -41,6 +41,8 @@ canvas {
   position: absolute;
   top: 0;
   left: 0;
+  /* Faint, so as not to hide the world. */
+  opacity: 0.45;
 }
 
 .player svg {
@@ -54,10 +56,10 @@ canvas {
 
 .player span {
   position: absolute;
-  top: 14px;
+  top: 9px;
   translate: -50%;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.7rem;
+  font-size: 0.55rem;
+  text-shadow: 1px 1px var(--ink);
   white-space: pre;
 }
 
@@ -71,12 +73,7 @@ canvas {
 
 .player.low span {
   top: auto;
-  bottom: 14px;
-}
-
-/* Off the screen, towards the edge it is at. */
-.player.away {
-  opacity: 0.6;
+  bottom: 9px;
 }
 
 /* The strips don't take touches, only what is in them. */

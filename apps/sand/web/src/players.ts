@@ -48,7 +48,6 @@ export class Players {
     const element = document.createElement("div");
     element.className = "player";
     const label = document.createElement("span");
-    label.className = "panel";
     element.append(disk(2), label);
     return this.#layer.appendChild(element);
   }

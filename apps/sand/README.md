@@ -39,7 +39,8 @@ the world, how long a tick takes the device. One
 that can't keep up with the server leaves the shared world.
 
 Each of the others shows as a dot where the middle of their view is, with their
-nickname, or faded at the edge of the screen towards them. The page asks for a
+nickname, or at the edge of the screen towards them. It is faint, so as not to
+hide the world. The page asks for a
 nickname before joining, and the menu changes it. The browser remembers it, with
 a number made up once that gives the dot its colour. Names are cut to 16 letters,
 digits and a little punctuation, by the same code in the page and the server,

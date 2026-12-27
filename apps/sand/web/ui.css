@@ -56,6 +56,12 @@ button[aria-pressed="true"] {
   outline-offset: 3px;
 }
 
+/* What a menu focuses when it opens, so that no button in it shows a ring before
+   a key moves to one. */
+[autofocus]:focus-visible {
+  outline: none;
+}
+
 h1,
 h2 {
   color: var(--gold);
@@ -84,6 +90,20 @@ h2 {
   width: 100%;
   height: 100%;
   shape-rendering: crispedges;
+}
+
+/* What a machine looks like at work, at whole pixels a cell. */
+.cell .icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* A drawing covers its cell, so a colour behind it would only show as a hairline
+   where the screen's pixels don't line up. */
+.cell:has(.icon, .tool) {
+  background: var(--ink);
 }
 
 /* An upright slider, with the most at the top. */

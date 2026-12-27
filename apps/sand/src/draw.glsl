@@ -1,5 +1,6 @@
-// Colours the cells of the view, and makes the hot ones glow. screen.rs puts
-// the version and the materials' numbers above this.
+// Colours the cells of the view, draws the machines with their tiles and makes
+// the hot cells glow. screen.rs puts the version and the materials' numbers above
+// this.
 precision highp float;
 precision highp int;
 precision highp usampler2D;
@@ -7,6 +8,8 @@ precision highp usampler2D;
 // One texel a cell: material (plus 128 in a lift), shade, and temperature plus 1000 in two bytes.
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
+// The machines' tiles, as art.rs lays them out.
+uniform sampler2D art;
 uniform bool thermal;
 // Whether to show the blocks that machines are built in.
 uniform bool grid;
@@ -16,7 +19,8 @@ uniform ivec2 corner;
 uniform int ticks;
 // The area a drag covers: left, top, right and bottom, the last two excluded.
 uniform ivec4 plan;
-uniform vec3 plan_colour;
+// What the drag would build.
+uniform uint planned;
 out vec4 colour;
 
 uvec4 cell(ivec2 at) {
@@ -25,6 +29,36 @@ uvec4 cell(ivec2 at) {
 
 float temperature(uvec4 c) {
     return float(c.b * 256u + c.a) - 1000.0;
+}
+
+// The row of tiles in `art` for a machine, or -1.
+int tile(uint material) {
+    return material == WALL ? 0
+        : material == LIFT ? 1
+        : material == BELT_LEFT ? 2
+        : material == BELT_RIGHT ? 3
+        : -1;
+}
+
+// What machine a cell is part of, or none.
+uint machine(ivec2 at) {
+    uint r = cell(at).r;
+    uint material = r & 127u;
+    return r >= 128u ? LIFT : tile(material) >= 0 ? material : 0u;
+}
+
+// A machine's colour at a place in its block. `ends` is set where the cell ends a
+// run of its machine, which its tile may draw differently.
+vec3 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
+    int row = tile(what) * BLOCK;
+    vec4 end = vec4(0.0);
+    if (in_block.x == 0 && machine(at - ivec2(1, 0)) != what) {
+        end = texelFetch(art, ivec2(BLOCK * BLOCK, row + in_block.y), 0);
+    } else if (in_block.x == BLOCK - 1 && machine(at + ivec2(1, 0)) != what) {
+        end = texelFetch(art, ivec2(BLOCK * BLOCK + 1, row + in_block.y), 0);
+    }
+    ends = end.a > 0.0;
+    return ends ? end.rgb : texelFetch(art, ivec2(ticks * BLOCK + in_block.x, row + in_block.y), 0).rgb;
 }
 
 void main() {
@@ -44,24 +78,16 @@ void main() {
     ivec2 in_block = (at + corner) % BLOCK;
     bool edge = in_block.x == 0 || in_block.y == 0;
     vec3 base = palette[material];
-    if (material == WALL) {
-        base *= edge ? 0.7 : 1.0;
-    } else if (material == BELT_LEFT || material == BELT_RIGHT) {
-        // An arrow head that travels the belt's way.
-        int way = material == BELT_LEFT ? -1 : 1;
-        int along = (way * in_block.x - ticks + abs(in_block.y - 2) + 2 * BLOCK) % BLOCK;
-        base *= along == 0 ? 1.6 : 0.65;
+    bool ends;
+    if (tile(material) >= 0) {
+        base = tiled(material, at, in_block, ends);
     } else if (material != 0u) {
         base += (float(here.g % 25u) - 12.0) / 255.0;
     }
     if (here.r >= 128u) {
-        // An arrow head that rises, behind whatever is in the lift.
-        bool arrow = (in_block.y + ticks - abs(in_block.x - 2) + BLOCK) % BLOCK == 0;
-        if (material == 0u) {
-            base = palette[LIFT] * (arrow ? 1.8 : 0.7);
-        } else {
-            base = mix(base, palette[LIFT], 0.2);
-        }
+        // The lift shows behind whatever is in it, its rails more than the rest.
+        vec3 lift = tiled(LIFT, at, in_block, ends);
+        base = material == 0u ? lift : mix(base, lift, ends ? 0.6 : 0.25);
     }
     if (grid && edge) {
         base += 0.05;
@@ -78,7 +104,10 @@ void main() {
     }
     vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6);
     if (all(greaterThanEqual(at, plan.xy)) && all(lessThan(at, plan.zw))) {
-        lit = mix(lit, plan_colour, 0.6);
+        // A ghost of what would be built, or the colour of taking down.
+        lit = tile(planned) >= 0
+            ? mix(lit, texelFetch(art, ivec2(ticks * BLOCK + in_block.x, tile(planned) * BLOCK + in_block.y), 0).rgb, 0.7) + 0.08
+            : mix(lit, palette[planned], 0.6);
     }
     colour = vec4(lit, 1.0);
 }

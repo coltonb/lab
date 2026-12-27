@@ -40,6 +40,43 @@ export function speckle(name: string): SVGSVGElement {
   return svg;
 }
 
+/** A sledgehammer, for taking machines down. */
+export function hammer(): SVGSVGElement {
+  const rows = [
+    "...............",
+    "........hh.....",
+    ".......hhhs....",
+    "......hhhsss...",
+    ".....kshsssss..",
+    "......kssssssk.",
+    ".......Wksssk..",
+    "......Wwkksk...",
+    ".....Wwk..k....",
+    "....Wwk........",
+    "...Wwk.........",
+    "..Wwk..........",
+    ".Wwk...........",
+    ".ww............",
+    "...............",
+  ];
+  const colours: Record<string, string> = {
+    h: "rgb(201 204 220)",
+    s: "rgb(141 144 166)",
+    k: "rgb(85 87 106)",
+    w: "rgb(138 90 50)",
+    W: "rgb(176 122 70)",
+  };
+  const svg = drawing(rows.length);
+  svg.classList.add("tool");
+  rows.forEach((row, y) => {
+    [...row].forEach((letter, x) => {
+      const fill = colours[letter];
+      if (fill) cell(svg, x, y).setAttribute("fill", fill);
+    });
+  });
+  return svg;
+}
+
 /** The disk of cells that a brush of that radius pours. */
 export function disk(radius: number): SVGSVGElement {
   const svg = drawing(2 * radius + 1);

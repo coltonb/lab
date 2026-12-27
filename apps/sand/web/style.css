@@ -18,12 +18,12 @@ body {
 }
 
 /* The canvas and slider handle their own touches. */
-canvas,
+#canvas,
 input {
   touch-action: none;
 }
 
-canvas {
+#canvas {
   position: fixed;
   image-rendering: pixelated;
 }
@@ -227,6 +227,24 @@ dialog :is(h1, h2, p) {
   padding: 0.5rem 0;
   font-size: 0.62rem;
   letter-spacing: 0;
+}
+
+/* Machines have more to show than a colour: 15 cells, 3 pixels each. */
+#builder .cell {
+  width: 45px;
+  height: 45px;
+}
+
+/* The one block on the toolbar, 5 cells across. */
+.toolbar
+  .cell[data-material]:is(
+    [data-material="wall"],
+    [data-material="lift"],
+    [data-material^="belt"],
+    [data-material="deconstruct"]
+  ) {
+  width: 15px;
+  height: 15px;
 }
 
 /* The brush's size stands beside what it pours. */

@@ -13,7 +13,9 @@ it is TypeScript:
   generates terrain, and remembers the chunks you change until the page is
   closed.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
-  [`src/draw.glsl`](src/draw.glsl) colours it.
+  [`src/draw.glsl`](src/draw.glsl) colours it. Each machine is a tile of a
+  block's cells in [`src/art.rs`](src/art.rs), and the same shader draws the
+  build menu's icons from the little worlds in [`src/icon.rs`](src/icon.rs).
 - [`web/`](web/src/main.ts) holds the menus, takes the touches and keeps time.
   The interface looks built from cells, like the world:
   [`theme.css`](web/theme.css) names the colours and sizes,

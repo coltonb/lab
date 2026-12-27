@@ -1,8 +1,9 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
 import init, { clean_name, Sandbox } from "./sand.js";
 
-import { disk, speckle } from "./cells.ts";
+import { disk, hammer, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
+import { drawIcon, hasIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
 import { Players } from "./players.ts";
@@ -132,6 +133,18 @@ async function main() {
     canvas.style.transform = transform;
   }
 
+  /** What stands for a thing to pick: in its menu, or small on the toolbar. */
+  function swatch(material: string, small = false): Element {
+    if (hasIcon(material)) {
+      const icon = document.createElement("canvas");
+      icon.className = "icon";
+      drawIcon(sandbox, canvas, icon, material, small);
+      return icon;
+    }
+    if (material === "deconstruct") return hammer();
+    return speckle(material);
+  }
+
   const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
   /** What was last picked from each menu, by its dialog's id. */
@@ -157,7 +170,7 @@ async function main() {
     for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
       const cell = document.createElement("span");
       cell.className = "cell";
-      cell.append(speckle(button.dataset["pick"] ?? ""));
+      cell.append(swatch(button.dataset["pick"] ?? ""));
       button.prepend(cell);
       button.addEventListener("click", () => {
         picked.set(id, button);
@@ -169,7 +182,7 @@ async function main() {
         const material = button.dataset["pick"] ?? "";
         if (cell) {
           cell.dataset["material"] = material;
-          cell.replaceChildren(speckle(material));
+          cell.replaceChildren(swatch(material, true));
         }
         // An icon says nothing to a screen reader, so the label does.
         menu.ariaLabel = `${name}: ${button.textContent}`;

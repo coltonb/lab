@@ -347,6 +347,8 @@ pub struct World {
     woken: Vec<bool>,
     /// Chunks that are no longer as they were generated.
     touched: Vec<bool>,
+    /// Counts up whenever a chunk may have changed.
+    revisions: Vec<u64>,
     random: u32,
     tick: u32,
 }
@@ -364,6 +366,7 @@ impl World {
             awake: vec![false; chunks],
             woken: vec![false; chunks],
             touched: vec![false; chunks],
+            revisions: vec![0; chunks],
             random: 0x9e37_79b9,
             tick: 0,
         }
@@ -397,6 +400,7 @@ impl World {
             for column in x.saturating_sub(1) / CHUNK..=(x + 1).min(self.width - 1) / CHUNK {
                 self.woken[row * across + column] = true;
                 self.touched[row * across + column] = true;
+                self.revisions[row * across + column] += 1;
             }
         }
     }
@@ -420,6 +424,13 @@ impl World {
         self.woken[row * self.across() + column]
     }
 
+    /// A number that changes whenever anything in a chunk might have, so that
+    /// what was made from it can be kept until then.
+    #[must_use]
+    pub fn revision(&self, column: usize, row: usize) -> u64 {
+        self.revisions[row * self.across() + column]
+    }
+
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[(Material, f32)], awake: bool) {
         for (at, &(material, heat)) in self.rows(column, row).zip(cells) {
@@ -429,6 +440,7 @@ impl World {
         let index = row * self.across() + column;
         self.woken[index] = awake;
         self.touched[index] = true;
+        self.revisions[index] += 1;
     }
 
     /// Copy a chunk out, if it has changed since it was generated.
@@ -451,6 +463,7 @@ impl World {
         let index = row * self.across() + column;
         self.woken[index] = chunk.awake;
         self.touched[index] = touched;
+        self.revisions[index] += 1;
     }
 
     /// Xorshift: fast, and good enough to look random.
@@ -527,6 +540,10 @@ impl World {
         self.tick = self.tick.wrapping_add(1);
         std::mem::swap(&mut self.awake, &mut self.woken);
         self.woken.fill(false);
+        // An awake chunk's temperatures can change without waking it again.
+        for (revision, &awake) in self.revisions.iter_mut().zip(&self.awake) {
+            *revision += u64::from(awake);
+        }
         self.conduct();
         // From the bottom up, so that a column falls together. The sideways
         // order alternates, so that nothing drifts one way.
@@ -845,6 +862,32 @@ mod tests {
         let mut world = World::new(96, 64);
         world.paint(48, 40, 12, Water);
         settle(&mut world);
+    }
+
+    #[test]
+    fn a_chunk_that_changes_gets_a_new_revision() {
+        let mut world = World::new(96, 96);
+        world.paint(48, 10, 8, Water);
+        world.paint(30, 40, 6, Material::Lava);
+        world.paint(60, 50, 6, Wood);
+        world.paint(60, 60, 4, Fire);
+        let look = |world: &World| {
+            (0..9)
+                .map(|at| {
+                    let cells: Vec<_> = world.chunk(at % 3, at / 3).collect();
+                    (world.revision(at % 3, at / 3), cells)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut before = look(&world);
+        for tick in 0..600 {
+            world.step();
+            let now = look(&world);
+            for (at, (old, new)) in before.iter().zip(&now).enumerate() {
+                assert!(old.0 != new.0 || old.1 == new.1, "chunk {at}, tick {tick}");
+            }
+            before = now;
+        }
     }
 
     #[test]

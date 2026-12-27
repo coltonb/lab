@@ -24,7 +24,8 @@ so review any dependency as closely as one of that page's.
 [`server/`](server/src/main.rs) simulates one world, smaller than the solo one,
 and streams it over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs). Anyone can join, so it limits
-players, message sizes and pouring.
+players, message sizes and pouring. It logs joins, refusals, errors and ticks
+that run over.
 
 The page is published when a change merges, but the server only once its image is
 pinned. So the server says which version of the protocol it speaks, and the page

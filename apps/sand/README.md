@@ -24,11 +24,17 @@ so review any dependency as closely as one of that page's.
 [`server/`](server/src/main.rs) simulates one world, smaller than the solo one,
 and streams it over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs). Anyone can join, so it limits
-players, message sizes and pouring. The world is new after a restart.
+players, message sizes and pouring.
 
-| Variable      | Value                                                      |
-| ------------- | ---------------------------------------------------------- |
-| `SAND_ORIGIN` | the only website whose pages may connect; unset allows any |
+| Variable      | Value                                                       |
+| ------------- | ----------------------------------------------------------- |
+| `SAND_ORIGIN` | the only website whose pages may connect; unset allows any  |
+| `SAND_WORLD`  | a file to keep the world in; unset starts afresh every time |
+
+The world is saved there every 30 seconds, so a restart loses at most that. On
+`lab` it is on a volume: it outlives restarts and reboots, but not the VM. To
+start a new world, change the number in the file's name in
+[the compose file](../../deploy/hosts/lab/compose.yaml).
 
 A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
 workflow run's summary shows the `tag@digest` to pin in [the compose file](../../deploy/hosts/lab/compose.yaml).

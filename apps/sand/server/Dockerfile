@@ -9,10 +9,13 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY apps/sand apps/sand
 COPY tools/wasm-bindgen tools/wasm-bindgen
 RUN cargo build --locked --release --package sand-server
+# For a volume to take its owner from.
+RUN mkdir /data
 
 # The binary is statically linked, so needs nothing else.
 FROM scratch
 COPY --from=build /repo/target/release/sand-server /sand-server
+COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532
 HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/sand-server", "check"]
 CMD ["/sand-server"]

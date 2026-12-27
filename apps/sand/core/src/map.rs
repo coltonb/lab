@@ -6,9 +6,6 @@ use std::collections::HashMap;
 use crate::protocol::SHARED;
 use crate::world::{CHUNK, Chunk, Material, World};
 
-/// The grid, in chunks.
-const ACROSS: i32 = 12;
-const DOWN: i32 = 14;
 const SIDE: i32 = 32;
 const _: () = assert!(CHUNK == 32);
 
@@ -19,6 +16,8 @@ pub struct Map {
     /// The cell at the view's top left.
     camera: (i32, i32),
     view: (i32, i32),
+    /// The size of the grid, in chunks.
+    grid: (i32, i32),
     /// Changed chunks that are outside the grid.
     kept: HashMap<(i32, i32), Chunk>,
 }
@@ -28,12 +27,13 @@ impl Map {
     pub fn new(width: i32, height: i32) -> Self {
         // Starts with the ground two thirds of the way down the view.
         let camera = (-width / 2, ground(0) - height * 2 / 3);
-        let size = |chunks: i32| usize::try_from(chunks * SIDE).unwrap_or_default();
+        let grid = grid_for((width, height));
         let mut map = Self {
-            world: World::new(size(ACROSS), size(DOWN)),
+            world: empty(grid),
             origin: (0, 0),
             camera,
             view: (width, height),
+            grid,
             kept: HashMap::new(),
         };
         map.origin = map.centred();
@@ -44,21 +44,22 @@ impl Map {
     /// Where the grid's origin would put the view in its middle.
     fn centred(&self) -> (i32, i32) {
         (
-            (self.camera.0 + self.view.0 / 2).div_euclid(SIDE) - ACROSS / 2,
-            (self.camera.1 + self.view.1 / 2).div_euclid(SIDE) - DOWN / 2,
+            (self.camera.0 + self.view.0 / 2).div_euclid(SIDE) - self.grid.0 / 2,
+            (self.camera.1 + self.view.1 / 2).div_euclid(SIDE) - self.grid.1 / 2,
         )
     }
 
-    fn places() -> impl Iterator<Item = (usize, usize, i32, i32)> {
-        (0..DOWN).flat_map(|row| {
-            (0..ACROSS).filter_map(move |column| {
+    fn places(&self) -> impl Iterator<Item = (usize, usize, i32, i32)> + use<> {
+        let (across, down) = self.grid;
+        (0..down).flat_map(move |row| {
+            (0..across).filter_map(move |column| {
                 Some((column.try_into().ok()?, row.try_into().ok()?, column, row))
             })
         })
     }
 
     fn load(&mut self) {
-        for (column, row, dx, dy) in Self::places() {
+        for (column, row, dx, dy) in self.places() {
             let at = (self.origin.0 + dx, self.origin.1 + dy);
             match self.kept.remove(&at) {
                 Some(chunk) => self.world.put(column, row, &chunk, true),
@@ -68,12 +69,24 @@ impl Map {
     }
 
     fn keep(&mut self) {
-        for (column, row, dx, dy) in Self::places() {
+        for (column, row, dx, dy) in self.places() {
             if let Some(chunk) = self.world.take(column, row) {
                 self.kept
                     .insert((self.origin.0 + dx, self.origin.1 + dy), chunk);
             }
         }
+    }
+
+    /// Show `width` by `height` cells, around the same place.
+    pub fn resize(&mut self, width: i32, height: i32) {
+        self.keep();
+        self.camera.0 += (self.view.0 - width) / 2;
+        self.camera.1 += (self.view.1 - height) / 2;
+        self.view = (width, height);
+        self.grid = grid_for(self.view);
+        self.world = empty(self.grid);
+        self.origin = self.centred();
+        self.load();
     }
 
     /// Move the view, bringing the grid along when it gets near an edge.
@@ -101,6 +114,18 @@ impl Map {
     pub fn camera(&self) -> (i32, i32) {
         self.camera
     }
+}
+
+/// The grid for a view: the chunks it covers, and enough around them that it
+/// can move a chunk or so before the grid has to follow.
+fn grid_for((width, height): (i32, i32)) -> (i32, i32) {
+    let chunks = |cells: i32| (cells + SIDE - 1) / SIDE;
+    (chunks(width) + 5, chunks(height) + 6)
+}
+
+fn empty((across, down): (i32, i32)) -> World {
+    let cells = |chunks: i32| usize::try_from(chunks * SIDE).unwrap_or_default();
+    World::new(cells(across), cells(down))
 }
 
 /// The world that players share: all of it at once, with the surface near the

@@ -9,21 +9,33 @@ use sand_core::world::CHUNK;
 pub struct Remote {
     /// The cell at the view's top left.
     camera: (u16, u16),
+    /// The size of the view, in cells.
+    size: (u16, u16),
     chunks: HashMap<(u16, u16), Vec<[u8; 2]>>,
 }
 
-impl Default for Remote {
-    fn default() -> Self {
-        Self {
-            camera: START,
-            chunks: HashMap::new(),
-        }
-    }
-}
-
 impl Remote {
+    /// A view of `size`, around where everyone starts.
+    pub fn new(size: (u16, u16)) -> Self {
+        let mut remote = Self {
+            camera: START,
+            size: VIEW,
+            chunks: HashMap::new(),
+        };
+        remote.resize(size);
+        remote
+    }
+
     pub fn camera(&self) -> (u16, u16) {
         self.camera
+    }
+
+    /// Change the size of the view, around the same place.
+    pub fn resize(&mut self, size: (u16, u16)) {
+        let shift = |old: u16, new: u16| (i32::from(old) - i32::from(new)) / 2;
+        let by = (shift(self.size.0, size.0), shift(self.size.1, size.1));
+        self.size = size;
+        self.pan(by.0, by.1);
     }
 
     /// Tells the server where this page is looking.
@@ -32,8 +44,8 @@ impl Remote {
         Request::Look {
             x,
             y,
-            width: VIEW.0,
-            height: VIEW.1,
+            width: self.size.0,
+            height: self.size.1,
         }
     }
 
@@ -45,11 +57,11 @@ impl Remote {
             u16::try_from(i32::from(from).saturating_add(by).clamp(0, limit)).unwrap_or_default()
         };
         self.camera = (
-            moved(self.camera.0, dx, SHARED.0, VIEW.0),
-            moved(self.camera.1, dy, SHARED.1, VIEW.1),
+            moved(self.camera.0, dx, SHARED.0, self.size.0),
+            moved(self.camera.1, dy, SHARED.1, self.size.1),
         );
         // The server forgets the same ones, and sends them again if they return.
-        let near = in_view(self.camera.0, self.camera.1, VIEW);
+        let near = in_view(self.camera.0, self.camera.1, self.size);
         self.chunks.retain(|at, _| near.contains(at));
     }
 
@@ -63,8 +75,8 @@ impl Remote {
     /// Fill the view's pixels for the shader, as `World::view` does.
     pub fn view(&self, pixels: &mut [u8]) {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let x = usize::from(self.camera.0) + i % usize::from(VIEW.0);
-            let y = usize::from(self.camera.1) + i / usize::from(VIEW.0);
+            let x = usize::from(self.camera.0) + i % usize::from(self.size.0);
+            let y = usize::from(self.camera.1) + i / usize::from(self.size.0);
             let chunk = ((x / CHUNK).try_into(), (y / CHUNK).try_into());
             let cell = match chunk {
                 (Ok(column), Ok(row)) => self
@@ -112,7 +124,7 @@ mod tests {
                 &encode_chunk(&world, column, row),
             );
         }
-        let mut remote = Remote::default();
+        let mut remote = Remote::new(VIEW);
         remote.receive(&message);
 
         let size = usize::from(VIEW.0) * usize::from(VIEW.1) * 4;
@@ -125,8 +137,10 @@ mod tests {
 
     #[test]
     fn the_view_stays_in_the_world() {
-        let mut remote = Remote::default();
+        let mut remote = Remote::new(VIEW);
         remote.pan(-100_000, 100_000);
         assert_eq!(remote.camera(), (0, 32 * 32 - VIEW.1));
+        remote.resize((480, 100));
+        assert_eq!(remote.camera(), (0, 32 * 32 - VIEW.1 + 70));
     }
 }

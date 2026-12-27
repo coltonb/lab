@@ -13,9 +13,6 @@ uv := "uv run --quiet --locked --all-packages"
 # Installs what pnpm-lock.yaml lists, for the tools below.
 deps := "pnpm install --frozen-lockfile --reporter=silent"
 
-# Succeeds if there is Rust code. cargo fmt and clippy fail on an empty workspace.
-has_rust := 'test -n "$(git ls-files --cached --others --exclude-standard -- "*.rs")"'
-
 # Lint and test everything, as CI and the git hook do.
 check: lint test
 
@@ -25,7 +22,7 @@ fmt:
     {{ uv }} ruff format
     pnpm exec oxfmt
     terraform fmt -recursive
-    if {{ has_rust }}; then cargo fmt --all; fi
+    cargo fmt --all
     {{ files }} '*justfile' | xargs -0 -I{} just --fmt --justfile {}
 
 # Lint and check the formatting of everything. Changes nothing.
@@ -36,10 +33,8 @@ lint:
     pnpm exec oxlint --deny-warnings
     pnpm exec oxfmt --check
     terraform fmt -check -recursive
-    # Reads the manifests and installs the toolchain, even with no Rust code.
-    cargo metadata --no-deps --format-version 1 >/dev/null
-    if {{ has_rust }}; then cargo fmt --all --check; fi
-    if {{ has_rust }}; then cargo clippy --locked --workspace --all-targets -- -D warnings; fi
+    cargo fmt --all --check
+    cargo clippy --locked --workspace --all-targets -- -D warnings
     {{ files }} '*.sh' | xargs -0 shellcheck
     {{ files }} '*justfile' | xargs -0 -I{} just --fmt --check --justfile {}
     # Env files exist only on the boxes, so don't read them.

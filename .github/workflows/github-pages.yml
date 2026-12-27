@@ -26,7 +26,9 @@ permissions:
 concurrency: github-pages-publish
 
 jobs:
-  build:
+  # A job of its own: building Rust runs code from its dependencies, which must
+  # not be able to touch the page that encrypts secrets.
+  sand:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -34,18 +36,38 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-tools
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter sand
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      - run: just apps/sand/build
+        env:
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sand
+          path: apps/sand/dist
+          if-no-files-found: error
+
+  build:
+    needs: sand
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
       # No install scripts: what ends up in the page sees the secrets.
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages --filter sand
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter github-pages
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm --filter github-pages run build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
-      - run: |
-          just apps/sand/build
-          cp -r apps/sand/dist apps/github-pages/dist/sand
-        env:
-          AQUA_GITHUB_TOKEN: ${{ github.token }}
+      # Only into sand/, after the page above is built.
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: sand
+          path: apps/github-pages/dist/sand
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: apps/github-pages/dist

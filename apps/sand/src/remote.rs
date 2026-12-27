@@ -93,8 +93,17 @@ impl Remote {
         remote
     }
 
+    /// Forget the old connection. The next one sends the world from the start.
+    pub fn rejoin(&mut self) {
+        self.queue.clear();
+        self.synced = false;
+        self.lagging_from = None;
+        self.outbox = None;
+        self.version = None;
+    }
+
     /// Tells the server where this page is looking.
-    pub fn join_message(&self) -> Vec<u8> {
+    fn look_message(&self) -> Vec<u8> {
         let (x, y) = self.camera;
         Request::Look {
             x,
@@ -231,7 +240,7 @@ impl Place for Remote {
     }
 
     fn look(&self) -> Option<Vec<u8>> {
-        Some(self.join_message())
+        Some(self.look_message())
     }
 
     fn outbox(&mut self) -> Option<Vec<u8>> {
@@ -442,6 +451,30 @@ mod tests {
         // Still showing what it had.
         let (got, want) = views(&remote, &shared());
         assert!(got == want);
+    }
+
+    #[test]
+    fn rejoins_where_it_was() {
+        let mut world = shared();
+        let mut remote = joined(&world);
+        remote.pan(-30, 10);
+        let camera = remote.camera;
+        // Most of the way to giving up, on the old connection.
+        remote.receive(&update(500));
+        remote.step();
+        remote.rejoin();
+        assert_eq!(remote.camera, camera);
+        assert_eq!(remote.outbox(), None);
+
+        world.paint(16, 16, 3, Material::Wall);
+        remote.receive(&hello());
+        remote.receive(&[&[WORLD][..], &snapshot(&world)].concat());
+        remote.receive(&update(3));
+        for _ in 0..3 {
+            remote.step();
+        }
+        assert_eq!(remote.world.tick(), 3);
+        assert!(!remote.too_slow());
     }
 
     #[test]

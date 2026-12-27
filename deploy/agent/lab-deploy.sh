@@ -166,6 +166,18 @@ compose_apps() {
   compose_up lab-apps "$file"
 }
 
+# Images built in this repo run as `latest`, which moves without git changing, so
+# their services have `pull_policy: always` and are brought up at every run.
+# Compose recreates a container only if its image or service changed.
+update_images() {
+  local file=$checkout/deploy/hosts/$host/compose.yaml
+  grep -q '^ *pull_policy: always$' "$file" || return 0
+  docker compose -p lab-apps -f "$file" up -d --quiet-pull || return 1
+  # What `latest` was before, which nothing names now.
+  docker image prune --force \
+    --filter label=org.opencontainers.image.source=https://github.com/coltonb/lab > /dev/null
+}
+
 # apply <part> <path in repo> [other paths the part is made from]
 # A change to any of the paths applies the part again.
 apply() {
@@ -313,6 +325,7 @@ main() {
   fi
   apply tunnel deploy/tunnel "deploy/hosts/$host/secrets/tunnel" || failed=1
   apply apps "deploy/hosts/$host" || failed=1
+  update_images || failed=1
   # After applying, so that a migration can check that what replaces the old
   # state is in place.
   runner migrate || failed=1

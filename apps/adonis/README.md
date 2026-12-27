@@ -24,5 +24,5 @@ docker run --rm -e DISCORD_TOKEN adonis
 ## Release
 
 Merging a change here or to the workspace files to `main` publishes an arm64
-image to `ghcr.io/coltonb/adonis`, and opens a pull request that pins it in the
-compose file. Merging that one deploys it.
+image to `ghcr.io/coltonb/adonis` as `latest`, and
+[the VM takes it](../../deploy/README.md#images) within a few minutes.

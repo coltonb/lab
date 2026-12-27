@@ -37,6 +37,7 @@ echo "$*" >> "$DOCKER_LOG"
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
   *"config --services") echo nginx ;;
+  ps*com.docker.compose.service*) echo "nginx "; echo "${REVISION:+adonis $REVISION}" ;;
   ps*project=lab-apps*health=unhealthy*) [[ -z ${UNHEALTHY-} ]] || echo "$UNHEALTHY" ;;
   inspect*Health*) echo "${HEALTH-unhealthy}" ;;
   inspect*) echo some-id ;;
@@ -279,6 +280,28 @@ class Box(unittest.TestCase):
         self.poll()
         self.assertFalse(env.exists())
         self.assertEqual(self.tunnel_ups(), 4)
+
+    def apps_ups(self) -> int:
+        """Count how often the apps have been brought up."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return sum("-p lab-apps" in line and " up " in line for line in lines)
+
+    def test_latest_images_are_taken_at_every_run(self) -> None:
+        """Only where a service asks for it: a new image changes nothing in git."""
+        self.poll()
+        self.poll()
+        self.assertEqual(self.apps_ups(), 1)
+        self.add(
+            "deploy/hosts/lab/compose.yaml",
+            "services:\n  adonis:\n    pull_policy: always\n",
+        )
+        self.commit()
+        self.poll()
+        self.assertEqual(self.apps_ups(), 3)
+        self.env["REVISION"] = "a" * 40
+        report = self.poll()
+        self.assertEqual(self.apps_ups(), 4)
+        self.assertEqual(report["images"], {"adonis": "a" * 40})
 
     def test_status(self) -> None:
         """The status file reports the box, readable by all."""

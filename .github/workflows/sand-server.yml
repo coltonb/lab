@@ -22,10 +22,8 @@ concurrency: sand-server-publish
 jobs:
   publish:
     permissions:
-      actions: write
-      contents: write
+      contents: read
       packages: write
-      pull-requests: write
     uses: ./.github/workflows/publish-image.yml
     with:
       name: sand-server

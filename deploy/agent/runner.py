@@ -203,6 +203,22 @@ def unhealthy() -> list[str] | None:
     return sorted(names)
 
 
+def images() -> dict[str, str] | None:
+    """Map each app built here to the commit its running image was built from."""
+    found = output(
+        "docker",
+        "ps",
+        "--filter",
+        "label=com.docker.compose.project=lab-apps",
+        "--format",
+        '{{.Label "com.docker.compose.service"}} {{.Label "org.opencontainers.image.revision"}}',
+    )
+    if found is None:
+        return None
+    lines = (line.partition(" ") for line in found.splitlines())
+    return {service: commit for service, _, commit in lines if SHA.fullmatch(commit)}
+
+
 def status(exit_status: int) -> int:
     """Write the public status file.
 
@@ -218,6 +234,7 @@ def status(exit_status: int) -> int:
         "result": "ok" if exit_status == 0 else "failed",
         "parts": {part: part_state(part) for part in PARTS},
         "key": os.environ.get("LAB_STATUS_KEY") or "unknown",
+        "images": images(),
         "unhealthy": unhealthy(),
         "migrated": read(STATE / "migrated") or None,
         "pending": left,

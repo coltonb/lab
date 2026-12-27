@@ -27,9 +27,9 @@ and streams it over WebSockets, as in
 players, message sizes and pouring. It logs joins, refusals, errors and ticks
 that run over.
 
-The page is published when a change merges, but the server only once its image is
-pinned. So the server says which version of the protocol it speaks, and the page
-warns when it isn't its own. The saved world has
+The page and the server are published by separate workflows, and a page stays
+open across releases. So the server says which version of the protocol it speaks,
+and the page warns when it isn't its own. The saved world has
 [a format of its own](core/src/save.rs).
 
 | Variable      | Value                                                       |
@@ -44,10 +44,9 @@ and one that can't be read stops the server. On
 start a new world, change the number in the file's name in
 [the compose file](../../deploy/hosts/lab/compose.yaml).
 
-A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`, and
-opens a pull request that pins it in
-[the compose file](../../deploy/hosts/lab/compose.yaml). Merging that one deploys
-it.
+A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server` as
+`latest`, and [the VM takes it](../../deploy/README.md#images) within a few
+minutes.
 
 ## Run locally
 

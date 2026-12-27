@@ -9,6 +9,7 @@ A personal lab for trying out technologies, cloud services and ideas.
 - For changes under `terraform/`, GitHub Actions then plans and applies at once.
 - For changes under `deploy/`, the VMs pull `main` every 3 minutes and apply it
   as root. Merging there is the same as running code on the VMs.
+- For apps with a server, merging publishes an image that the VMs then run.
 
 ## Layout
 

@@ -56,6 +56,12 @@ button[aria-pressed="true"] {
   outline-offset: 3px;
 }
 
+/* An open menu takes the focus, so that no button in it shows a ring before a
+   key moves to it. */
+dialog:focus-visible {
+  outline: none;
+}
+
 h1,
 h2 {
   color: var(--gold);

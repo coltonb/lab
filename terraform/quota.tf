@@ -5,10 +5,7 @@
 locals {
   # Block storage is capped per availability domain, so split the 200 GB
   # between the domains the VMs are in.
-  vm_ads = distinct([
-    oci_core_instance.lab.availability_domain,
-    oci_core_instance.micro.availability_domain,
-  ])
+  vm_ads = distinct([for vm in values(local.instances) : vm.availability_domain])
 }
 
 resource "oci_limits_quota" "always_free" {

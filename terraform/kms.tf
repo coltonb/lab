@@ -35,7 +35,7 @@ resource "oci_identity_dynamic_group" "nodes" {
   compartment_id = var.tenancy_ocid
   name           = "lab-nodes"
   description    = "The lab VMs."
-  matching_rule  = "Any {instance.id = '${oci_core_instance.lab.id}', instance.id = '${oci_core_instance.micro.id}'}"
+  matching_rule  = "Any {${join(", ", [for vm in values(local.instances) : "instance.id = '${vm.id}'"])}}"
 }
 
 locals {

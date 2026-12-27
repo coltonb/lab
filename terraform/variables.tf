@@ -58,11 +58,3 @@ variable "cloudflare_zone_id" {
 variable "domain" {
   type = string
 }
-
-variable "sites" {
-  description = "Subdomain to local service on the VM."
-  type        = map(string)
-  default = {
-    lab = "http://localhost:8080"
-  }
-}

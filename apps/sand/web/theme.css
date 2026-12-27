@@ -1,0 +1,91 @@
+/* What the look is made of. Everything is built from square cells: corners are
+   notched, shading is flat and a cell wide, and nothing is rounded or blurred.
+   Colours and sizes are named here, and ui.css draws with them. */
+:root {
+  color-scheme: dark;
+
+  --font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* One cell of the interface. */
+  --px: 4px;
+  --gap: 0.75rem;
+
+  --ink: #07070c;
+  --panel: #19172a;
+  --face: #2b2940;
+  --light: #4d4a6e;
+  --gold: #ffd36b;
+  --text: #f4f1ff;
+}
+
+/* The colour of each thing there is to pick. */
+:is([data-pick="sand"], [data-material="sand"]) {
+  --colour: rgb(220 190 110);
+}
+
+:is([data-pick="water"], [data-material="water"]) {
+  --colour: rgb(50 110 220);
+}
+
+:is([data-pick="oil"], [data-material="oil"]) {
+  --colour: rgb(110 80 40);
+}
+
+:is([data-pick="acid"], [data-material="acid"]) {
+  --colour: rgb(150 240 60);
+}
+
+:is([data-pick="lava"], [data-material="lava"]) {
+  --colour: rgb(250 100 20);
+}
+
+:is([data-pick="fire"], [data-material="fire"]) {
+  --colour: rgb(255 170 40);
+}
+
+:is([data-pick="powder"], [data-material="powder"]) {
+  --colour: rgb(90 90 90);
+}
+
+:is([data-pick="plant"], [data-material="plant"]) {
+  --colour: rgb(60 170 70);
+}
+
+:is([data-pick="wood"], [data-material="wood"]) {
+  --colour: rgb(130 85 45);
+}
+
+:is([data-pick="ice"], [data-material="ice"]) {
+  --colour: rgb(170 215 250);
+}
+
+:is([data-pick="metal"], [data-material="metal"]) {
+  --colour: rgb(170 185 200);
+}
+
+:is([data-pick="stone"], [data-material="stone"]) {
+  --colour: rgb(105 100 95);
+}
+
+:is([data-pick="wall"], [data-material="wall"]) {
+  --colour: rgb(120 120 130);
+}
+
+:is([data-pick="lift"], [data-material="lift"]) {
+  --colour: rgb(55 90 85);
+}
+
+:is([data-pick="belt-left"], [data-material="belt-left"]) {
+  --colour: rgb(180 130 50);
+}
+
+:is([data-pick="belt-right"], [data-material="belt-right"]) {
+  --colour: rgb(175 85 140);
+}
+
+:is([data-pick="deconstruct"], [data-material="deconstruct"]) {
+  --colour: rgb(220 60 60);
+}
+
+:is([data-pick="erase"], [data-material="erase"]) {
+  --colour: rgb(16 16 24);
+}

@@ -30,8 +30,8 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
         type === "touchEnd"
           ? []
           : [
-              { x: 195 - apart, y: 585, id: 1 },
-              { x: 195 + apart, y: 585, id: 2 },
+              { x: 195 - apart, y: 450, id: 1 },
+              { x: 195 + apart, y: 450, id: 2 },
             ],
     });
   for (const [from, to, name] of [

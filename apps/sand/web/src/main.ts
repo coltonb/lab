@@ -1,6 +1,7 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
 import init, { Sandbox } from "./sand.js";
 
+import { disk, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
@@ -107,14 +108,22 @@ async function main() {
       if (dialog.contains(brush)) showBrush();
     });
     for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
+      const cell = document.createElement("span");
+      cell.className = "cell";
+      cell.append(speckle(button.dataset["pick"] ?? ""));
+      button.prepend(cell);
       button.addEventListener("click", () => {
         picked.set(id, button);
         for (const other of picks) {
           if (dialog.contains(other)) press(other, other === button);
         }
         // Its menu's button shows the colour.
-        const swatch = menu.querySelector<HTMLElement>(".swatch");
-        if (swatch) swatch.dataset["material"] = button.dataset["pick"];
+        const cell = menu.querySelector<HTMLElement>(".cell");
+        const material = button.dataset["pick"] ?? "";
+        if (cell) {
+          cell.dataset["material"] = material;
+          cell.replaceChildren(speckle(material));
+        }
         // An icon says nothing to a screen reader, so the label does.
         menu.ariaLabel = `${name}: ${button.textContent}`;
         use(menu);
@@ -133,6 +142,7 @@ async function main() {
     const room = dot.parentElement?.clientWidth ?? 0;
     const scale = Math.min(view.scale, room / across(Number(brush.max)));
     dot.style.width = dot.style.height = `${across(Number(brush.value)) * scale}px`;
+    dot.replaceChildren(disk(Number(brush.value)));
   }
   brush.addEventListener("input", showBrush);
   window.addEventListener("resize", showBrush);
@@ -161,7 +171,8 @@ async function main() {
       start.close();
     });
   }
-  start.querySelector("button")?.focus();
+  // For the keyboard, without drawing a ring on a phone.
+  start.querySelector("button")?.focus({ focusVisible: false });
 
   const timing = new Timing();
   const step = 1000 / 60;

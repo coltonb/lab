@@ -270,11 +270,11 @@ mod tests {
 
     #[test]
     fn the_page_shows_their_colours() {
-        let style = include_str!("../web/style.css");
+        let style = include_str!("../web/theme.css");
         for (name, material) in picks() {
             let [r, g, b] = material.colour();
             let rule = format!("[data-material=\"{name}\"]) {{\n  --colour: rgb({r} {g} {b});");
-            assert!(style.contains(&rule), "{name} in style.css");
+            assert!(style.contains(&rule), "{name} in theme.css");
         }
     }
 }

@@ -1,12 +1,5 @@
-/* The sandbox fills the screen, and everything else floats over it. */
-:root {
-  color-scheme: dark;
-  font-family: system-ui, sans-serif;
-  --glass: rgb(20 20 30 / 0.55);
-  --line: rgb(255 255 255 / 0.18);
-  --gap: 0.75rem;
-}
-
+/* The sandbox fills the screen, and everything else floats over it. This says
+   where; theme.css and ui.css say what it looks like. */
 html,
 body {
   height: 100%;
@@ -14,7 +7,6 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
   background: rgb(16 16 24);
-  color: #eee;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -34,37 +26,6 @@ input {
 canvas {
   position: fixed;
   image-rendering: pixelated;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  min-height: 2.75rem;
-  padding: 0 0.9rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-  background: rgb(255 255 255 / 0.08);
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-button[aria-pressed="true"] {
-  border-color: #fff;
-  background: rgb(255 255 255 / 0.28);
-}
-
-.glass {
-  border: 1px solid var(--line);
-  background: var(--glass);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 /* The strips don't take touches, only what is in them. */
@@ -94,16 +55,21 @@ footer {
   align-items: center;
 }
 
-.icon {
-  width: 2.75rem;
+#open-menu {
+  margin: var(--px);
   padding: 0;
-  font-size: 1.4rem;
+  width: 2.75rem;
+}
+
+#open-menu svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: auto;
 }
 
 .chip {
-  margin: 0;
+  margin: var(--px);
   padding: 0.35rem 0.8rem;
-  border-radius: 999px;
   font-size: 0.85rem;
 }
 
@@ -114,10 +80,9 @@ footer {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  box-sizing: border-box;
-  padding: 0.5rem;
-  border-radius: 1.25rem;
+  gap: 0.6rem;
+  margin-bottom: var(--px);
+  padding: 0.6rem;
 }
 
 .toolbar button {
@@ -130,47 +95,38 @@ footer {
   padding: 0;
 }
 
-.toolbar svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.toolbar > button > svg {
+  width: 1.6rem;
+  height: 1.6rem;
 }
 
 /* What is picked, in the corner of its menu's button. Dashed until something is,
    to say there is a menu. */
-.swatch {
+.toolbar .cell {
   position: absolute;
-  right: 0.2rem;
-  bottom: 0.2rem;
-  width: 0.7rem;
-  height: 0.7rem;
-  border: 1px solid #fff;
-  border-radius: 0.2rem;
+  right: 0.3rem;
+  bottom: 0.3rem;
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
-.swatch:not([data-material]) {
-  border-style: dashed;
+.toolbar .cell:not([data-material]) {
+  border: 2px dotted var(--text);
+  box-shadow: none;
+  box-sizing: border-box;
 }
 
 dialog {
   box-sizing: border-box;
   width: min(22rem, 100% - 2rem);
   padding: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  background: rgb(20 20 30 / 0.85);
-  color: inherit;
   text-align: center;
 }
 
 dialog[open] {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0.75rem;
 }
 
 dialog::backdrop {
@@ -192,7 +148,24 @@ dialog :is(h1, h2, p) {
 #builder {
   width: min(30rem, 100% - 1rem);
   max-height: calc(100% - 6rem - env(safe-area-inset-bottom));
-  margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+  margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.materials {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.materials button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0;
+  font-size: 0.62rem;
+  letter-spacing: 0;
 }
 
 /* The brush's size stands beside what it pours. */
@@ -218,121 +191,18 @@ dialog :is(h1, h2, p) {
   place-items: center;
   width: 4rem;
   height: 4rem;
-  overflow: hidden;
 }
 
+/* The cells one touch pours, drawn by `cells.ts`. */
 #dot {
-  border-radius: 50%;
-  background: #fff;
+  color: var(--gold);
 }
 
-/* Upright, with the most at the top. */
+#dot svg {
+  width: 100%;
+  height: 100%;
+}
+
 #brush {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  width: 2.75rem;
   height: min(12rem, 40vh);
-  margin: 0;
-  accent-color: #fff;
-}
-
-.materials {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-  gap: 0.4rem;
-}
-
-.materials button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  padding: 0.4rem 0;
-  font-size: 0.8rem;
-}
-
-.materials button::before {
-  content: "";
-  width: 1.5rem;
-  height: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.4rem;
-  background: var(--colour);
-}
-
-.swatch {
-  background: var(--colour);
-}
-
-:is([data-pick="sand"], [data-material="sand"]) {
-  --colour: rgb(220 190 110);
-}
-
-:is([data-pick="water"], [data-material="water"]) {
-  --colour: rgb(50 110 220);
-}
-
-:is([data-pick="oil"], [data-material="oil"]) {
-  --colour: rgb(110 80 40);
-}
-
-:is([data-pick="acid"], [data-material="acid"]) {
-  --colour: rgb(150 240 60);
-}
-
-:is([data-pick="lava"], [data-material="lava"]) {
-  --colour: rgb(250 100 20);
-}
-
-:is([data-pick="fire"], [data-material="fire"]) {
-  --colour: rgb(255 170 40);
-}
-
-:is([data-pick="powder"], [data-material="powder"]) {
-  --colour: rgb(90 90 90);
-}
-
-:is([data-pick="plant"], [data-material="plant"]) {
-  --colour: rgb(60 170 70);
-}
-
-:is([data-pick="wood"], [data-material="wood"]) {
-  --colour: rgb(130 85 45);
-}
-
-:is([data-pick="ice"], [data-material="ice"]) {
-  --colour: rgb(170 215 250);
-}
-
-:is([data-pick="metal"], [data-material="metal"]) {
-  --colour: rgb(170 185 200);
-}
-
-:is([data-pick="stone"], [data-material="stone"]) {
-  --colour: rgb(105 100 95);
-}
-
-:is([data-pick="wall"], [data-material="wall"]) {
-  --colour: rgb(120 120 130);
-}
-
-:is([data-pick="lift"], [data-material="lift"]) {
-  --colour: rgb(55 90 85);
-}
-
-:is([data-pick="belt-left"], [data-material="belt-left"]) {
-  --colour: rgb(180 130 50);
-}
-
-:is([data-pick="belt-right"], [data-material="belt-right"]) {
-  --colour: rgb(175 85 140);
-}
-
-:is([data-pick="deconstruct"], [data-material="deconstruct"]) {
-  --colour: rgb(220 60 60);
-}
-
-:is([data-pick="erase"], [data-material="erase"]) {
-  --colour: rgb(16 16 24);
 }

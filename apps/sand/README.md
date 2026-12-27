@@ -15,6 +15,10 @@ it is TypeScript:
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it.
 - [`web/`](web/src/main.ts) holds the menus, takes the touches and keeps time.
+  The interface looks built from cells, like the world:
+  [`theme.css`](web/theme.css) names the colours and sizes,
+  [`ui.css`](web/ui.css) draws the panels, buttons and sliders with them, and
+  [`style.css`](web/style.css) places them.
 
 It shares a site with the page that [encrypts secrets](../github-pages/README.md),
 so review any dependency as closely as one of that page's.

@@ -281,35 +281,15 @@ class Box(unittest.TestCase):
         self.assertFalse(env.exists())
         self.assertEqual(self.tunnel_ups(), 4)
 
-    def apps_ups(self) -> int:
-        """Count how often the apps have been brought up."""
-        lines = (self.tmp / "docker.log").read_text().splitlines()
-        return sum("-p lab-apps" in line and " up " in line for line in lines)
-
-    def test_latest_images_are_taken_at_every_run(self) -> None:
-        """Only where a service asks for it: a new image changes nothing in git."""
-        self.poll()
-        self.poll()
-        self.assertEqual(self.apps_ups(), 1)
-        self.add(
-            "deploy/hosts/lab/compose.yaml",
-            "services:\n  adonis:\n    pull_policy: always\n",
-        )
-        self.commit()
-        self.poll()
-        self.assertEqual(self.apps_ups(), 3)
-        self.env["REVISION"] = "a" * 40
-        report = self.poll()
-        self.assertEqual(self.apps_ups(), 4)
-        self.assertEqual(report["images"], {"adonis": "a" * 40})
-
     def test_status(self) -> None:
         """The status file reports the box, readable by all."""
+        self.env["REVISION"] = "a" * 40
         report = self.poll()
         self.assertEqual(report["result"], "ok")
         self.assertEqual(report["parts"], {"agent": "ok", "tunnel": "ok", "apps": "ok"})
         self.assertEqual(report["key"], "unused")
         self.assertEqual(report["unhealthy"], [])
+        self.assertEqual(report["images"], {"adonis": "a" * 40})
         self.assertEqual(report["compose"], "2.40.3")
         self.assertFalse(report["reboot_required"])
         self.assertEqual((self.state / "public/status.json").stat().st_mode & 0o777, 0o644)

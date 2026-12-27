@@ -24,5 +24,5 @@ docker run --rm -e DISCORD_TOKEN adonis
 ## Release
 
 Merging a change here or to the workspace files to `main` publishes an arm64
-image to `ghcr.io/coltonb/adonis` as `latest`, and
-[the VM takes it](../../deploy/README.md#images) within a few minutes.
+image to `ghcr.io/coltonb/adonis`. The workflow run's summary shows the
+`tag@digest` to pin in the compose file.

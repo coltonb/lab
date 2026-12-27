@@ -1,7 +1,8 @@
 name: publish image
 
-# Builds an image and pushes it to ghcr.io, tagged with the commit and as
-# `latest`. The VMs run `latest`, so this deploys it.
+# Builds an image and pushes it to ghcr.io. Nothing runs it until a pull request
+# pins the digest in a compose file, which is what keeps a branch's workflow from
+# deploying: see docs/adrs/2026-12-27-pin-our-images.md.
 on:
   workflow_call:
     inputs:
@@ -38,12 +39,12 @@ jobs:
           docker build \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest" --file "$DOCKERFILE" .
+            --tag "$IMAGE:$GITHUB_SHA" --file "$DOCKERFILE" .
       - name: Push
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:latest"
-          echo "Published \`$IMAGE:latest\` from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "Pin in compose: \`$IMAGE:$GITHUB_SHA@${digest#*@}\`" >> "$GITHUB_STEP_SUMMARY"

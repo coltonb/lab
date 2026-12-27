@@ -196,6 +196,28 @@ mod tests {
         assert_eq!(lifted.count(), 25);
     }
 
+    /// The format before velocities, written out by hand.
+    #[test]
+    fn a_sand2_file_is_read() {
+        let mut bytes = b"sand2".to_vec();
+        bytes.extend(vec![0; usize::from(SHARED.0) * usize::from(SHARED.1)]);
+        for (column, row) in places() {
+            for number in [column, row, 15] {
+                bytes.extend(number.to_le_bytes());
+            }
+            // Sand in a lift.
+            for length in [255, 255, 255, 255, 4] {
+                bytes.extend([length, Material::Sand as u8 | LIFTED, 15]);
+            }
+        }
+        let world = load(&bytes).unwrap();
+        let lifted = Saved {
+            code: Material::Sand as u8 | LIFTED,
+            ..still(Material::Sand)
+        };
+        assert!(world.chunk(5, 5).all(|cell| cell == lifted));
+    }
+
     /// What is in the air stays on its way.
     #[test]
     fn velocities_are_kept() {

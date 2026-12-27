@@ -56,9 +56,9 @@ button[aria-pressed="true"] {
   outline-offset: 3px;
 }
 
-/* An open menu takes the focus, so that no button in it shows a ring before a
-   key moves to it. */
-dialog:focus-visible {
+/* What a menu focuses when it opens, so that no button in it shows a ring before
+   a key moves to one. */
+[autofocus]:focus-visible {
   outline: none;
 }
 
@@ -100,7 +100,9 @@ h2 {
   image-rendering: pixelated;
 }
 
-.cell:has(.tool) {
+/* A drawing covers its cell, so a colour behind it would only show as a hairline
+   where the screen's pixels don't line up. */
+.cell:has(.icon, .tool) {
   background: var(--ink);
 }
 

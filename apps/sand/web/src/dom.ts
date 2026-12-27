@@ -3,10 +3,7 @@ import { element } from "dom";
 export { element };
 
 export function openDialog(id: string): void {
-  const dialog = element(id, HTMLDialogElement);
-  dialog.showModal();
-  // Not its first button, which some browsers would then ring.
-  dialog.focus();
+  element(id, HTMLDialogElement).showModal();
 }
 
 /** Lets a dialog be closed by its close buttons, or by touching outside it. */

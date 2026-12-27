@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 
 use sand_core::map::SHARED;
 use sand_core::protocol::{
-    MAX_RADIUS, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_update, digest,
-    load_snapshot, version_of,
+    MAX_RADIUS, Player, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_players,
+    decode_update, digest, load_snapshot, version_of,
 };
 use sand_core::world::{CHUNK, Chunk, Material, World, pixel};
 
@@ -51,7 +51,11 @@ pub struct Remote {
     /// How far behind it was when it last started to catch up.
     lagging_from: Option<u32>,
     gave_up: bool,
-    outbox: Option<Vec<u8>>,
+    outbox: VecDeque<Vec<u8>>,
+    /// Who is playing here, to tell each new connection.
+    me: Option<(u32, String)>,
+    /// The other players, as the server last told of them.
+    others: Vec<Player>,
     /// What the server speaks, once it has said anything.
     version: Option<u8>,
 }
@@ -86,7 +90,9 @@ impl Remote {
             again: 0,
             lagging_from: None,
             gave_up: false,
-            outbox: None,
+            outbox: VecDeque::new(),
+            me: None,
+            others: Vec::new(),
             version: None,
         };
         remote.resize(size);
@@ -98,8 +104,19 @@ impl Remote {
         self.queue.clear();
         self.synced = false;
         self.lagging_from = None;
-        self.outbox = None;
+        self.outbox.clear();
+        self.others.clear();
         self.version = None;
+    }
+
+    /// Play as this, from the next connection's start.
+    pub fn name(&mut self, id: u32, name: String) {
+        self.me = Some((id, name));
+    }
+
+    /// The other players, and where in the world they look.
+    pub fn others(&self) -> &[Player] {
+        &self.others
     }
 
     /// Tells the server where this page is looking.
@@ -145,7 +162,7 @@ impl Remote {
         self.queue.clear();
         self.synced = false;
         self.again += 1;
-        self.outbox = Some(Request::Reload.encode());
+        self.outbox.push_back(Request::Reload.encode());
     }
 }
 
@@ -244,7 +261,7 @@ impl Place for Remote {
     }
 
     fn outbox(&mut self) -> Option<Vec<u8>> {
-        self.outbox.take()
+        self.outbox.pop_front()
     }
 
     fn receive(&mut self, message: &[u8]) -> bool {
@@ -256,7 +273,14 @@ impl Place for Remote {
         if version != VERSION {
             return first;
         }
-        if let Some((&WORLD, bytes)) = message.split_first() {
+        // Not before the version is known to be this one: a server without names
+        // would drop a page that sent one.
+        if first && let Some((id, name)) = self.me.clone() {
+            self.outbox.push_back(Request::Name { id, name }.encode());
+        }
+        if let Some(others) = decode_players(message) {
+            self.others = others;
+        } else if let Some((&WORLD, bytes)) = message.split_first() {
             // It comes after all that was said before it was copied.
             self.queue.clear();
             self.synced = load_snapshot(&mut self.world, bytes).is_some();
@@ -320,7 +344,8 @@ impl Place for Remote {
 mod tests {
     use sand_core::map::shared;
     use sand_core::protocol::{
-        Pour, Request, START, VIEW, WORLD, digest, hello, push_digest, push_pour, snapshot, update,
+        Player, Pour, Request, START, VIEW, WORLD, digest, hello, players, push_digest, push_pour,
+        snapshot, update,
     };
     use sand_core::world::{Material, World};
 
@@ -483,6 +508,43 @@ mod tests {
         assert!(remote.receive(&[b'v', 200]));
         assert!(!remote.receive(&[b'v', 200]));
         assert!(!Remote::new(VIEW).receive(&hello()));
+    }
+
+    #[test]
+    fn says_who_is_playing_once_the_version_is_right() {
+        let name = Request::Name {
+            id: 5,
+            name: "Ada".into(),
+        };
+        let mut remote = Remote::new(VIEW);
+        remote.name(5, "Ada".into());
+        remote.receive(&[b'v', 200]);
+        assert_eq!(remote.outbox(), None);
+        // And again on each connection.
+        for _ in 0..2 {
+            remote.rejoin();
+            assert_eq!(remote.outbox(), None);
+            remote.receive(&hello());
+            assert_eq!(remote.outbox(), Some(name.encode()));
+            assert_eq!(remote.outbox(), None);
+        }
+    }
+
+    #[test]
+    fn keeps_the_others_until_it_reconnects() {
+        let mut remote = Remote::new(VIEW);
+        remote.receive(&hello());
+        let other = Player {
+            id: 1,
+            x: 2,
+            y: 3,
+            name: "Bo".into(),
+        };
+        // Before the world has arrived, even.
+        remote.receive(&players(std::slice::from_ref(&other)));
+        assert_eq!(remote.others(), [other]);
+        remote.rejoin();
+        assert_eq!(remote.others(), []);
     }
 
     #[test]

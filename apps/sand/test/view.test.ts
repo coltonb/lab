@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clampZoom, fit, MAX_ZOOM } from "../web/src/view.ts";
+import { clampZoom, fit, mark, MAX_ZOOM } from "../web/src/view.ts";
 
 const screens = [
   [320, 568],
@@ -31,4 +31,16 @@ test("zooming in shows less", () => {
 
 test("zoom keeps to its range", () => {
   assert.deepEqual([0.5, 2, 100].map(clampZoom), [1, 2, MAX_ZOOM]);
+});
+
+test("a mark keeps to the screen, and says when it is for something off it", () => {
+  const view = fit(390, 844, 1);
+  const screen = { width: 390, height: 844 };
+  const edges = { top: 70, right: 20, bottom: 110, left: 20 };
+  const middle = mark(view, { x: view.width / 2, y: view.height / 2 }, screen, edges);
+  assert.ok(!middle.away);
+  assert.ok(Math.abs(middle.x - 195) < 2 * view.scale);
+  assert.ok(Math.abs(middle.y - 422) < 2 * view.scale);
+  assert.deepEqual(mark(view, { x: -1000, y: 5000 }, screen, edges), { x: 20, y: 734, away: true });
+  assert.deepEqual(mark(view, { x: 5000, y: -1000 }, screen, edges), { x: 370, y: 70, away: true });
 });

@@ -29,6 +29,24 @@ pub struct Sandbox {
     plan: Option<(plan::Area, Material)>,
 }
 
+/// Another player of the shared world, to mark where they look.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Other {
+    pub id: u32,
+    pub name: String,
+    /// The cell of the view in the middle of theirs, which may be outside it.
+    pub x: i32,
+    pub y: i32,
+}
+
+/// What a nickname may be, made of what was typed, or nothing if too little of it
+/// will do.
+#[wasm_bindgen]
+#[must_use]
+pub fn clean_name(typed: &str) -> Option<String> {
+    sand_core::protocol::clean_name(typed)
+}
+
 /// A view the server and the GPU will take.
 fn view_size(width: u16, height: u16) -> (u16, u16) {
     (width.clamp(1, MAX_VIEW), height.clamp(1, MAX_VIEW))
@@ -97,6 +115,31 @@ impl Sandbox {
     /// Show the shared world. Once connected, send the server `look`.
     pub fn join(&mut self) {
         self.remote = Some(Remote::new(self.size));
+    }
+
+    /// Play in the shared world as `name`, from `clean_name`, with the number that
+    /// colours this player. Each new connection says so, so call it after `join`,
+    /// and reconnect to change it.
+    pub fn name(&mut self, id: u32, name: &str) {
+        if let (Some(remote), Some(name)) = (&mut self.remote, clean_name(name)) {
+            remote.name(id, name);
+        }
+    }
+
+    /// The other players in the shared world.
+    #[must_use]
+    pub fn others(&self) -> Vec<Other> {
+        let Some(remote) = &self.remote else {
+            return Vec::new();
+        };
+        let (left, top) = remote.corner();
+        let mark = |player: &sand_core::protocol::Player| Other {
+            id: player.id,
+            name: player.name.clone(),
+            x: i32::from(player.x) - left,
+            y: i32::from(player.y) - top,
+        };
+        remote.others().iter().map(mark).collect()
     }
 
     /// Get ready for a new connection to the shared world, keeping the view and

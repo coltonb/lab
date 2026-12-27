@@ -25,3 +25,34 @@ export function fit(width: number, height: number, zoom: number): View {
 }
 
 export const clampZoom = (zoom: number) => Math.min(Math.max(zoom, 1), MAX_ZOOM);
+
+/** Where on the screen, in CSS pixels, something is marked. */
+export type Mark = {
+  x: number;
+  y: number;
+  /** It is off the screen, so the mark is at the edge towards it. */
+  away: boolean;
+};
+
+/** Screen pixels from each edge that a mark for something off it keeps to. */
+export type Edges = { top: number; right: number; bottom: number; left: number };
+
+/** Mark a cell of the view, keeping the mark on the screen. */
+export function mark(
+  view: View,
+  cell: { x: number; y: number },
+  screen: { width: number; height: number },
+  edges: Edges,
+): Mark {
+  // The middle of the cell.
+  const x = (cell.x + 0.5 - view.margin) * view.scale;
+  const y = (cell.y + 0.5 - view.margin) * view.scale;
+  const away = x < 0 || y < 0 || x > screen.width || y > screen.height;
+  if (!away) return { x, y, away };
+  const keep = (at: number, least: number, most: number) => Math.min(Math.max(at, least), most);
+  return {
+    x: keep(x, edges.left, screen.width - edges.right),
+    y: keep(y, edges.top, screen.height - edges.bottom),
+    away,
+  };
+}

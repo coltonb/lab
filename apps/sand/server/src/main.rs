@@ -1,13 +1,14 @@
 //! The shared sandbox. One thread moves the world on, and one for each player
-//! takes their requests, sends them the world, and then what was poured in it.
+//! takes their requests, sends them the world, and then what was poured in it
+//! and where the others are looking.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Result, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
@@ -16,10 +17,11 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use sand_core::map::{SHARED, shared};
 use sand_core::protocol::{
-    CHECKED, Pour, Request, WORLD, digest, hello, push_digest, push_pour, snapshot, update,
+    CHECKED, MAX_REQUEST, Player, Pour, Request, WORLD, digest, hello, players, push_digest,
+    push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{Frozen, Material, World};
+use sand_core::world::{CHUNK, Frozen, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
@@ -46,8 +48,57 @@ const BUSY: usize = 256;
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A page says where it looks at least this often, or is gone.
 const SILENCE: Duration = Duration::from_secs(30);
+/// One who hasn't for this long isn't shown to the others: their connection has
+/// likely dropped, and they may be back on another.
+const QUIET: Duration = Duration::from_secs(12);
 
 type Shared = Arc<Mutex<Game>>;
+
+/// Who is playing, by a number for each connection. Apart from the game, so that
+/// ticks don't wait for it.
+type Roster = Arc<Mutex<BTreeMap<u64, Player>>>;
+
+/// One connection's place in the roster, left when dropped, even by a panic.
+struct Listed {
+    roster: Roster,
+    key: u64,
+}
+
+impl Listed {
+    fn new(roster: &Roster) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self {
+            roster: Arc::clone(roster),
+            key: NEXT.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
+    /// Say where this one looks, if they are to be shown, and get the others.
+    fn others(&self, me: Option<Player>) -> Vec<Player> {
+        let mut roster = lock(&self.roster);
+        match me {
+            Some(me) => roster.insert(self.key, me),
+            None => roster.remove(&self.key),
+        };
+        let others = roster.iter().filter(|&(&key, _)| key != self.key);
+        others.map(|(_, player)| player.clone()).collect()
+    }
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        lock(&self.roster).remove(&self.key);
+    }
+}
+
+/// The cell in the middle of a view, kept in the world.
+fn middle((x, y, width, height): View) -> (u16, u16) {
+    let within = |from: u16, length: u16, chunks: u16| {
+        let side = u16::try_from(CHUNK).unwrap_or_default();
+        from.saturating_add(length / 2).min(chunks * side - 1)
+    };
+    (within(x, width, SHARED.0), within(y, height, SHARED.1))
+}
 
 /// The world, and the pours lately made in it for players to repeat.
 struct Game {
@@ -272,6 +323,7 @@ fn keep(world: Shared, file: PathBuf) {
 fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
     simulate(Arc::clone(world));
     let players = Arc::new(AtomicUsize::new(0));
+    let roster = Roster::default();
     for stream in listener.incoming().flatten() {
         // The healthcheck connects from this machine, and says nothing.
         let local = stream.peer_addr().is_ok_and(|from| from.ip().is_loopback());
@@ -282,7 +334,7 @@ fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
             continue;
         };
         let (world, origin) = (Arc::clone(world), origin.map(String::from));
-        let players = Arc::clone(&players);
+        let (players, roster) = (Arc::clone(&players), Arc::clone(&roster));
         thread::spawn(move || {
             let _seat = seat;
             let socket = match accept(stream, origin.as_deref()) {
@@ -296,7 +348,7 @@ fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
             };
             eprintln!("a player joined, making {}", players.load(Ordering::SeqCst));
             // A player leaving, or sending nonsense, only ends their thread.
-            match play(socket, &world) {
+            match play(socket, &world, &roster) {
                 Ok(()) => eprintln!("a player left"),
                 Err(error) => eprintln!("lost a player: {error}"),
             }
@@ -327,8 +379,8 @@ fn allowed(world: &World, view: Option<View>, x: u16, y: u16, material: Material
         && (matches!(material, Material::Empty | Material::Deconstruct) || world.awake() <= BUSY)
 }
 
-fn lock(world: &Shared) -> MutexGuard<'_, Game> {
-    world.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Ticks that took too long, to log now and then rather than each.
@@ -422,18 +474,26 @@ fn accept(
     };
     // Requests are a few bytes.
     let config = WebSocketConfig::default()
-        .max_message_size(Some(16))
-        .max_frame_size(Some(16));
+        .max_message_size(Some(MAX_REQUEST))
+        .max_frame_size(Some(MAX_REQUEST));
     let socket = tungstenite::accept_hdr_with_config(stream, check, Some(config))
         .map_err(|error| error.to_string())?;
     limit(socket.get_ref(), Duration::from_millis(10))?;
     Ok(socket)
 }
 
-fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result<()> {
+fn play(
+    mut socket: WebSocket<TcpStream>,
+    world: &Shared,
+    roster: &Roster,
+) -> tungstenite::Result<()> {
     socket.send(Message::binary(hello().to_vec()))?;
     let mut view = None;
     let mut sent = Sent::default();
+    let listed = Listed::new(roster);
+    let mut name = None;
+    // The others, as this player was last told of them.
+    let mut told = Vec::new();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
     let (mut second, mut paints) = (Instant::now(), 0);
     // Whether there is room for another pour or building this second.
@@ -487,7 +547,11 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                         }
                     }
                     Some(Request::Reload) => sent.pours = None,
-                    None => {
+                    // One name a connection.
+                    Some(Request::Name { id, name: new }) if name.is_none() => {
+                        name = Some((id, new));
+                    }
+                    Some(Request::Name { .. }) | None => {
                         eprintln!("dropping a player who sent nonsense");
                         return Ok(());
                     }
@@ -501,8 +565,22 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
             Err(error) => return Err(error),
         }
 
-        if view.is_some() && sent_at.elapsed() >= SEND_EVERY {
+        if let Some(view) = view
+            && sent_at.elapsed() >= SEND_EVERY
+        {
             sent_at = Instant::now();
+            // However often a page says where it looks, the others are told of
+            // it only this often.
+            let me = name.as_ref().filter(|_| heard.elapsed() < QUIET);
+            let others = listed.others(me.map(|(id, name)| {
+                let (x, y) = middle(view);
+                let (id, name) = (*id, name.clone());
+                Player { id, x, y, name }
+            }));
+            if others != told {
+                socket.send(Message::binary(players(&others)))?;
+                told = others;
+            }
             // Sent even with no pours: it says how far the world has got.
             if let Some(message) = sent.message(world)? {
                 socket.send(Message::binary(message))?;
@@ -523,7 +601,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use flate2::read::GzDecoder;
-    use sand_core::protocol::{Record, Request, WORLD, decode_update, load_snapshot};
+    use sand_core::protocol::{
+        Player, Record, Request, WORLD, decode_players, decode_update, load_snapshot,
+    };
     use sand_core::world::{Frozen, Material, World};
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
@@ -555,7 +635,7 @@ mod tests {
             .map(|(socket, _)| socket)
     }
 
-    fn send(socket: &mut WebSocket<TcpStream>, request: Request) {
+    fn send(socket: &mut WebSocket<TcpStream>, request: &Request) {
         socket.send(Message::binary(request.encode())).unwrap();
     }
 
@@ -566,7 +646,7 @@ mod tests {
         let mut two = join(&address, "b").unwrap();
         send(
             &mut two,
-            Request::Look {
+            &Request::Look {
                 x: 0,
                 y: 0,
                 width: 480,
@@ -575,7 +655,7 @@ mod tests {
         );
         send(
             &mut one,
-            Request::Look {
+            &Request::Look {
                 x: 0,
                 y: 0,
                 width: 200,
@@ -584,7 +664,7 @@ mod tests {
         );
         send(
             &mut one,
-            Request::Paint {
+            &Request::Paint {
                 x: 16,
                 y: 16,
                 radius: 3,
@@ -611,6 +691,55 @@ mod tests {
                 break;
             }
         }
+    }
+
+    /// The next list of the other players that a socket is sent.
+    fn others(socket: &mut WebSocket<TcpStream>) -> Vec<Player> {
+        let started = Instant::now();
+        loop {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "no players told of"
+            );
+            if let Some(others) = decode_players(&socket.read().unwrap().into_data()) {
+                return others;
+            }
+        }
+    }
+
+    #[test]
+    fn players_see_where_each_other_looks() {
+        let address = start(None);
+        let mut one = join(&address, "a").unwrap();
+        let mut two = join(&address, "b").unwrap();
+        let look = |x| Request::Look {
+            x,
+            y: 100,
+            width: 200,
+            height: 240,
+        };
+        let name = |id, name: &str| Request::Name {
+            id,
+            name: name.into(),
+        };
+        let seen = |id, x, y, name: &str| Player {
+            id,
+            x,
+            y,
+            name: name.into(),
+        };
+        send(&mut one, &name(1, "Ada"));
+        send(&mut one, &look(0));
+        send(&mut two, &name(2, "Bo"));
+        send(&mut two, &look(40));
+        assert_eq!(others(&mut one), [seen(2, 140, 220, "Bo")]);
+        assert_eq!(others(&mut two), [seen(1, 100, 220, "Ada")]);
+        // Kept in the world, wherever the page says it looks.
+        send(&mut two, &look(u16::MAX));
+        assert_eq!(others(&mut one), [seen(2, 2047, 220, "Bo")]);
+        // A second name is nonsense, so drops them, and the others are told.
+        send(&mut two, &name(2, "Cy"));
+        assert_eq!(others(&mut one), []);
     }
 
     /// The world in a message that sends it.

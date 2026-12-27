@@ -1,10 +1,12 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
-import init, { Sandbox } from "./sand.js";
+import init, { clean_name, Sandbox } from "./sand.js";
 
 import { disk, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Online } from "./online.ts";
+import { Players } from "./players.ts";
+import { playerId, saveName, savedName } from "./profile.ts";
 import { Timing } from "./timing.ts";
 import { clampZoom, fit } from "./view.ts";
 import { previewTransform, zoomShift } from "./zoom.ts";
@@ -48,6 +50,49 @@ async function main() {
     switchMode.textContent = state === "offline" ? "Play online" : "Play offline";
   });
   const fingers = new Fingers(canvas, () => view);
+  const players = new Players(element("players", HTMLElement));
+  const id = playerId();
+  /** The nickname to play online as, once picked. */
+  let name = clean_name(savedName());
+
+  const nickname = element("nickname", HTMLDialogElement);
+  const typed = element("name", HTMLInputElement);
+  /** What to do once a nickname is saved. */
+  let named = () => {};
+  function askName(then: () => void) {
+    named = then;
+    typed.value = name ?? "";
+    openDialog("nickname");
+  }
+  element("name-form", HTMLFormElement).addEventListener("submit", (event) => {
+    event.preventDefault();
+    const clean = clean_name(typed.value);
+    // Nothing usable stays in the dialog, to try again.
+    if (!clean) {
+      typed.value = "";
+      typed.reportValidity();
+      return;
+    }
+    name = clean;
+    saveName(clean);
+    nickname.close();
+    named();
+  });
+  /** Join the shared world, asking for a nickname first if there is none. */
+  function play(then: () => void) {
+    const join = () => {
+      online.join(id, name ?? "");
+      then();
+    };
+    if (name) join();
+    else askName(join);
+  }
+  element("rename", HTMLButtonElement).addEventListener("click", () => {
+    askName(() => {
+      online.rename(id, name ?? "");
+      element("menu", HTMLDialogElement).close();
+    });
+  });
 
   /** Show the screen at a new size or zoom, around the same place. */
   function refit(zoom: number) {
@@ -166,17 +211,20 @@ async function main() {
     reset.closest("dialog")?.close();
   });
   switchMode.addEventListener("click", () => {
-    if (online.state === "offline") online.join();
-    else online.leave();
-    switchMode.closest("dialog")?.close();
+    const close = () => switchMode.closest("dialog")?.close();
+    if (online.state === "offline") play(close);
+    else {
+      online.leave();
+      close();
+    }
   });
 
   const start = element("start", HTMLDialogElement);
   for (const button of start.querySelectorAll<HTMLButtonElement>("[data-play]")) {
     button.disabled = false;
     button.addEventListener("click", () => {
-      if (button.dataset["play"] === "online") online.join();
-      start.close();
+      if (button.dataset["play"] === "online") play(() => start.close());
+      else start.close();
     });
   }
   // For the keyboard, without drawing a ring on a phone.
@@ -234,6 +282,7 @@ async function main() {
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat), building());
+    players.show(sandbox.others(), view);
     requestAnimationFrame(frame);
   }
   fingers.moveAlone = () => !material;

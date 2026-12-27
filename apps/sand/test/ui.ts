@@ -1,8 +1,9 @@
 // The page with the real server: offline, then two players online.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
-import { uiTest } from "ui-test";
+import { type Ui, uiTest } from "ui-test";
 
 const server = new URL("../../../target/release/sand-server", import.meta.url).pathname;
 const site = {
@@ -11,9 +12,18 @@ const site = {
   replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] as [string, string][],
 };
 
-uiTest("the sandbox works offline and online", site, async (ui) => {
+/** Run the server until the test ends. */
+function serve(ui: Ui) {
   const running = spawn(server, { stdio: "inherit" });
-  ui.after(() => void running.kill());
+  // Gone before the next test's takes the port.
+  ui.after(async () => {
+    running.kill();
+    await once(running, "exit");
+  });
+}
+
+uiTest("the sandbox works offline and online", site, async (ui) => {
+  serve(ui);
 
   const phone = await ui.open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
@@ -148,10 +158,14 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
     };
   });
   await phone.locator("#switch").click();
+  // Joining asks for a nickname, the first time.
+  await phone.locator("#name").fill("Ada");
+  await phone.locator("#name").press("Enter");
   await phone.locator("#mode", { hasText: "Online" }).waitFor();
-
   const desktop = await ui.open("desktop");
   await desktop.locator("[data-play=online]:enabled").click();
+  await desktop.locator("#name").fill("Grace Hopper");
+  await desktop.locator("#name").press("Enter");
   await desktop.locator("#mode", { hasText: "Online" }).waitFor();
   // For the first chunks to arrive.
   await wait(1000);
@@ -201,4 +215,70 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await online();
   await wait(1000);
   await ui.shot(phone, "phone-back");
+});
+
+uiTest("players online see where each other looks", site, async (ui) => {
+  serve(ui);
+  const phone = await ui.open("phone");
+  await phone.locator("[data-play=online]:enabled").click();
+  const nickname = phone.locator("#nickname");
+  const name = phone.locator("#name");
+  await name.fill("?!");
+  await nickname.locator("[type=submit]").click();
+  assert.equal(await nickname.isVisible(), true, "a name of punctuation was taken");
+  // Cancelling goes back to the choice of how to play.
+  await nickname.locator("[data-close]").click();
+  assert.equal(await phone.locator("#start").isVisible(), true);
+  await phone.locator("[data-play=online]").click();
+  await name.fill("  Ada <b>  ");
+  await ui.shot(phone, "phone-nickname");
+  await name.press("Enter");
+  await phone.locator("#mode", { hasText: "Online" }).waitFor();
+  assert.equal(await phone.locator("#start").isVisible(), false);
+  assert.equal(await phone.evaluate(() => localStorage.getItem("sand.nickname")), "Ada b");
+
+  const desktop = await ui.open("desktop");
+  await desktop.locator("[data-play=online]:enabled").click();
+  await desktop.locator("#name").fill("Grace Hopper");
+  await desktop.locator("#name").press("Enter");
+  // Each sees the other, by name, in the middle of the same view.
+  const marked = (page: typeof phone, who: string) =>
+    page.locator(".player span", { hasText: who }).waitFor();
+  await marked(phone, "Grace Hopper");
+  await marked(desktop, "Ada b");
+  await ui.shot(phone, "phone-players");
+  await ui.shot(desktop, "desktop-players");
+
+  // Looking far off leaves the other's dot at the edge, pointing back.
+  const away = phone.locator(".player.away span", { hasText: "Grace Hopper" });
+  assert.equal(await away.count(), 0);
+  for (let drag = 0; drag < 2; drag++) {
+    await phone.mouse.move(40, 250);
+    await phone.mouse.down();
+    await phone.mouse.move(380, 700, { steps: 3 });
+    await phone.mouse.up();
+    await wait(100);
+  }
+  await away.waitFor();
+  await ui.shot(phone, "phone-player-away");
+  await ui.shot(desktop, "desktop-player-moved");
+
+  // A new name shows to the others, and the old one goes.
+  await phone.locator("#open-menu").click();
+  await phone.locator("#rename").click();
+  assert.equal(await name.inputValue(), "Ada b");
+  await ui.shot(phone, "phone-rename");
+  await name.fill("Ada");
+  await name.press("Enter");
+  await desktop.locator(".player span", { hasText: /^Ada$/ }).waitFor();
+  await desktop.locator(".player span", { hasText: "Ada b" }).waitFor({ state: "detached" });
+  assert.equal(await desktop.locator(".player").count(), 1);
+
+  // The name is remembered, and leaving takes the dot away.
+  await phone.reload();
+  await desktop.locator(".player").waitFor({ state: "detached" });
+  await phone.locator("[data-play=online]:enabled").click();
+  await phone.locator("#mode", { hasText: "Online" }).waitFor();
+  assert.equal(await nickname.isVisible(), false);
+  await marked(desktop, "Ada");
 });

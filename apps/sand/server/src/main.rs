@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 use std::env;
-use std::io::{ErrorKind, Result};
+use std::fs::{self, File};
+use std::io::{ErrorKind, Result, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -12,6 +14,7 @@ use std::{process, thread};
 
 use sand_core::map::shared;
 use sand_core::protocol::{Request, encode_chunk, in_view, push_chunk};
+use sand_core::save::{load, save};
 use sand_core::world::{Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
@@ -26,6 +29,8 @@ const PAINTS: u32 = 90;
 /// With more chunks than this awake, the simulation is near its tick's time, so
 /// only erasing is allowed until things settle.
 const BUSY: usize = 256;
+/// How often the world is written to `SAND_WORLD`.
+const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A page says where it looks at least this often, or is gone.
 const SILENCE: Duration = Duration::from_secs(30);
 
@@ -37,22 +42,68 @@ fn main() -> Result<()> {
         return TcpStream::connect(("127.0.0.1", PORT)).map(drop);
     }
     let listener = TcpListener::bind(("0.0.0.0", PORT))?;
-    serve(&listener, env::var("SAND_ORIGIN").ok().as_deref());
+    let file = env::var_os("SAND_WORLD").map(PathBuf::from);
+    let world: Shared = Arc::new(Mutex::new(open(file.as_deref())));
+    if let Some(file) = file {
+        keep(Arc::clone(&world), file);
+    }
+    serve(&listener, env::var("SAND_ORIGIN").ok().as_deref(), &world);
     Ok(())
 }
 
 /// Where a player is looking: the top left cell, and the size.
 type View = (u16, u16, u16, u16);
 
-fn serve(listener: &TcpListener, origin: Option<&str>) {
-    let world: Shared = Arc::new(Mutex::new(shared()));
-    simulate(Arc::clone(&world));
+/// The world saved in `file`, or a new one.
+fn open(file: Option<&Path>) -> World {
+    let Some(file) = file else {
+        return shared();
+    };
+    match fs::read(file) {
+        Ok(bytes) => load(&bytes).unwrap_or_else(|| {
+            eprintln!(
+                "{} is not a saved world, so starting afresh",
+                file.display()
+            );
+            shared()
+        }),
+        Err(error) => {
+            eprintln!("no world from {}: {error}", file.display());
+            shared()
+        }
+    }
+}
+
+/// Write the world beside `file`, then swap it in, so that a crash part way
+/// leaves the last one.
+fn write(world: &Shared, file: &Path) -> Result<()> {
+    let bytes = save(&lock(world));
+    let next = file.with_extension("next");
+    let mut out = File::create(&next)?;
+    out.write_all(&bytes)?;
+    out.sync_all()?;
+    fs::rename(next, file)
+}
+
+fn keep(world: Shared, file: PathBuf) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(SAVE_EVERY);
+            if let Err(error) = write(&world, &file) {
+                eprintln!("could not save to {}: {error}", file.display());
+            }
+        }
+    });
+}
+
+fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
+    simulate(Arc::clone(world));
     let players = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming().flatten() {
         let Some(seat) = Seat::take(&players) else {
             continue;
         };
-        let (world, origin) = (Arc::clone(&world), origin.map(String::from));
+        let (world, origin) = (Arc::clone(world), origin.map(String::from));
         thread::spawn(move || {
             let _seat = seat;
             // A player leaving, or sending nonsense, only ends their thread.
@@ -222,6 +273,7 @@ fn play(stream: TcpStream, world: &Shared, origin: Option<&str>) -> tungstenite:
 #[cfg(test)]
 mod tests {
     use std::net::{TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -232,13 +284,14 @@ mod tests {
 
     use sand_core::map::shared;
 
-    use super::{allowed, serve};
+    use super::{allowed, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let origin = origin.map(String::from);
-        thread::spawn(move || serve(&listener, origin.as_deref()));
+        let world = Arc::new(Mutex::new(shared()));
+        thread::spawn(move || serve(&listener, origin.as_deref(), &world));
         address
     }
 
@@ -321,6 +374,18 @@ mod tests {
         world.step();
         assert!(!allowed(&world, view, 100, 100, Material::Sand));
         assert!(allowed(&world, view, 100, 100, Material::Empty));
+    }
+
+    #[test]
+    fn the_world_outlives_the_server() {
+        let file = std::env::temp_dir().join(format!("sand-{}", std::process::id()));
+        let mut world = shared();
+        world.paint(100, 100, 3, Material::Wall);
+        let world = Arc::new(Mutex::new(world));
+        write(&world, &file).unwrap();
+        let back = open(Some(&file));
+        std::fs::remove_file(&file).unwrap();
+        assert!(back.chunk(3, 3).any(|(m, _)| m == Material::Wall));
     }
 
     #[test]

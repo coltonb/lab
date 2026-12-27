@@ -279,6 +279,23 @@ impl World {
             .map(|at| (self.cells[at].material, self.heat[at]))
     }
 
+    /// Whether a chunk is to be simulated next tick.
+    #[must_use]
+    pub fn is_awake(&self, column: usize, row: usize) -> bool {
+        self.woken[row * self.across() + column]
+    }
+
+    /// Fill a chunk with saved cells, without waking what wasn't awake.
+    pub fn restore(&mut self, column: usize, row: usize, cells: &[(Material, f32)], awake: bool) {
+        for (at, &(material, heat)) in self.rows(column, row).zip(cells) {
+            self.cells[at] = self.fresh(material);
+            self.heat[at] = heat;
+        }
+        let index = row * self.across() + column;
+        self.woken[index] = awake;
+        self.touched[index] = true;
+    }
+
     /// Copy a chunk out, if it has changed since it was generated.
     #[must_use]
     pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
@@ -315,8 +332,13 @@ impl World {
 
     fn set(&mut self, at: usize, material: Material) {
         self.wake(at);
+        self.cells[at] = self.fresh(material);
+    }
+
+    /// A new cell of `material`, with its own grain and lifetime.
+    fn fresh(&mut self, material: Material) -> Cell {
         let [shade, life, ..] = self.random().to_le_bytes();
-        self.cells[at] = Cell {
+        Cell {
             material,
             shade,
             life: match material {
@@ -325,7 +347,7 @@ impl World {
                 _ => 0,
             },
             moved: self.tick,
-        };
+        }
     }
 
     /// The cell `dx` and `dy` from `at`, unless that is off the grid.

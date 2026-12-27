@@ -2,4 +2,5 @@
 
 pub mod map;
 pub mod protocol;
+pub mod save;
 pub mod world;

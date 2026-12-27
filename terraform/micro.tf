@@ -1,5 +1,5 @@
 # Always Free AMD micro VM (1 GB RAM, x86). Separate from the Arm VM, with its
-# own tunnel so that traffic is never split between the two.
+# own tunnel (nodes.tf) so that traffic is never split between the two.
 
 # The shape is only offered in some availability domains, so find one.
 data "oci_core_shapes" "by_ad" {
@@ -21,49 +21,6 @@ data "oci_core_images" "ubuntu_micro" {
   shape                    = local.micro_shape
   sort_by                  = "TIMECREATED"
   sort_order               = "DESC"
-}
-
-resource "cloudflare_zero_trust_tunnel_cloudflared" "micro" {
-  account_id = var.cloudflare_account_id
-  name       = "lab-micro"
-  config_src = "cloudflare"
-}
-
-resource "cloudflare_zero_trust_tunnel_cloudflared_config" "micro" {
-  account_id = var.cloudflare_account_id
-  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.micro.id
-
-  config = {
-    ingress = concat(
-      [{ hostname = "lab-micro.${var.domain}", service = "http://localhost:8080" }],
-      [for host in [local.ssh_micro_host] : { hostname = host, service = "ssh://localhost:22" } if local.ssh_enabled],
-      [{ service = "http_status:404" }]
-    )
-  }
-
-  depends_on = [cloudflare_zero_trust_access_application.ssh]
-}
-
-resource "cloudflare_dns_record" "micro" {
-  zone_id = var.cloudflare_zone_id
-  name    = "lab-micro.${var.domain}"
-  type    = "CNAME"
-  content = "${cloudflare_zero_trust_tunnel_cloudflared.micro.id}.cfargotunnel.com"
-  proxied = true
-  ttl     = 1
-}
-
-resource "cloudflare_dns_record" "ssh_micro" {
-  count = local.ssh_enabled ? 1 : 0
-
-  zone_id = var.cloudflare_zone_id
-  name    = local.ssh_micro_host
-  type    = "CNAME"
-  content = "${cloudflare_zero_trust_tunnel_cloudflared.micro.id}.cfargotunnel.com"
-  proxied = true
-  ttl     = 1
-
-  depends_on = [cloudflare_zero_trust_access_application.ssh]
 }
 
 resource "oci_core_instance" "micro" {

@@ -4,8 +4,5 @@ output "instance_id" {
 
 # Which data center each VM is in.
 output "availability_domains" {
-  value = {
-    lab       = oci_core_instance.lab.availability_domain
-    lab-micro = oci_core_instance.micro.availability_domain
-  }
+  value = { for name, vm in local.instances : name => vm.availability_domain }
 }

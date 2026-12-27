@@ -18,8 +18,7 @@ here, merge its publish workflow first, so that `latest` exists.
    - Don't use `network_mode: host`. It gets past the metadata block, so the
      app could read the secrets key.
    - Don't use `build:`. The deploy does not rebuild when the source changes.
-2. For a hostname, add to the `sites` variable (`lab`) or the tunnel ingress in
-   `terraform/micro.tf` (`lab-micro`).
+2. For a hostname, add it to the box's `sites` in `terraform/nodes.tf`.
 3. Merge.
 
 To remove an app, delete its service. To update one, change its `tag@digest`;

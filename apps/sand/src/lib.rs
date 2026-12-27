@@ -111,7 +111,14 @@ impl Sandbox {
         self.place().look()
     }
 
-    /// Move everything on by one tick. The server does that for the shared world.
+    /// The next message for the server that no other call returned. Take them all
+    /// after stepping.
+    pub fn outbox(&mut self) -> Option<Vec<u8>> {
+        self.place_mut().outbox()
+    }
+
+    /// Move everything on by one tick, or for the shared world, as far as the
+    /// server has said it is.
     pub fn step(&mut self) {
         self.place_mut().step();
     }

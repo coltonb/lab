@@ -20,6 +20,9 @@ pub trait Place {
     /// Where the view is, to tell the server.
     fn look(&self) -> Option<Vec<u8>>;
 
+    /// The next thing to tell the server that no call above returned.
+    fn outbox(&mut self) -> Option<Vec<u8>>;
+
     /// Take in a message from the server. Returns true if it shows, for the
     /// first time, that the server speaks another version than this page.
     fn receive(&mut self, message: &[u8]) -> bool;

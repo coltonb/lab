@@ -51,6 +51,10 @@ impl Place for Solo {
         None
     }
 
+    fn outbox(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
     fn receive(&mut self, _message: &[u8]) -> bool {
         false
     }

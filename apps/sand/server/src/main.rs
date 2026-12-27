@@ -1,7 +1,7 @@
 //! The shared sandbox. One thread moves the world on, and one for each player
 //! takes their requests and sends them what changed in their view.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Result, Write};
@@ -13,9 +13,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
 
 use sand_core::map::shared;
-use sand_core::protocol::{Request, encode_chunk, hello, in_view, push_chunk};
+use sand_core::protocol::{
+    Pour, Request, hello, in_view, push_chunk, push_digest, push_pour, update,
+};
 use sand_core::save::{load, save};
-use sand_core::world::{Material, World};
+use sand_core::world::{CHUNK, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, WebSocket};
@@ -24,6 +26,10 @@ const PORT: u16 = 8081;
 const PLAYERS: usize = 16;
 const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
+/// How often a player is told what each changed chunk should look like.
+const CHECK_EVERY: Duration = Duration::from_millis(500);
+/// The ticks' worth of pours kept for players who haven't been sent them.
+const LOG_TICKS: u32 = 600;
 /// How often, at most, to log that ticks are running over.
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
@@ -38,47 +44,114 @@ const SILENCE: Duration = Duration::from_secs(30);
 
 type Shared = Arc<Mutex<Game>>;
 
-/// The world, and each chunk as last sent, to share between players until it
-/// changes.
+/// The world, the pours lately made in it for players to repeat, and each
+/// chunk's digest, to share between players until it changes.
 struct Game {
     world: World,
-    encoded: HashMap<(u16, u16), Encoded>,
-}
-
-/// A chunk's runs, and the revision of it that they were made from.
-struct Encoded {
-    revision: u64,
-    runs: Arc<[u8]>,
+    pours: VecDeque<Pour>,
+    /// How many pours have been dropped from the front of `pours`.
+    dropped: u64,
+    digests: HashMap<(u16, u16), (u64, u32)>,
 }
 
 impl Game {
     fn new(world: World) -> Self {
         Self {
             world,
-            encoded: HashMap::new(),
+            pours: VecDeque::new(),
+            dropped: 0,
+            digests: HashMap::new(),
         }
     }
 
-    fn chunk(&mut self, (column, row): (u16, u16)) -> Arc<[u8]> {
-        let revision = self.world.revision(column.into(), row.into());
-        let encode = || Arc::from(encode_chunk(&self.world, column, row));
-        let kept = self
-            .encoded
-            .entry((column, row))
-            .or_insert_with(|| Encoded {
-                revision,
-                runs: encode(),
-            });
-        if kept.revision != revision {
-            let runs: Arc<[u8]> = encode();
-            kept.revision = revision;
-            // Keep the old one if it is the same, so that players can tell.
-            if kept.runs != runs {
-                kept.runs = runs;
+    fn pour(&mut self, x: u16, y: u16, radius: u8, material: Material) {
+        let nth = self
+            .world
+            .paint(x.into(), y.into(), radius.into(), material);
+        let tick = self.world.tick();
+        while (self.pours.front()).is_some_and(|old| tick.wrapping_sub(old.tick) > LOG_TICKS) {
+            self.pours.pop_front();
+            self.dropped += 1;
+        }
+        self.pours.push_back(Pour {
+            tick,
+            nth,
+            x,
+            y,
+            radius,
+            material,
+        });
+    }
+
+    fn digest(&mut self, at: (u16, u16)) -> u32 {
+        let (column, row) = (usize::from(at.0), usize::from(at.1));
+        let revision = self.world.revision(column, row);
+        let digest = || (revision, self.world.digest(column, row));
+        let kept = self.digests.entry(at).or_insert_with(digest);
+        if kept.0 != revision {
+            *kept = digest();
+        }
+        kept.1
+    }
+}
+
+/// What a player has been sent.
+#[derive(Default)]
+struct Sent {
+    /// The chunks they have, each with the revision they last heard of.
+    chunks: HashMap<(u16, u16), u64>,
+    /// How many pours there had been.
+    pours: Option<u64>,
+}
+
+impl Sent {
+    /// The next update for a player looking at `view`, which covers `chunks`.
+    /// With `check`, it has a digest of each chunk that has changed.
+    fn update(&mut self, game: &mut Game, chunks: &[(u16, u16)], check: bool) -> Vec<u8> {
+        let mut message = update(game.world.tick());
+        let all = game.dropped + game.pours.len() as u64;
+        // A new player has nothing to pour into, and one who is very far behind
+        // starts again.
+        let seen = match self.pours {
+            Some(seen) if seen >= game.dropped => seen,
+            _ => {
+                self.chunks.clear();
+                all
+            }
+        };
+        self.pours = Some(all);
+        let skip = usize::try_from(seen - game.dropped).unwrap_or(usize::MAX);
+        for pour in game.pours.iter().skip(skip) {
+            if near(chunks, pour) {
+                push_pour(&mut message, pour);
             }
         }
-        Arc::clone(&kept.runs)
+        for &at in chunks {
+            let revision = game.world.revision(at.0.into(), at.1.into());
+            match self.chunks.get_mut(&at) {
+                None => {
+                    push_chunk(&mut message, &game.world, at.0, at.1);
+                    self.chunks.insert(at, revision);
+                }
+                Some(heard) if check && *heard != revision => {
+                    *heard = revision;
+                    push_digest(&mut message, at.0, at.1, game.digest(at));
+                }
+                Some(_) => {}
+            }
+        }
+        message
     }
+}
+
+/// Whether a pour reaches any of `chunks`.
+fn near(chunks: &[(u16, u16)], pour: &Pour) -> bool {
+    let side = u16::try_from(CHUNK).unwrap_or(u16::MAX);
+    let reach = u16::from(pour.radius);
+    let span = |at: u16| at.saturating_sub(reach) / side..=at.saturating_add(reach) / side;
+    chunks
+        .iter()
+        .any(|&(column, row)| span(pour.x).contains(&column) && span(pour.y).contains(&row))
 }
 
 fn main() -> Result<()> {
@@ -324,8 +397,8 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
     socket.send(Message::binary(hello().to_vec()))?;
     let mut view = None;
     let mut chunks = Vec::new();
-    // What this player last got of each chunk in view.
-    let mut sent: HashMap<(u16, u16), Arc<[u8]>> = HashMap::new();
+    let mut sent = Sent::default();
+    let mut checked_at = Instant::now();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
     let (mut second, mut paints) = (Instant::now(), 0);
 
@@ -341,7 +414,7 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                         height,
                     }) => {
                         chunks = in_view(x, y, (width, height));
-                        sent.retain(|at, _| chunks.contains(at));
+                        sent.chunks.retain(|at, _| chunks.contains(at));
                         view = Some((x, y, width, height));
                     }
                     Some(Request::Paint {
@@ -355,12 +428,16 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
                         }
                         if paints < PAINTS {
                             paints += 1;
-                            let world = &mut lock(world).world;
-                            if allowed(world, view, x, y, material) {
-                                world.paint(x.into(), y.into(), radius.into(), material);
+                            let mut game = lock(world);
+                            if allowed(&game.world, view, x, y, material) {
+                                game.pour(x, y, radius, material);
                             }
                         }
                     }
+                    Some(Request::Want { column, row }) => {
+                        sent.chunks.remove(&(column, row));
+                    }
+                    Some(Request::Reload) => sent.chunks.clear(),
                     None => {
                         eprintln!("dropping a player who sent nonsense");
                         return Ok(());
@@ -377,21 +454,13 @@ fn play(mut socket: WebSocket<TcpStream>, world: &Shared) -> tungstenite::Result
 
         if view.is_some() && sent_at.elapsed() >= SEND_EVERY {
             sent_at = Instant::now();
-            let now: Vec<_> = {
-                let mut game = lock(world);
-                chunks.iter().map(|&at| (at, game.chunk(at))).collect()
-            };
-            let mut message = Vec::new();
-            for (at, runs) in now {
-                let same = |old: &Arc<[u8]>| Arc::ptr_eq(old, &runs) || *old == runs;
-                if !sent.get(&at).is_some_and(same) {
-                    push_chunk(&mut message, at.0, at.1, &runs);
-                    sent.insert(at, runs);
-                }
+            let check = checked_at.elapsed() >= CHECK_EVERY;
+            if check {
+                checked_at = sent_at;
             }
-            if !message.is_empty() {
-                socket.send(Message::binary(message))?;
-            }
+            // Sent even with nothing in it: it says how far the world has got.
+            let message = sent.update(&mut lock(world), &chunks, check);
+            socket.send(Message::binary(message))?;
         }
     }
     Ok(())
@@ -404,14 +473,14 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use sand_core::protocol::{Request, decode_chunks};
+    use sand_core::protocol::{Record, Request, decode_update};
     use sand_core::world::Material;
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
 
     use sand_core::map::shared;
 
-    use super::{Game, allowed, open, serve, write};
+    use super::{Game, Sent, allowed, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -474,11 +543,15 @@ mod tests {
         );
         let started = Instant::now();
         loop {
-            assert!(started.elapsed() < Duration::from_secs(5), "no wall seen");
+            assert!(started.elapsed() < Duration::from_secs(5), "no pour seen");
             let message = two.read().unwrap().into_data();
-            let seen = decode_chunks(&message).iter().any(|update| {
-                (update.column, update.row) == (0, 0)
-                    && update.cells.iter().any(|c| c[0] == Material::Wall as u8)
+            let records = decode_update(&message).map_or_else(Vec::new, |(_, records)| records);
+            // As a pour to repeat, or in the chunk, if it was made before the
+            // chunk was sent.
+            let seen = records.iter().any(|record| match record {
+                Record::Pour(pour) => (pour.x, pour.y) == (16, 16),
+                Record::Chunk { cells, .. } => cells.iter().any(|c| c.0 == Material::Wall),
+                Record::Digest { .. } => false,
             });
             if seen {
                 break;
@@ -486,14 +559,36 @@ mod tests {
         }
     }
 
+    /// What an update has, as `p`ours, `c`hunks and `d`igests.
+    fn kinds(message: &[u8]) -> String {
+        let (_, records) = decode_update(message).unwrap();
+        records
+            .iter()
+            .map(|record| match record {
+                Record::Pour(_) => 'p',
+                Record::Chunk { .. } => 'c',
+                Record::Digest { .. } => 'd',
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_chunk_is_encoded_again_only_when_it_changes() {
+    fn a_chunk_is_sent_once_and_then_checked() {
         let mut game = Game::new(shared());
-        let first = game.chunk((0, 0));
-        game.world.step();
-        assert!(Arc::ptr_eq(&first, &game.chunk((0, 0))));
-        game.world.paint(16, 16, 3, Material::Wall);
-        assert!(first != game.chunk((0, 0)));
+        let mut sent = Sent::default();
+        let view = [(0, 0), (1, 0)];
+        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "cc");
+        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "");
+        // A pour is repeated by the player, and the chunk it changed is checked
+        // when that is due.
+        game.pour(16, 16, 3, Material::Wall);
+        game.pour(900, 900, 3, Material::Wall);
+        assert_eq!(kinds(&sent.update(&mut game, &view, false)), "p");
+        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "d");
+        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "");
+        // Asking for one again gets the chunk.
+        sent.chunks.remove(&(1, 0));
+        assert_eq!(kinds(&sent.update(&mut game, &view, true)), "c");
     }
 
     #[test]

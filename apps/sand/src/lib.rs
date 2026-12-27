@@ -1,21 +1,24 @@
 //! A falling-sand toy with heat, in an endless world. `world` and `map` are the
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
+mod place;
 mod remote;
 mod screen;
+mod solo;
 
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 use web_sys::HtmlCanvasElement;
 
+use place::Place;
 use remote::Remote;
-use sand_core::map::Map;
-use sand_core::protocol::{MAX_RADIUS, MAX_VIEW, Request};
-use sand_core::world::{self, Material};
+use sand_core::protocol::MAX_VIEW;
+use sand_core::world::Material;
 use screen::Screen;
+use solo::Solo;
 
 #[wasm_bindgen]
 pub struct Sandbox {
-    map: Map,
+    solo: Solo,
     /// Set while showing the shared world instead of this page's own.
     remote: Option<Remote>,
     screen: Screen,
@@ -32,6 +35,23 @@ fn cells_for((width, height): (u16, u16)) -> Vec<u8> {
     vec![0; usize::from(width) * usize::from(height) * 4]
 }
 
+impl Sandbox {
+    /// The world on show.
+    fn place(&self) -> &dyn Place {
+        match &self.remote {
+            Some(remote) => remote,
+            None => &self.solo,
+        }
+    }
+
+    fn place_mut(&mut self) -> &mut dyn Place {
+        match &mut self.remote {
+            Some(remote) => remote,
+            None => &mut self.solo,
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl Sandbox {
     /// Show `width` by `height` cells of the world on the canvas, each at most
@@ -44,7 +64,7 @@ impl Sandbox {
     pub fn new(canvas: HtmlCanvasElement, width: u16, height: u16) -> Result<Sandbox, JsError> {
         let size = view_size(width, height);
         Ok(Sandbox {
-            map: Map::new(size.0.into(), size.1.into()),
+            solo: Solo::new(size),
             remote: None,
             screen: Screen::new(canvas, size)?,
             size,
@@ -58,7 +78,8 @@ impl Sandbox {
         self.size = view_size(width, height);
         self.cells = cells_for(self.size);
         self.screen.resize(self.size);
-        self.map.resize(self.size.0.into(), self.size.1.into());
+        // Both, so that leaving the shared world finds this one the right size.
+        self.solo.resize(self.size);
         if let Some(remote) = &mut self.remote {
             remote.resize(self.size);
         }
@@ -68,7 +89,7 @@ impl Sandbox {
     /// Show the shared world. Returns the first message to send the server.
     pub fn join(&mut self) -> Vec<u8> {
         let remote = Remote::new(self.size);
-        let message = remote.look().encode();
+        let message = remote.join_message();
         self.remote = Some(remote);
         message
     }
@@ -81,22 +102,18 @@ impl Sandbox {
     /// Take in a message from the server. Returns true, once, if the server
     /// speaks another version than this page, so what it sends may look wrong.
     pub fn receive(&mut self, message: &[u8]) -> bool {
-        self.remote
-            .as_mut()
-            .is_some_and(|remote| remote.receive(message))
+        self.place_mut().receive(message)
     }
 
     /// The message saying where the view is, to send now and then when joined.
     #[must_use]
     pub fn look(&self) -> Option<Vec<u8>> {
-        self.remote.as_ref().map(|remote| remote.look().encode())
+        self.place().look()
     }
 
     /// Move everything on by one tick. The server does that for the shared world.
     pub fn step(&mut self) {
-        if self.remote.is_none() {
-            self.map.world.step();
-        }
+        self.place_mut().step();
     }
 
     /// Fill a circle, at a cell of the view, with the material of that name.
@@ -113,57 +130,25 @@ impl Sandbox {
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
         let material = Material::named(material).ok_or_else(|| JsError::new("no such material"))?;
-        let Some(remote) = &self.remote else {
-            let (left, top) = self.map.corner();
-            self.map
-                .world
-                .paint(left + x, top + y, radius.into(), material);
-            return Ok(None);
-        };
-        let (left, top) = remote.camera();
-        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
-        Ok(at(left, x).zip(at(top, y)).map(|(x, y)| {
-            let radius = radius.min(MAX_RADIUS);
-            Request::Paint {
-                x,
-                y,
-                radius,
-                material,
-            }
-            .encode()
-        }))
+        Ok(self.place_mut().paint(x, y, radius, material))
     }
 
     /// Move the view by that many cells. Returns what to tell the server, when
     /// joined.
     pub fn pan(&mut self, dx: i32, dy: i32) -> Option<Vec<u8>> {
-        if let Some(remote) = &mut self.remote {
-            remote.pan(dx, dy);
-        } else {
-            self.map.pan(dx, dy);
-        }
+        self.place_mut().pan(dx, dy);
         self.look()
     }
 
     /// Start this page's own world again.
     pub fn reset(&mut self) {
-        self.map = Map::new(self.size.0.into(), self.size.1.into());
+        self.solo.reset();
     }
 
     /// Where the view is, and how much of the grid is being simulated.
     #[must_use]
     pub fn status(&self) -> String {
-        if let Some(remote) = &self.remote {
-            let (x, y) = remote.camera();
-            return format!("Shared world, at {x}, {y}.");
-        }
-        let (x, y) = self.map.camera();
-        let chunks =
-            self.map.world.width() * self.map.world.height() / (world::CHUNK * world::CHUNK);
-        format!(
-            "At {x}, {y}, {} of {chunks} chunks awake.",
-            self.map.world.awake()
-        )
+        self.place().status()
     }
 
     /// Draw the materials, or with `heat` their temperatures.
@@ -172,15 +157,9 @@ impl Sandbox {
     ///
     /// If the GPU rejects the cells.
     pub fn draw(&mut self, heat: bool) -> Result<(), JsError> {
-        if let Some(remote) = &self.remote {
-            remote.view(&mut self.cells);
-        } else {
-            let (left, top) = self.map.corner();
-            if let (Ok(left), Ok(top)) = (usize::try_from(left), usize::try_from(top)) {
-                let width = usize::from(self.size.0);
-                self.map.world.view(left, top, width, &mut self.cells);
-            }
-        }
+        let mut cells = std::mem::take(&mut self.cells);
+        self.place().pixels(&mut cells);
+        self.cells = cells;
         self.screen.draw(&self.cells, heat)
     }
 }

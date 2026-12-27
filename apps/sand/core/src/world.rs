@@ -774,18 +774,24 @@ impl World {
         self.wake(to);
     }
 
-    /// Describe the cells from `left` and `top` for the shader, four bytes each:
-    /// material, shade, and temperature plus 1000 as a big-endian number.
+    /// Describe the cells from `left` and `top` for the shader, a `pixel` each.
     pub fn view(&self, left: usize, top: usize, width: usize, pixels: &mut [u8]) {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let at = (top + i / width) * self.width + left + i % width;
-            // `as` from float to u16 keeps to its range.
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let [high, low] = ((self.heat[at] + 1000.0) as u16).to_be_bytes();
             let cell = self.cells[at];
-            *pixel = [cell.material as u8, cell.shade, high, low];
+            *pixel = self::pixel(cell.material as u8, cell.shade, self.heat[at]);
         }
     }
+}
+
+/// A cell as the shader takes it: material, shade, and temperature plus 1000 as
+/// a big-endian number.
+#[must_use]
+pub fn pixel(material: u8, shade: u8, temperature: f32) -> [u8; 4] {
+    // `as` from float to u16 keeps to its range.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let [high, low] = ((temperature + 1000.0) as u16).to_be_bytes();
+    [material, shade, high, low]
 }
 
 #[cfg(test)]

@@ -54,9 +54,13 @@ services:
 
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
-    image: ghcr.io/coltonb/sand-server:bcf9afe76cf90cb70194fdff32f7a75aedf51731@sha256:792c677e4421628f6f270bd04a789d21823dbb3ad0226e29c5f6d2324d141390
+    image: ghcr.io/coltonb/sand-server:fc4c49973ad714ab6306130049bfe230658f2dde@sha256:48c4b5c4a11169f0de756e80a357df6412bcb20146c8e221f6d6ca83b50c3284
     environment:
       SAND_ORIGIN: https://lab-pages.coltonb.net
+      # The shared world. Change the number to start a new one.
+      SAND_WORLD: /data/world-1
+    volumes:
+      - sand-world:/data
     restart: unless-stopped
     logging:
       options: { max-size: 10m, max-file: "3" }
@@ -68,3 +72,6 @@ services:
     init: true
     # Leaves a core for the rest.
     cpus: 1
+
+volumes:
+  sand-world:

@@ -62,3 +62,10 @@ test_stale_path if {
 test_page_without_browser_test if {
 	count(repo.deny) == 1 with input as [] with data.files as ["apps/b/web/index.html"]
 }
+
+test_triggers_that_run_as_main if {
+	every on in ["workflow_run", ["push", "pull_request_target"], {"pull_request_target": null}] {
+		document := {"path": ".github/workflows/b.yml", "contents": {"true": on}}
+		count(repo.deny) == 1 with input as [document] with data.files as []
+	}
+}

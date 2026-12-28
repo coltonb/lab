@@ -12,12 +12,16 @@ on:
       - .dockerignore
       - .github/workflows/adonis.yml
       - .github/workflows/publish-image.yml
+      - .github/scripts/pin-image.sh
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency: adonis-publish
+# Every run gets its turn, rather than replacing the one waiting.
+concurrency:
+  group: adonis-publish
+  queue: max
 
 jobs:
   publish:
@@ -28,3 +32,23 @@ jobs:
     with:
       name: adonis
       dockerfile: apps/adonis/Dockerfile
+
+  # Releases it. Apart from the build, so that nothing built runs next to the key.
+  pin:
+    needs: publish
+    runs-on: ubuntu-latest
+    # Holds the deploy key, for main only.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # To tell which of two commits is later.
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+          persist-credentials: true # zizmor: ignore[artipacked] to push
+      - name: Pin the image on main
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/adonis
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: .github/scripts/pin-image.sh "$IMAGE" "$GITHUB_SHA" "$DIGEST"

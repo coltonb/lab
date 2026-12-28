@@ -6,7 +6,7 @@ package compose
 host_network_image := "cloudflare/cloudflared:"
 
 # Images run by digest, so that only a merge changes what runs.
-# See docs/adrs/2026-12-27-pin-our-images.md.
+# See docs/adrs/2026-12-28-pin-from-the-publish-run.md.
 deny contains msg if {
 	some name, service in input.services
 	not regex.match(`@sha256:[0-9a-f]{64}$`, object.get(service, "image", ""))

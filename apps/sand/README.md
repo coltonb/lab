@@ -39,9 +39,6 @@ it is TypeScript:
   [`ui.css`](web/ui.css) draws the panels, buttons and sliders with them, and
   [`style.css`](web/style.css) places them.
 
-It shares a site with the page that [encrypts secrets](../github-pages/README.md),
-so review any dependency as closely as one of that page's.
-
 ## Shared world
 
 **Play online** connects to `wss://lab.coltonb.net/sand`, which

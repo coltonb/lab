@@ -14,7 +14,12 @@ COPY apps/sand apps/sand
 # Cargo keeps what it compiled of the crates that Cargo.lock pins. Ours are newer
 # than it, so are compiled again.
 COPY --from=cache / target/
-RUN cargo build --locked --release --package sand-server
+# Both commands name both packages, or Cargo picks the dependencies' features
+# apart and compiles them twice.
+RUN cargo build --locked --release --package sand-server --package sand-core
+# The pages have to move rigid bodies just as this machine does. This is the only
+# build on ARM, so check that here.
+RUN cargo test --locked --release --quiet --package sand-server --package sand-core --test determinism
 # For a volume to take its owner from.
 RUN mkdir /data
 

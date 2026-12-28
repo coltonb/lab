@@ -297,6 +297,45 @@ uiTest("players online see where each other looks", site, async (ui) => {
   await marked(desktop, "Ada");
 });
 
+uiTest("glass falls alike for everyone online", site, async (ui) => {
+  serve(ui);
+  const join = async (device: "phone" | "desktop", name: string) => {
+    const page = await ui.open(device);
+    await page.locator("[data-play=online]:enabled").click();
+    await page.locator("#name").fill(name);
+    await page.locator("#name").press("Enter");
+    await page.locator("#mode", { hasText: "Online" }).waitFor();
+    // The stats count how often a copy came out different, and was sent again.
+    await page.locator("#open-menu").click();
+    await page.locator("#show-stats").click();
+    await page.locator("#menu [data-close]").click();
+    return page;
+  };
+  const phone = await join("phone", "Ada");
+  const desktop = await join("desktop", "Grace Hopper");
+  await wait(1000);
+  await phone.locator("#open-picker").click();
+  await phone.locator("[data-pick=glass]").click();
+  // High up, to have far to fall and break on landing.
+  await phone.mouse.move(80, 180);
+  await phone.mouse.down();
+  await phone.mouse.move(310, 200, { steps: 10 });
+  await wait(100);
+  await phone.mouse.up();
+  await wait(500);
+  await ui.shot(phone, "phone-online-glass-falling");
+  // One who joins while it falls gets it as it is.
+  const late = await join("phone", "Lin");
+  // Long enough for it to settle, and for every chunk to be checked.
+  await wait(5000);
+  await ui.shot(phone, "phone-online-glass");
+  await ui.shot(desktop, "desktop-online-glass");
+  await ui.shot(late, "late-online-glass");
+  for (const page of [phone, desktop, late]) {
+    await page.locator("#stats", { hasText: "refetched 0" }).waitFor({ timeout: 1000 });
+  }
+});
+
 uiTest("the machines that pour, heat and drain work", site, async (ui) => {
   const phone = await ui.open("phone");
   await phone.locator("[data-play=offline]:enabled").click();

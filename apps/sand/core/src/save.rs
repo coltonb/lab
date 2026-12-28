@@ -1,26 +1,20 @@
 //! The shared world as bytes, for the server to keep across restarts: a tag for
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
-//! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
+//! across, velocity down]`, and last the rigid bodies, exactly. A code is a material's id, with `LIFTED` added in a
 //! lift, or a hopper's bits in one of those, and `LEFTWARD` for what is headed
 //! left. Temperatures are in steps of 8 degrees from -100.
 //!
-//! `sand3` is the same without `LEFTWARD`, `sand2` without velocities either, and
-//! `sand1` without lifts either.
-//!
 //! The protocol's chunks look alike, but the two share no code, so that either
-//! can change alone. To change this format, write it under a new tag, and keep
-//! reading the one before: the file on the server is in it.
+//! can change alone. To change this format, write it under a new tag. Only the
+//! latest is read: the server puts any other file aside and starts afresh.
 
 use std::collections::HashSet;
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Frozen, LEFTWARD, Saved, World, is_bare, is_code};
+use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
-const SAND1: &[u8] = b"sand1";
-const SAND2: &[u8] = b"sand2";
-const SAND3: &[u8] = b"sand3";
-const SAND4: &[u8] = b"sand4";
+const SAND5: &[u8] = b"sand5";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
     (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
@@ -55,7 +49,7 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND4.to_vec();
+    let mut bytes = SAND5.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
@@ -66,68 +60,34 @@ pub fn save(world: &Frozen) -> Vec<u8> {
         }
         bytes.extend(runs);
     }
+    world.encode_bodies(&mut bytes);
     bytes
 }
 
-/// The world in a file of any format this knows, or nothing if it isn't all of
-/// one.
+/// The world in a saved file, or nothing if it isn't all of one.
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
-    // A later format gets an arm of its own here.
-    let unturned = |code| is_code(code) && code & LEFTWARD == 0;
-    if let Some(bytes) = bytes.strip_prefix(SAND4) {
-        load_chunks(bytes, moving, is_code)
-    } else if let Some(bytes) = bytes.strip_prefix(SAND3) {
-        load_chunks(bytes, moving, unturned)
-    } else if let Some(bytes) = bytes.strip_prefix(SAND2) {
-        load_chunks(bytes, still, unturned)
-    } else {
-        let unlifted = |code| unturned(code) && is_bare(code);
-        load_chunks(bytes.strip_prefix(SAND1)?, still, unlifted)
-    }
-}
-
-/// A run of a `sand4` or `sand3` file: its length and its cell.
-fn moving([length, code, heat, vx, vy]: [u8; 5]) -> (u8, Saved) {
-    let velocity = (vx.cast_signed(), vy.cast_signed());
-    let heat = unpack_heat(heat);
-    (
-        length,
-        Saved {
-            code,
-            velocity,
-            heat,
-        },
-    )
-}
-
-/// A run of an older file, where everything is at rest.
-fn still([length, code, heat]: [u8; 3]) -> (u8, Saved) {
-    moving([length, code, heat, 0, 0])
-}
-
-/// What follows the tag: runs of `N` bytes that `run` reads, with codes that
-/// `known` passes.
-fn load_chunks<const N: usize>(
-    bytes: &[u8],
-    run: fn([u8; N]) -> (u8, Saved),
-    known: impl Fn(u8) -> bool,
-) -> Option<World> {
+    let mut rest = bytes.strip_prefix(SAND5)?;
     let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
-    let (awake, mut rest) = bytes.split_at_checked(chunks)?;
+    let awake;
+    (awake, rest) = rest.split_at_checked(chunks)?;
     let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
     let mut seen = HashSet::new();
-    while let Some((&[a, b, c, d, e, f], after)) = rest.split_first_chunk::<6>() {
-        let (column, row) = (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]));
-        let (runs, after) = after.split_at_checked(u16::from_le_bytes([e, f]).into())?;
+    for _ in 0..chunks {
+        let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;
+        let (column, row) = (u16::from_le_bytes([x0, x1]), u16::from_le_bytes([y0, y1]));
+        let (runs, after) = after.split_at_checked(u16::from_le_bytes([n0, n1]).into())?;
         rest = after;
         if column >= SHARED.0 || row >= SHARED.1 || !seen.insert((column, row)) {
             return None;
         }
         let mut cells = Vec::with_capacity(CHUNK * CHUNK);
-        for &bytes in runs.as_chunks::<N>().0 {
-            let (length, saved) = run(bytes);
-            let cell = known(saved.code).then_some(saved)?;
+        for &[length, code, heat, vx, vy] in runs.as_chunks::<5>().0 {
+            let cell = is_code(code).then(|| Saved {
+                code,
+                velocity: (vx.cast_signed(), vy.cast_signed()),
+                heat: unpack_heat(heat),
+            })?;
             cells.extend(std::iter::repeat_n(cell, length.into()));
         }
         if cells.len() != CHUNK * CHUNK {
@@ -136,14 +96,15 @@ fn load_chunks<const N: usize>(
         let index = usize::from(row) * usize::from(SHARED.0) + usize::from(column);
         world.restore(column.into(), row.into(), &cells, awake[index] != 0);
     }
-    (seen.len() == chunks).then_some(world)
+    world.load_bodies(&mut rest)?;
+    rest.is_empty().then_some(world)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Saved, load, places, save};
-    use crate::map::{SHARED, shared};
-    use crate::world::{CHUNK, Frozen, HOPPER_LEFT, LEFTWARD, LIFTED, Material, World};
+    use super::{load, save};
+    use crate::map::shared;
+    use crate::world::{Frozen, LEFTWARD, LIFTED, Material, World};
 
     fn saved(world: &World) -> Vec<u8> {
         let mut frozen = Frozen::default();
@@ -156,41 +117,18 @@ mod tests {
         let mut world = shared();
         world.paint(100, 100, 0, Material::Lift);
         world.paint(100, 100, 5, Material::Water);
-        world.step();
+        world.paint(200, 100, 5, Material::Glass);
+        // Long enough for the glass to set and be on its way down.
+        for _ in 0..30 {
+            world.step();
+        }
         let bytes = saved(&world);
         let back = load(&bytes).unwrap();
-        // Materials, temperatures, velocities and what was awake.
+        assert_eq!(back.bodies(), 1);
+        // Materials, temperatures, velocities, what was awake and the bodies.
         assert!(saved(&back) == bytes);
         assert!(back.is_awake(3, 3));
         assert!(!back.is_awake(40, 20));
-    }
-
-    fn still(material: Material) -> Saved {
-        Saved {
-            code: material as u8,
-            velocity: (0, 0),
-            heat: 20.0,
-        }
-    }
-
-    /// The format of the worlds on the server, written out by hand.
-    #[test]
-    fn a_sand1_file_is_read() {
-        let mut bytes = b"sand1".to_vec();
-        bytes.extend(vec![0; usize::from(SHARED.0) * usize::from(SHARED.1)]);
-        for (column, row) in places() {
-            // 1024 cells of one kind: metal in the first chunk, else empty.
-            let material = u8::from((column, row) == (0, 0)) * 3;
-            for number in [column, row, 15] {
-                bytes.extend(number.to_le_bytes());
-            }
-            for length in [255, 255, 255, 255, 4] {
-                bytes.extend([length, material, 15]);
-            }
-        }
-        let world = load(&bytes).unwrap();
-        assert!(world.chunk(0, 0).all(|cell| cell == still(Material::Metal)));
-        assert!(world.chunk(1, 0).all(|cell| cell == still(Material::Empty)));
     }
 
     #[test]
@@ -200,28 +138,6 @@ mod tests {
         let back = load(&saved(&world)).unwrap();
         let lifted = back.chunk(3, 3).filter(|cell| cell.code & LIFTED != 0);
         assert_eq!(lifted.count(), 25);
-    }
-
-    /// The format before velocities, written out by hand.
-    #[test]
-    fn a_sand2_file_is_read() {
-        let mut bytes = b"sand2".to_vec();
-        bytes.extend(vec![0; usize::from(SHARED.0) * usize::from(SHARED.1)]);
-        for (column, row) in places() {
-            for number in [column, row, 15] {
-                bytes.extend(number.to_le_bytes());
-            }
-            // Sand in a lift.
-            for length in [255, 255, 255, 255, 4] {
-                bytes.extend([length, Material::Sand as u8 | LIFTED, 15]);
-            }
-        }
-        let world = load(&bytes).unwrap();
-        let lifted = Saved {
-            code: Material::Sand as u8 | LIFTED,
-            ..still(Material::Sand)
-        };
-        assert!(world.chunk(5, 5).all(|cell| cell == lifted));
     }
 
     /// What is in the air stays on its way.
@@ -250,21 +166,6 @@ mod tests {
         let codes = |world: &World| -> Vec<_> { world.chunk(3, 3).map(|cell| cell.code).collect() };
         assert!(codes(&world).contains(&(Material::Water as u8 | LEFTWARD)));
         assert_eq!(codes(&back), codes(&world));
-    }
-
-    /// What the version before wrote, with a hopper's bits where this one's are.
-    #[test]
-    fn a_sand3_file_keeps_its_hoppers() {
-        // Nothing in it moves, so nothing is headed anywhere.
-        let size = |chunks: u16| usize::from(chunks) * CHUNK;
-        let mut world = World::new(size(SHARED.0), size(SHARED.1));
-        world.paint(100, 100, 0, Material::HopperLeft);
-        let mut bytes = saved(&world);
-        assert_eq!(&bytes[..5], b"sand4");
-        bytes[..5].copy_from_slice(b"sand3");
-        let back = load(&bytes).unwrap();
-        let hopper = back.chunk(3, 3).filter(|cell| cell.code == HOPPER_LEFT);
-        assert_eq!(hopper.count(), 25);
     }
 
     #[test]

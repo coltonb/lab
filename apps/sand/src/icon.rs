@@ -1,7 +1,10 @@
 //! The little worlds that the build menu's icons show: each machine with sand,
 //! in the middle of three blocks by three.
 
-use sand_core::world::{BLOCK, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, Material, pixel};
+use sand_core::world::{
+    BLOCK, DARK, FACE, HOLE, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, LIGHT, Material, STRING, TRIM,
+    pixel,
+};
 
 /// An icon's cells, across and down.
 pub const SIDE: i32 = 3 * BLOCK;
@@ -19,41 +22,42 @@ const THROWN: [(i32, i32); 5] = [(7, 13), (6, 9), (8, 4), (10, 2), (13, 1)];
 const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
 
 /// The drills, too big to show as built: a pan of sand, a housing and the
-/// string under it.
+/// string under it. `o` is sand, and the rest the drill's parts: trim, light,
+/// face, dark, hole and string.
 const DRILL: [&str; 15] = [
     "...............",
     "...............",
-    "..##.......##..",
-    "..##.ooooo.##..",
-    "..##ooooooo##..",
-    "..###########..",
-    "..###########..",
-    "....#######....",
-    "....#######....",
-    "......###......",
-    "......###......",
-    "......###......",
-    "......###......",
-    "......###......",
-    "......###......",
+    "..tt.......tt..",
+    "..lf.ooooo.fd..",
+    "..lfooooooofd..",
+    "..llllllllllf..",
+    "..dtddtddtddd..",
+    "....lftttfd....",
+    "....lfthtfd....",
+    "....ddtttdd....",
+    "......sss......",
+    "......sss......",
+    "......sss......",
+    "......sss......",
+    "......sss......",
 ];
 
 const DRILL_MK2: [&str; 15] = [
     "...............",
-    "##...........##",
-    "##...ooooo...##",
-    "##.ooooooooo.##",
-    "##ooooooooooo##",
-    "###############",
-    "###############",
-    "..###########..",
-    "..###########..",
-    "....#######....",
-    "....#######....",
-    "....#######....",
-    "....#######....",
-    "....#######....",
-    "....#######....",
+    "tt...........tt",
+    "lf...ooooo...fd",
+    "lf.ooooooooo.fd",
+    "lfooooooooooofd",
+    "lllllllllllllll",
+    "dtdddtdddtdddtd",
+    "..lffftttfffd..",
+    "..lffthhhtffd..",
+    "..ddddtttdddd..",
+    "....sssssss....",
+    "....sssssss....",
+    "....sssssss....",
+    "....sssssss....",
+    "....sssssss....",
 ];
 
 /// The cells of a machine's icon, as the shader takes them. None for what isn't
@@ -87,13 +91,20 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
         Material::WaterSpout => Material::Water,
         _ => Material::Sand,
     };
+    // A cell's material, and the part of a drill that it is.
     let drawn = |x: i32, y: i32| {
         let row = drawing?.get(usize::try_from(y).ok()?)?;
-        Some(match row.as_bytes().get(usize::try_from(x).ok()?)? {
-            b'#' => machine,
-            b'o' => Material::Sand,
-            _ => Material::Empty,
-        })
+        let part = match row.as_bytes().get(usize::try_from(x).ok()?)? {
+            b'f' => FACE,
+            b'l' => LIGHT,
+            b'd' => DARK,
+            b't' => TRIM,
+            b'h' => HOLE,
+            b's' => STRING,
+            b'o' => return Some((Material::Sand, None)),
+            _ => return Some((Material::Empty, None)),
+        };
+        Some((machine, Some(part)))
     };
     let mut cells = Vec::new();
     for y in 0..SIDE {
@@ -124,12 +135,13 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
                     None => 0,
                 };
             }
-            if let Some(material) = drawn(x, y) {
-                code = material as u8;
-            }
             // A grain's own shade.
-            let shade = (x * 7 + y * 11).rem_euclid(25);
-            cells.extend(pixel(code, u8::try_from(shade).unwrap_or_default(), 20.0));
+            let mut shade = u8::try_from((x * 7 + y * 11).rem_euclid(25)).unwrap_or_default();
+            if let Some((material, part)) = drawn(x, y) {
+                code = material as u8;
+                shade = part.unwrap_or(shade);
+            }
+            cells.extend(pixel(code, shade, 20.0));
         }
     }
     Some(cells)

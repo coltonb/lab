@@ -13,6 +13,14 @@ const SETTLING: u8 = 30;
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x2000_0000;
 
+/// Which part of a drill a cell is, for the page to draw, kept as its `life`.
+pub const FACE: u8 = 0;
+pub const LIGHT: u8 = 1;
+pub const DARK: u8 = 2;
+pub const TRIM: u8 = 3;
+pub const HOLE: u8 = 4;
+pub const STRING: u8 = 5;
+
 /// What sets one mark of drill apart. The pan is whole blocks, on the grid that
 /// machines are built in, so that a lift fits in it.
 struct Mark {
@@ -58,6 +66,9 @@ impl Mark {
     /// Whether it has a cell at a place from its top left: the pan's walls and
     /// floor, a housing under them, and a foot.
     fn solid(&self, x: i32, y: i32) -> bool {
+        if !(0..self.width).contains(&x) || !(0..self.height).contains(&y) {
+            return false;
+        }
         let inset = if y < self.pan {
             return x < self.wall || x >= self.width - self.wall;
         } else if y < self.pan + 2 {
@@ -68,6 +79,29 @@ impl Mark {
             1
         };
         x >= inset && x < self.width - inset
+    }
+
+    /// The part at a place that is solid: bevelled a cell wide, lit from the
+    /// top left, with a rimmed pan, rivets and a round window in the housing.
+    fn part(&self, x: i32, y: i32) -> u8 {
+        // Twice the distance from the window's middle, to sit between cells.
+        let across = 2 * x - (self.width - 1);
+        let down = 2 * y - (self.pan + self.height - 1);
+        let out = across * across + down * down;
+        // The window's radius, in half cells.
+        let window = self.string - 1;
+        if out <= window * window / 2 {
+            HOLE
+        } else if out <= (window + 1) * (window + 1) || y == 0 || (y == self.pan + 1 && x % 4 == 2)
+        {
+            TRIM
+        } else if !self.solid(x, y - 1) || !self.solid(x - 1, y) {
+            LIGHT
+        } else if !self.solid(x + 1, y) || !self.solid(x, y + 1) {
+            DARK
+        } else {
+            FACE
+        }
     }
 
     fn shape(&self) -> impl Iterator<Item = (i32, i32)> {
@@ -233,9 +267,10 @@ impl World {
         for at in pan {
             self.fill(at, Empty);
         }
-        for at in solid {
+        for (at, (x, y)) in solid.into_iter().zip(mark.shape()) {
             self.fill(at, material);
             self.cells[at].within = Within::Nothing;
+            self.cells[at].life = mark.part(x, y);
         }
         self.rigs.push(rig);
     }
@@ -327,6 +362,7 @@ impl World {
         }
         for &at in &below {
             self.fill(at, rig.mark);
+            self.cells[at].life = STRING;
         }
         rig.length += 1;
         Some(mark.pace)

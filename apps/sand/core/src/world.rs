@@ -9,7 +9,7 @@ use std::ops::Range;
 
 pub use body::Body;
 pub(crate) use drill::Rig;
-pub use drill::richness;
+pub use drill::{DARK, FACE, HOLE, LIGHT, STRING, TRIM, richness};
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -486,7 +486,7 @@ const TABLE: [Properties; COUNT] = [
         density: 7,
         conducts: 0.5,
         starts_at: ROOM,
-        colour: [240, 140, 20],
+        colour: [190, 140, 82],
         motion: UNMOVING,
     },
     Properties {
@@ -586,7 +586,7 @@ const TABLE: [Properties; COUNT] = [
         density: 7,
         conducts: 0.5,
         starts_at: ROOM,
-        colour: [235, 200, 40],
+        colour: [150, 145, 165],
         motion: UNMOVING,
     },
 ];
@@ -1750,7 +1750,10 @@ impl World {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let at = (top + i / width) * self.width + left + i % width;
             let cell = self.cells[at];
-            *pixel = self::pixel(cell.shown(), cell.shade, self.heat[at]);
+            // A drill is drawn by its parts, where grains have shades.
+            let drill = matches!(cell.material, Material::Drill | Material::DrillMk2);
+            let shade = if drill { cell.life } else { cell.shade };
+            *pixel = self::pixel(cell.shown(), shade, self.heat[at]);
         }
     }
 }

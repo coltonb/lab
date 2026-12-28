@@ -162,6 +162,22 @@ const SAND_SPOUT: Tile = Tile {
     right: ".....",
 };
 
+/// The drills aren't tiles, being one shape each: the colours of mk I's parts
+/// and then mk II's, timber and iron with brass, in the parts' order.
+pub const DRILLS: [[u8; 3]; 10] = [
+    // Face, light, dark, trim and hole.
+    [190, 140, 82],
+    [214, 166, 100],
+    [130, 90, 54],
+    [236, 200, 110],
+    [34, 26, 24],
+    [150, 145, 165],
+    [200, 196, 214],
+    [70, 60, 90],
+    [236, 200, 110],
+    [6, 4, 10],
+];
+
 /// The machines in the atlas, a row of tiles each, in the shader's order.
 pub const MACHINES: [Material; 11] = [
     Material::Wall,

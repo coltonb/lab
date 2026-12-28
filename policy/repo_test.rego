@@ -72,8 +72,7 @@ test_triggers_that_run_as_main if {
 
 ci(needs) := {"path": ".github/workflows/ci.yml", "contents": {"jobs": {
 	"test": {},
-	"time-budget": {"needs": needs},
-	"required": {"needs": ["test", "time-budget"]},
+	"required": {"needs": needs},
 }}}
 
 test_every_job_is_waited_for if {
@@ -81,7 +80,21 @@ test_every_job_is_waited_for if {
 		with data.files as files
 }
 
-test_job_left_out_of_budget if {
+test_job_left_out_of_required if {
 	count(repo.deny) == 1 with input as [ci([])]
 		with data.files as files
+}
+
+check(job) := {"path": ".github/workflows/check.yml", "contents": {"jobs": {"test": job}}}
+
+test_quick_job if {
+	count(repo.deny) == 0 with input as [check({"runs-on": "x", "timeout-minutes": 3})]
+		with data.files as files
+}
+
+test_slow_job if {
+	every job in [{"runs-on": "x"}, {"runs-on": "x", "timeout-minutes": 10}] {
+		count(repo.deny) == 1 with input as [check(job)]
+			with data.files as files
+	}
 }

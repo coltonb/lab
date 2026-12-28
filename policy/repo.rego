@@ -132,16 +132,26 @@ has_trigger(on, trigger) if trigger in on
 
 has_trigger(on, trigger) if object.get(on, trigger, "absent") != "absent"
 
-# `required` is the only check that the ruleset asks for, and time-budget only
-# times what it waits for, so a job that either leaves out could fail or run long
-# and still merge.
+# `required` is the only check that the ruleset asks for, so a job it leaves out
+# could fail and still merge.
 deny contains msg if {
 	some document in input
 	document.path == ".github/workflows/ci.yml"
 	jobs := document.contents.jobs
 	some job, _ in jobs
-	some gate in ["required", "time-budget"]
-	not job in {gate, "required"}
-	not job in {needed | some needed in jobs[gate].needs}
-	msg := sprintf("%s: add %s to the needs of %s", [document.path, job, gate])
+	job != "required"
+	not job in {needed | some needed in jobs.required.needs}
+	msg := sprintf("%s: add %s to the needs of required", [document.path, job])
+}
+
+# The jobs that pull requests wait for. Their time limit keeps CI quick.
+checks := {".github/workflows/check.yml", ".github/workflows/ci.yml", ".github/workflows/ui.yml"}
+
+deny contains msg if {
+	some document in input
+	document.path in checks
+	some name, job in document.contents.jobs
+	job["runs-on"]
+	object.get(job, "timeout-minutes", 360) > 3
+	msg := sprintf("%s: give %s a timeout-minutes of 3 or less", [document.path, name])
 }

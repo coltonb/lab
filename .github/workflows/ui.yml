@@ -1,7 +1,7 @@
 name: ui
 
 # The browser tests, each in a job of its own, so that a new test brings its own
-# time budget. They are the tests in every module with a test/ui.ts, which needs
+# time limit. They are the tests in every module with a test/ui.ts, which needs
 # the recipes ui-build, ui-files and ui-run. No secrets: this runs on pull
 # requests.
 on:
@@ -21,7 +21,7 @@ jobs:
   # Builds what every test drives, once, and lists the tests.
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     outputs:
       tests: ${{ steps.build.outputs.tests }}
     steps:
@@ -70,7 +70,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.build.outputs.tests) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

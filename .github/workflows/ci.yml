@@ -17,11 +17,13 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The goal is CI in about five minutes. A job that runs out of time fails, which
+# blocks the merge. See policy/repo.rego for the limit.
 jobs:
   build-adonis:
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +33,7 @@ jobs:
   build-sand-server:
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +58,7 @@ jobs:
         # x86 like lab-micro, arm64 like lab.
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,7 +79,7 @@ jobs:
 
   check-pr-title:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,51 +89,14 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: .github/scripts/check-conventional-commits.sh "$PR_TITLE"
 
-  # The goal is CI in under five minutes. Some jobs wait for another, so each
-  # gets 150s, which leaves time to get runners and for `required`. A job over
-  # that blocks the merge. Re-running only failed jobs keeps the slow time, so
-  # re-run all.
-  # Only what we control counts, so not GitHub's own "Set up job" step.
-  # Each job's timeout-minutes is only for hangs: it can't go under a minute.
-  time-budget:
-    if: always()
-    needs: [build-adonis, build-sand-server, check, ui, verify-tool-installs, check-pr-title]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: read
-    steps:
-      - name: Check job durations
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUDGET: 150
-        run: |
-          jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
-          gh api "$jobs?per_page=100" --jq 'def secs: (.completed_at | fromdate) - (.started_at | fromdate);
-            .jobs[] | select(.conclusion == "success")
-            | "\(secs - ([.steps[] | select(.name == "Set up job") | secs] | add // 0)) \(.name)"' |
-            sort -rn |
-            awk -v budget="$BUDGET" '
-              { print $0 ($1 > budget ? "  <- over " budget "s" : ""); if ($1 > budget) over = 1 }
-              END { exit over }'
-
   # The only required status check. List every job above in `needs`.
   required:
     name: required
     # Without always() a failed job would skip this one, which counts as passing.
     if: always()
-    needs:
-      [
-        build-adonis,
-        build-sand-server,
-        check,
-        ui,
-        verify-tool-installs,
-        check-pr-title,
-        time-budget,
-      ]
+    needs: [build-adonis, build-sand-server, check, ui, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - name: Check job results
         env:

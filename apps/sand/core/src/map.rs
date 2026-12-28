@@ -133,9 +133,7 @@ fn grid_for((width, height): (i32, i32)) -> (i32, i32) {
 
 fn empty((across, down): (i32, i32)) -> World {
     let cells = |chunks: i32| usize::try_from(chunks * SIDE).unwrap_or_default();
-    let mut world = World::new(cells(across), cells(down));
-    world.enable_physics();
-    world
+    World::new(cells(across), cells(down))
 }
 
 /// The world that players share: all of it at once, with the surface near the

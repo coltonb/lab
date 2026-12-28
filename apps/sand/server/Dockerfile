@@ -15,6 +15,9 @@ COPY apps/sand apps/sand
 # than it, so are compiled again.
 COPY --from=cache / target/
 RUN cargo build --locked --release --package sand-server
+# The pages have to move rigid bodies just as this machine does. This is the only
+# build on ARM, so check that here.
+RUN cargo test --locked --release --quiet --package sand-core --test determinism
 # For a volume to take its owner from.
 RUN mkdir /data
 

@@ -1,7 +1,6 @@
 //! A grid of cells, each a material with a temperature. It is divided into
 //! chunks, and only those where something is going on are simulated.
 
-#[cfg_attr(not(feature = "physics"), path = "world/still.rs")]
 mod body;
 mod motion;
 
@@ -681,6 +680,7 @@ pub struct Frozen {
     velocities: Vec<(i8, i8)>,
     heat: Vec<f32>,
     awake: Vec<bool>,
+    bodies: Vec<Body>,
 }
 
 impl Frozen {
@@ -691,6 +691,11 @@ impl Frozen {
             velocity: self.velocities[at],
             heat: self.heat[at],
         })
+    }
+
+    /// The rigid bodies, as `World::encode_bodies` gives them.
+    pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
+        Body::encode_all(&self.bodies, out);
     }
 
     /// Whether a chunk was to be simulated in the next tick.
@@ -724,10 +729,7 @@ pub struct World {
     draw: u32,
     /// How many times `paint` was called since the last tick.
     pours: u16,
-    /// Whether glass is in rigid bodies. Not yet where copies of a world have
-    /// to be kept alike, as they aren't sent or saved.
-    physics: bool,
-    #[cfg_attr(not(feature = "physics"), expect(dead_code))]
+    /// The rigid bodies, which glass is in.
     bodies: Vec<Body>,
     /// Which cells are part of a body.
     owned: Vec<bool>,
@@ -773,7 +775,6 @@ impl World {
             stream: 0,
             draw: 0,
             pours: 0,
-            physics: false,
             bodies: Vec::new(),
             owned: vec![false; width * height],
             glass: Vec::new(),
@@ -781,11 +782,6 @@ impl World {
             anchor: (0, 0),
             work: Work::default(),
         }
-    }
-
-    /// Make rigid bodies of glass from now on.
-    pub fn enable_physics(&mut self) {
-        self.physics = true;
     }
 
     /// Say where in the world the top left cell is.
@@ -853,6 +849,7 @@ impl World {
             .extend(self.cells.iter().map(|cell| cell.velocity));
         frozen.heat.clone_from(&self.heat);
         frozen.awake.clone_from(&self.woken);
+        frozen.bodies.clone_from(&self.bodies);
     }
 
     /// Whether a chunk is to be simulated next tick.
@@ -1267,9 +1264,7 @@ impl World {
         }
         // After the rest, so that what is carried has also had its turn.
         self.convey();
-        if self.physics {
-            self.step_bodies();
-        }
+        self.step_bodies();
     }
 
     /// The columns and rows of a chunk.
@@ -1414,7 +1409,7 @@ impl World {
 
         match material {
             Fire | Smoke => return self.burn(at),
-            Glass if self.physics && !self.owned[at] => self.glass.push(at),
+            Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
             WaterSpout => self.pour_from(at, Water),
@@ -2266,10 +2261,9 @@ mod tests {
         assert!(world.cells.iter().any(|c| c.velocity.1 < 0));
     }
 
-    /// A grid with physics, a wall floor, and glass at each of `cells`.
+    /// A grid with a wall floor, and glass at each of `cells`.
     fn with_glass(cells: impl Iterator<Item = (usize, usize)>) -> World {
         let mut world = World::new(96, 96);
-        world.enable_physics();
         world.build((0, 92), (95, 92), Material::Wall);
         for (x, y) in cells {
             world.set(y * 96 + x, Material::Glass);
@@ -2478,14 +2472,6 @@ mod tests {
         world.put_bodies(bodies);
         run(&mut world, 100);
         assert_eq!(bounds_of_glass(&world)[3], 89);
-    }
-
-    #[test]
-    fn glass_stays_put_without_physics() {
-        let mut world = World::new(32, 32);
-        world.set(5 * 32 + 5, Material::Glass);
-        run(&mut world, 10);
-        assert_eq!(at(&world, 5, 5), Material::Glass);
     }
 
     #[test]

@@ -15,9 +15,11 @@ pub enum Scene {
     Lifts,
     /// A lot of sand and water dropped at once, then left alone.
     Drop,
+    /// Slabs of glass dropped onto a floor and each other, then left alone.
+    Glass,
 }
 
-pub const ALL: [Scene; 3] = [Scene::Pours, Scene::Lifts, Scene::Drop];
+pub const ALL: [Scene; 4] = [Scene::Pours, Scene::Lifts, Scene::Drop, Scene::Glass];
 
 /// Where the `i`th of the eight is.
 fn place(i: i32) -> i32 {
@@ -38,6 +40,7 @@ impl Scene {
             Self::Pours => "eight pours",
             Self::Lifts => "eight lifts",
             Self::Drop => "a large drop",
+            Self::Glass => "a glass pile",
         }
     }
 
@@ -46,6 +49,7 @@ impl Scene {
         match self {
             Self::Pours | Self::Lifts => 700,
             Self::Drop => 1800,
+            Self::Glass => 900,
         }
     }
 
@@ -74,6 +78,14 @@ impl Scene {
                     }
                 }
             }
+            Self::Glass => {
+                world.build((150, 500), (750, 500), Material::Wall);
+                // Forty, in eight columns.
+                for i in 0..40 {
+                    let (x, y) = (200 + (i % 8) * 60, 470 - (i / 8) * 22);
+                    world.stroke((x - 10, y), (x + 10, y), 4, Material::Glass);
+                }
+            }
         }
         world
     }
@@ -84,7 +96,7 @@ impl Scene {
         let across = match self {
             Self::Pours => 0,
             Self::Lifts => -45,
-            Self::Drop => return,
+            Self::Drop | Self::Glass => return,
         };
         if tick < POURING && tick.is_multiple_of(2) {
             for i in 0..8 {

@@ -4,6 +4,8 @@
 //! records, which are then all there is to keep. What a body does besides is up
 //! to its `Kind`, so that other things, such as a drill, can be bodies too.
 
+mod bytes;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::TAU;
 
@@ -97,6 +99,11 @@ pub struct Body {
 }
 
 impl Body {
+    /// The bodies as `World::encode_bodies` gives them.
+    pub(super) fn encode_all(bodies: &[Self], out: &mut Vec<u8>) {
+        bytes::encode(bodies, out);
+    }
+
     /// A body of the cells whose middles are `points`, in the world.
     fn new(kind: Kind, points: &[Vector]) -> Self {
         let mut body = Self {
@@ -126,7 +133,19 @@ impl Body {
             *cell -= middle;
         }
         self.at += self.turn * middle;
-        self.reach = self.cells.iter().map(|c| c.length()).fold(0.0, f32::max) + 1.0;
+        self.reach = Self::reach_of(&self.cells);
+    }
+
+    fn reach_of(cells: &[Vector]) -> f32 {
+        cells.iter().map(|c| c.length()).fold(0.0, f32::max) + 1.0
+    }
+
+    /// Where it is, and how it is moving.
+    fn motion(&self) -> [f32; 10] {
+        let (at, turn, velocity, (was, turned)) = (self.at, self.turn, self.velocity, self.was);
+        [
+            at.x, at.y, turn.re, turn.im, velocity.x, velocity.y, self.spin, was.x, was.y, turned,
+        ]
     }
 
     fn asleep(&self) -> bool {
@@ -344,6 +363,44 @@ impl World {
                 self.stamp(i);
             }
         }
+    }
+
+    /// Replace the bodies with what `encode_bodies` gave for another copy of
+    /// this world, once its cells are loaded. They are taken off `bytes`.
+    /// Nothing, and no change, if they aren't whole.
+    pub(crate) fn load_bodies(&mut self, bytes: &mut &[u8]) -> Option<()> {
+        self.bodies = bytes::decode(bytes, self.cells.len())?;
+        self.owned.fill(false);
+        for body in std::mem::take(&mut self.bodies) {
+            for &at in body.stamped.keys() {
+                self.owned[at] = true;
+            }
+            self.grain(&body.stamped);
+            self.bodies.push(body);
+        }
+        Some(())
+    }
+
+    /// What `load_bodies` takes.
+    pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
+        bytes::encode(&self.bodies, out);
+    }
+
+    /// The same for two copies of a world whose bodies are moving alike. Their
+    /// cells are in the chunks' digests.
+    pub(crate) fn digest_bodies(&self) -> u32 {
+        // FNV-1a, a word at a time.
+        let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
+        self.bodies.iter().fold(0x811c_9dc5, |hash, body| {
+            let counts = [
+                u32::from(body.setting),
+                u32::from(body.still),
+                u32::try_from(body.cells.len()).unwrap_or_default(),
+                u32::try_from(body.stamped.len()).unwrap_or_default(),
+            ];
+            let numbers = body.motion().map(f32::to_bits);
+            counts.into_iter().chain(numbers).fold(hash, mix)
+        })
     }
 
     /// How many bodies there are.

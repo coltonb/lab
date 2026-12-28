@@ -15,6 +15,8 @@ struct Cost {
     awake: usize,
     heated: usize,
     cells: usize,
+    /// Rigid bodies moving or settling, added up over every tick.
+    moving: usize,
     /// Chunks still awake at the end.
     left_awake: usize,
     /// The ticks until nothing was awake, or how many there were.
@@ -32,6 +34,7 @@ fn run(scene: Scene) -> Cost {
         cost.awake += world.awake();
         cost.heated += work.heated as usize;
         cost.cells += work.cells as usize;
+        cost.moving += world.awake_bodies();
         if world.awake() > 0 {
             cost.awake_for = tick + 1;
         }
@@ -49,6 +52,7 @@ fn limits(scene: Scene) -> Cost {
             awake: 108_800,
             heated: 0,
             cells: 41_200_000,
+            moving: 0,
             left_awake: 143,
             awake_for: 700,
         },
@@ -57,6 +61,7 @@ fn limits(scene: Scene) -> Cost {
             awake: 160_000,
             heated: 0,
             cells: 37_600_000,
+            moving: 0,
             left_awake: 317,
             awake_for: 700,
         },
@@ -65,8 +70,18 @@ fn limits(scene: Scene) -> Cost {
             awake: 33_100,
             heated: 10_800,
             cells: 5_450_000,
+            moving: 0,
             left_awake: 11,
             awake_for: 1800,
+        },
+        Scene::Glass => Cost {
+            peak_awake: 84,
+            awake: 8900,
+            heated: 0,
+            cells: 1_780_000,
+            moving: 21_200,
+            left_awake: 0,
+            awake_for: 640,
         },
     }
 }
@@ -82,6 +97,7 @@ fn busy_scenes_stay_within_their_limits() {
             && cost.awake <= most.awake
             && cost.heated <= most.heated
             && cost.cells <= most.cells
+            && cost.moving <= most.moving
             && cost.left_awake <= most.left_awake
             && cost.awake_for <= most.awake_for;
         if !within {

@@ -3,5 +3,5 @@
 
 # Hold the busy scenes to their limits, and report their times against main's.
 test:
-    cargo test --release --quiet --locked --package sand-core --test perf -- --nocapture
+    cargo test --release --quiet --locked --package sand-core --test perf --test determinism -- --nocapture
     bash compare.sh

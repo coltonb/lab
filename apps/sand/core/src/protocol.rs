@@ -19,7 +19,7 @@ use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 12;
+pub const VERSION: u8 = 13;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -335,22 +335,25 @@ fn places() -> impl Iterator<Item = (usize, usize)> {
         .flat_map(|row| (0..usize::from(SHARED.0)).map(move |column| (column, row)))
 }
 
-/// The same for the `CHECKED` chunks from the `first` in two copies of the shared
-/// world that are alike there.
+/// The same for two copies of the shared world that are alike in the `CHECKED`
+/// chunks from the `first`, and in how all their bodies move.
 #[must_use]
 pub fn digest(world: &World, first: u16) -> u32 {
     places()
         .skip(first.into())
         .take(CHECKED.into())
         // FNV-1a, a chunk at a time.
-        .fold(0x811c_9dc5, |hash, (column, row)| {
-            (hash ^ world.digest(column, row)).wrapping_mul(0x0100_0193)
+        .map(|(column, row)| world.digest(column, row))
+        .chain([world.digest_bodies()])
+        .fold(0x811c_9dc5, |hash, part| {
+            (hash ^ part).wrapping_mul(0x0100_0193)
         })
 }
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
 /// then each chunk as whether it is awake, a length, and runs of
-/// `[length, code, life, velocity across, velocity down, temperature]`.
+/// `[length, code, life, velocity across, velocity down, temperature]`. The rigid
+/// bodies come last.
 #[must_use]
 pub fn snapshot(world: &World) -> Vec<u8> {
     let mut bytes = world.tick().to_le_bytes().to_vec();
@@ -375,6 +378,7 @@ pub fn snapshot(world: &World) -> Vec<u8> {
         bytes.extend(length.to_le_bytes());
         bytes.extend(&runs);
     }
+    world.encode_bodies(&mut bytes);
     bytes
 }
 
@@ -389,6 +393,7 @@ pub fn load_snapshot(world: &mut World, mut bytes: &[u8]) -> Option<()> {
         bytes = rest;
         world.load_exact(column, row, &decode_runs(runs)?, awake != 0);
     }
+    world.load_bodies(&mut bytes)?;
     bytes.is_empty().then_some(())
 }
 
@@ -615,14 +620,20 @@ mod tests {
             world.step();
         };
         let mut world = shared();
+        // Slabs of glass, to be in the air when the copy is made.
+        for x in [870, 900, 930] {
+            world.stroke((x - 12, 440), (x + 12, 446), 3, Material::Glass);
+        }
         for _ in 0..30 {
             pour(&mut world);
         }
+        assert!(world.awake_bodies() > 0);
         let bytes = snapshot(&world);
         let mut copy = World::new(world.width(), world.height());
         load_snapshot(&mut copy, &bytes).unwrap();
         assert!(snapshot(&copy) == bytes);
-        for _ in 0..60 {
+        // Long enough for them to land, and to be weighed.
+        for _ in 0..120 {
             pour(&mut world);
             pour(&mut copy);
         }
@@ -636,9 +647,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 12);
-        assert_eq!(hello(), *b"v\x0c");
-        assert_eq!(version_of(&hello()), Some(12));
+        assert_eq!(VERSION, 13);
+        assert_eq!(hello(), *b"v\x0d");
+        assert_eq!(version_of(&hello()), Some(13));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),

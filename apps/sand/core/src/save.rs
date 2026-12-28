@@ -1,7 +1,7 @@
 //! The shared world as bytes, for the server to keep across restarts: a tag for
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
-//! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
+//! across, velocity down]`, and last the rigid bodies, exactly. A code is a material's id, with `LIFTED` added in a
 //! lift, or a hopper's bits in one of those, and `LEFTWARD` for what is headed
 //! left. Temperatures are in steps of 8 degrees from -100.
 //!
@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use crate::map::SHARED;
 use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
-const SAND4: &[u8] = b"sand4";
+const SAND5: &[u8] = b"sand5";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
     (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
@@ -49,7 +49,7 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND4.to_vec();
+    let mut bytes = SAND5.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
@@ -60,21 +60,23 @@ pub fn save(world: &Frozen) -> Vec<u8> {
         }
         bytes.extend(runs);
     }
+    world.encode_bodies(&mut bytes);
     bytes
 }
 
 /// The world in a saved file, or nothing if it isn't all of one.
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
-    let mut rest = bytes.strip_prefix(SAND4)?;
+    let mut rest = bytes.strip_prefix(SAND5)?;
     let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
     let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
     let mut seen = HashSet::new();
-    while let Some((&[a, b, c, d, e, f], after)) = rest.split_first_chunk::<6>() {
-        let (column, row) = (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]));
-        let (runs, after) = after.split_at_checked(u16::from_le_bytes([e, f]).into())?;
+    for _ in 0..chunks {
+        let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;
+        let (column, row) = (u16::from_le_bytes([x0, x1]), u16::from_le_bytes([y0, y1]));
+        let (runs, after) = after.split_at_checked(u16::from_le_bytes([n0, n1]).into())?;
         rest = after;
         if column >= SHARED.0 || row >= SHARED.1 || !seen.insert((column, row)) {
             return None;
@@ -94,7 +96,8 @@ pub fn load(bytes: &[u8]) -> Option<World> {
         let index = usize::from(row) * usize::from(SHARED.0) + usize::from(column);
         world.restore(column.into(), row.into(), &cells, awake[index] != 0);
     }
-    (seen.len() == chunks).then_some(world)
+    world.load_bodies(&mut rest)?;
+    rest.is_empty().then_some(world)
 }
 
 #[cfg(test)]
@@ -114,10 +117,15 @@ mod tests {
         let mut world = shared();
         world.paint(100, 100, 0, Material::Lift);
         world.paint(100, 100, 5, Material::Water);
-        world.step();
+        world.paint(200, 100, 5, Material::Glass);
+        // Long enough for the glass to set and be on its way down.
+        for _ in 0..30 {
+            world.step();
+        }
         let bytes = saved(&world);
         let back = load(&bytes).unwrap();
-        // Materials, temperatures, velocities and what was awake.
+        assert_eq!(back.bodies(), 1);
+        // Materials, temperatures, velocities, what was awake and the bodies.
         assert!(saved(&back) == bytes);
         assert!(back.is_awake(3, 3));
         assert!(!back.is_awake(40, 20));

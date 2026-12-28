@@ -32,8 +32,7 @@ it is TypeScript:
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
-  of glass and grains. Belts don't carry bodies and lifts don't hold them. Bodies aren't sent or saved yet, so in the shared world glass
-  stays where it is.
+  of glass and grains. Belts don't carry bodies and lifts don't hold them.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.
@@ -56,9 +55,11 @@ The page gets all of it when it joins, then runs the same simulation a little
 behind the server, so it moves as smoothly as the solo world
 ([`src/remote.rs`](src/remote.rs)). Over WebSockets, as in
 [`core/src/protocol.rs`](core/src/protocol.rs), the server says how far it has
-got and what was poured on which tick, with a digest of a few chunks each time. A
-page whose copy has another digest gets the world again. Random numbers come from
-the tick and the cell, so that a copy gets the same ones. The menu can show, over
+got and what was poured on which tick, with a digest of a few chunks, and of how
+the rigid bodies move, each time. A page whose copy has another digest gets the
+world again. Random numbers come from the tick and the cell, so that a copy gets
+the same ones, and Rapier is built to come to the same on every machine, which
+[a test](core/tests/determinism.rs) holds it to. The menu can show, over
 the world, how long a tick takes the device. One
 that can't keep up with the server leaves the shared world.
 
@@ -117,8 +118,8 @@ fraction of a degree off would never be skipped again.
 
 `just apps/sand/perf/test` runs [busy scenes](core/tests/scenes/mod.rs) and fails
 if they take more [work](core/tests/perf.rs) than their limits: chunks awake,
-cells that might have acted, chunks that heat was spread in, and ticks until
-asleep. Those are the same on every machine. They miss each cell getting slower,
+cells that might have acted, chunks that heat was spread in, rigid bodies moving,
+and ticks until asleep. Those are the same on every machine. They miss each cell getting slower,
 so it also prints how long a tick takes, here and on `main`, without failing on
 it.
 

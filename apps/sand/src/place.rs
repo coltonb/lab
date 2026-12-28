@@ -11,8 +11,14 @@ pub trait Place {
     /// Move the view by that many cells.
     fn pan(&mut self, dx: i32, dy: i32);
 
-    /// Fill a circle, at a cell of the view.
-    fn paint(&mut self, x: i32, y: i32, radius: u8, material: Material) -> Option<Vec<u8>>;
+    /// Pour along the line from one cell of the view to another.
+    fn paint(
+        &mut self,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: u8,
+        material: Material,
+    ) -> Option<Vec<u8>>;
 
     /// Work every block from one cell of the view to another.
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>>;

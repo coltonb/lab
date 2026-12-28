@@ -279,10 +279,10 @@ impl Place for Remote {
 
     fn receive(&mut self, message: &[u8]) -> bool {
         let first = self.version.is_none();
-        // A server from before there were versions doesn't say, and speaks 1.
+        // What doesn't start by saying its version speaks none of ours.
         let version = *self
             .version
-            .get_or_insert_with(|| version_of(message).unwrap_or(1));
+            .get_or_insert_with(|| version_of(message).unwrap_or_default());
         if version != VERSION {
             return first;
         }

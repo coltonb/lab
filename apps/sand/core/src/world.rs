@@ -564,11 +564,6 @@ pub fn is_code(code: u8) -> bool {
         .is_some_and(|material| code & LEFTWARD == 0 || material.moves())
 }
 
-/// Whether a code is of a cell that is in nothing.
-pub(crate) fn is_bare(code: u8) -> bool {
-    code & WITHIN == 0
-}
-
 /// The material in a code, what it is in, and whether it is headed left.
 fn unpack(code: u8) -> (Material, Within, bool) {
     let material = Material::from_id(code & !(WITHIN | LEFTWARD)).unwrap_or(Empty);

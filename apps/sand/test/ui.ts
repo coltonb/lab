@@ -22,9 +22,7 @@ function serve(ui: Ui) {
   });
 }
 
-uiTest("the sandbox works offline and online", site, async (ui) => {
-  serve(ui);
-
+uiTest("the tools and menus work offline", site, async (ui) => {
   const phone = await ui.open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await ui.shot(phone, "phone-start");
@@ -160,6 +158,15 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await phone.locator("#menu [data-close]").click();
   await phone.locator("#stats", { hasText: "tick" }).waitFor();
   await ui.shot(phone, "phone-stats");
+});
+
+uiTest("the shared world shows what others do, and resyncs", site, async (ui) => {
+  serve(ui);
+  const phone = await ui.open("phone");
+  await phone.locator("[data-play=offline]:enabled").click();
+  // Something to pour, for the other player to see.
+  await phone.locator("#open-picker").click();
+  await phone.locator("[data-pick=metal]").click();
   await phone.locator("#open-menu").click();
   // Keep hold of the connection, to drop it later.
   await phone.evaluate(() => {

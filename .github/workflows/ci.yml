@@ -42,6 +42,10 @@ jobs:
   check:
     uses: ./.github/workflows/check.yml
 
+  # The browser tests: see ui.yml.
+  ui:
+    uses: ./.github/workflows/ui.yml
+
   # Installs every tool from scratch, so that its checksum and build attestation
   # are checked here even where an agent session cannot check the attestation.
   verify-tool-installs:
@@ -89,7 +93,7 @@ jobs:
   # Each job's timeout-minutes is only for hangs: it can't go under a minute.
   time-budget:
     if: always()
-    needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
+    needs: [build-adonis, build-sand-server, check, ui, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -114,7 +118,15 @@ jobs:
     # Without always() a failed job would skip this one, which counts as passing.
     if: always()
     needs:
-      [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title, time-budget]
+      [
+        build-adonis,
+        build-sand-server,
+        check,
+        ui,
+        verify-tool-installs,
+        check-pr-title,
+        time-budget,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

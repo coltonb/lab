@@ -1,19 +1,29 @@
 name: ui
 
-# The browser tests, which are too slow for `just check`. Nightly, so that they
-# block nothing.
+# The browser tests, each in a job of its own, so that a new test brings its own
+# time budget. They are the tests in every module with a test/ui.ts, which needs
+# the recipes ui-build, ui-files and ui-run. No secrets: this runs on pull
+# requests.
 on:
-  schedule:
-    - cron: "23 7 * * *"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer run of a ref cancels the older one. Called from another workflow,
+# github.workflow is the caller's name, so this group is not the caller's.
+concurrency:
+  group: ui-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  ui:
+  # Builds what every test drives, once, and lists the tests.
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    outputs:
+      tests: ${{ steps.build.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,22 +31,67 @@ jobs:
       - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:
-          name: ui
-      # Every module with a `ui` recipe, even after one fails.
-      - name: Run
+          name: ui-build
+      - id: build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
         run: |
-          failed=0
+          tests='[]'
+          files=()
           modules=$(just modules)
           for module in $modules; do
-            if just --justfile "$module/justfile" --summary | grep -qw ui; then
-              just "$module/ui" || failed=1
-            fi
+            [ -f "$module/test/ui.ts" ] || continue
+            just "$module/ui-build"
+            read -ra built <<<"$(just "$module/ui-files")"
+            files+=("${built[@]}")
+            list=$(mktemp)
+            UI_LIST="$list" pnpm --dir "$module" run test:ui
+            # A module that lists no test would pass with nothing run.
+            [ -s "$list" ]
+            tests=$(jq -Rnc --argjson tests "$tests" --arg module "$module" \
+              '$tests + [inputs | {module: $module, test: .}]' < "$list")
           done
-          exit "$failed"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          # tar keeps the server executable, which an artifact would not.
+          tar -cf ui.tar "${files[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-build
+          path: ui.tar
+          retention-days: 1
+          overwrite: true
+
+  test:
+    needs: build
+    name: test (${{ matrix.module }}, ${{ matrix.test }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
+      - uses: ./.github/actions/check-cache
+        with:
+          name: ui-test
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-build
+      - name: Run
+        env:
+          MODULE: ${{ matrix.module }}
+          UI_TEST: ${{ matrix.test }}
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tar -xf ui.tar
+          just "$MODULE/ui-run"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots
-          path: apps/*/screenshots
+          name: screenshots-${{ strategy.job-index }}
+          path: ${{ matrix.module }}/screenshots
+          overwrite: true

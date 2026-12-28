@@ -5,10 +5,21 @@ test:
     pnpm run build
 
 # Drive the built site in a browser, and leave screenshots in screenshots/. Too
-# slow for `just check`, so CI runs it nightly, not on pull requests.
-ui:
+# slow for `just check`: CI runs it on pull requests, a job to each test.
+ui: ui-build ui-run
+
+# What the browser tests drive.
+ui-build:
     pnpm install --frozen-lockfile --reporter=silent
     pnpm run build
+
+# What ui-build writes that the tests need, from the repo's root.
+@ui-files:
+    echo apps/github-pages/dist
+
+# The browser tests, on an earlier ui-build.
+ui-run:
+    pnpm install --frozen-lockfile --reporter=silent
     # The browser that goes with the pinned Playwright. Quick once it is there.
-    pnpm --filter ui-test exec playwright install chromium
+    pnpm --filter ui-test exec playwright install --only-shell chromium
     pnpm run test:ui

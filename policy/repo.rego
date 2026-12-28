@@ -131,3 +131,17 @@ has_trigger(on, trigger) if on == trigger
 has_trigger(on, trigger) if trigger in on
 
 has_trigger(on, trigger) if object.get(on, trigger, "absent") != "absent"
+
+# `required` is the only check that the ruleset asks for, and time-budget only
+# times what it waits for, so a job that either leaves out could fail or run long
+# and still merge.
+deny contains msg if {
+	some document in input
+	document.path == ".github/workflows/ci.yml"
+	jobs := document.contents.jobs
+	some job, _ in jobs
+	some gate in ["required", "time-budget"]
+	not job in {gate, "required"}
+	not job in {needed | some needed in jobs[gate].needs}
+	msg := sprintf("%s: add %s to the needs of %s", [document.path, job, gate])
+}

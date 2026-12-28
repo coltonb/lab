@@ -1,4 +1,4 @@
-# Tools the VMs need. After a change, update both checksum files (see AGENTS.md).
+# Tools the VMs need. After a change, update both checksum files (see ../../aqua.yaml).
 checksum:
   enabled: true
   require_checksum: true

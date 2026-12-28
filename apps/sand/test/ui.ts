@@ -167,7 +167,7 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   await desktop.locator("#name").fill("Grace Hopper");
   await desktop.locator("#name").press("Enter");
   await desktop.locator("#mode", { hasText: "Online" }).waitFor();
-  // For the first chunks to arrive.
+  // For the world to arrive.
   await wait(1000);
   // Open sky on the desktop, around where the phone pours.
   const sky = { x: 440, y: 100, width: 400, height: 300 };

@@ -45,7 +45,7 @@ pub const WORLD: u8 = b'w';
 const UPDATE: u8 = b'u';
 const POUR: u8 = b'p';
 const DIGEST: u8 = b'd';
-/// How many chunks one digest covers. All of them have had a turn in 32 updates.
+/// How many chunks one digest covers. They take turns.
 pub const CHECKED: u16 = 64;
 
 /// The server's first message.

@@ -1,5 +1,6 @@
-//! A falling-sand toy with heat, in an endless world. `world` and `map` are the
-//! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
+//! A falling-sand toy with heat, alone in an endless world or in a shared one.
+//! `sand_core` is the simulation, in plain Rust, and `screen` draws it. This is
+//! what the page sees.
 
 mod art;
 mod icon;
@@ -267,7 +268,7 @@ impl Sandbox {
         self.place().ticks()
     }
 
-    /// Where the view is, and how much of the grid is being simulated.
+    /// Short lines about the world on show, for the stats over it.
     #[must_use]
     pub fn status(&self) -> String {
         self.place().status()

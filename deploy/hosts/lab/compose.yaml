@@ -1,4 +1,4 @@
-# Apps on lab. See deploy/README.md to add one.
+# Apps on lab. See docs/runbooks/add-app.md to add one.
 name: lab-apps
 
 services:

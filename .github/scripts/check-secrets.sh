@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Check committed secrets: bash check-secrets.sh [file...]
 # Without arguments, checks every file.
-# Prints file names only, never their contents, because logs are public. This
-# runs after a push, so anything it catches is already public: revoke it.
+# Prints file names only, never their contents, because logs are public. Anything
+# that CI catches has been pushed, so is already public: revoke it.
 set -euo pipefail
 
 failed=0

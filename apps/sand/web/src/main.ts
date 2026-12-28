@@ -292,7 +292,7 @@ async function main() {
       online.leave();
       toast("This device can't keep up with the shared world. You are back in your own.", 0);
     }
-    // The shared world, to ask for again.
+    // What the shared world has to say unasked, such as to send it again.
     for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat), building());
     players.show(sandbox.others(), view);

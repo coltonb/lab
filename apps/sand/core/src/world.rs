@@ -11,8 +11,9 @@ const ROOM: f32 = 20.0;
 pub const CHUNK: usize = 32;
 /// A chunk stays awake while a temperature in it changes this much in a tick.
 const STILL: f32 = 0.05;
-/// The share of its difference from the room that everything loses in a tick, as
-/// if to the ground behind, so that heat doesn't stay forever.
+/// The share of its difference from the room that a cell loses in a tick, as if
+/// to the ground behind, so that heat doesn't stay forever. Empty cells lose
+/// more, and lava none.
 const SEEPS: f32 = 0.001;
 /// Hotter or colder than this, a chunk stays awake until it has lost the heat.
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
@@ -552,7 +553,7 @@ pub struct World {
     /// next. See `random`.
     stream: u32,
     draw: u32,
-    /// How many times `paint` was called since the last tick.
+    /// How many pours, of either kind, there have been since the last tick.
     pours: u16,
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),

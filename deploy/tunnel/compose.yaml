@@ -1,4 +1,4 @@
-# cloudflared only, on both boxes. It is its own compose project so that app
+# cloudflared only, on every box. It is its own compose project so that app
 # deploys never touch it.
 name: lab-tunnel
 

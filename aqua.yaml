@@ -1,6 +1,7 @@
 # Tools for development and CI. The VMs install only the imported ones.
 #
-# Install (Linux; on macOS, `brew install aqua`, then only the last two commands):
+# Install (Linux; on macOS, `brew install aqua`, put the same two directories
+# under aqua and Cargo on PATH, then run the last three commands):
 #   bash deploy/agent/install-aqua.sh ~/.local/bin
 #   export PATH="$HOME/.local/bin:$(~/.local/bin/aqua root-dir)/bin:$HOME/.cargo/bin:$PATH"
 #   aqua install

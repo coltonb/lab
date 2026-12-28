@@ -18,8 +18,7 @@ const FASTEST: i8 = 3 * CELL;
 const HARD: i8 = 24;
 /// The least speed worth bouncing with.
 const BOUNCE: i8 = 8;
-/// How much slower, or faster, than the others a lift may throw a cell to
-/// either side.
+/// The least and most speed to either side that a lift throws a cell with.
 const SPREAD: (i8, i8) = (2, 6);
 
 /// How a material flies and lands.

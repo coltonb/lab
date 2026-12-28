@@ -22,7 +22,8 @@ resource "oci_core_route_table" "public" {
   }
 }
 
-# Outbound only. Web traffic arrives through Cloudflare Tunnel.
+# No inbound ports, except SSH from admin_ssh_cidr if set. Web traffic arrives
+# through Cloudflare Tunnel.
 resource "oci_core_security_list" "lab" {
   compartment_id = var.compartment_ocid
   vcn_id         = oci_core_vcn.lab.id

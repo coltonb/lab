@@ -1,4 +1,4 @@
-# Zone-wide rules. Each VM's tunnel and DNS are in its own file.
+# Zone-wide rules. The VMs' tunnels and DNS are in nodes.tf.
 
 # Challenges automated clients across the whole zone, including the SSH
 # hostnames. Check SSH through cloudflared after applying.

@@ -5,7 +5,7 @@ mod motion;
 
 use std::ops::Range;
 
-use motion::{Motion, UNMOVING};
+use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
 const ROOM: f32 = 20.0;
@@ -31,8 +31,15 @@ const SEED: u32 = 0x9e37_79b9;
 pub const BLOCK: i32 = 5;
 /// Added to a material's id where the cell is in a lift.
 pub const LIFTED: u8 = 0x80;
-/// Added where what is loose, or a gas, is headed left.
-pub const LEFTWARD: u8 = 0x40;
+/// Added where it is in a hopper that throws to the left.
+pub const HOPPER_LEFT: u8 = 0x40;
+/// And to the right.
+pub const HOPPER_RIGHT: u8 = 0xc0;
+/// The bits of a code that say what the cell is in, apart from its material.
+const WITHIN: u8 = 0xc0;
+/// Added where what is loose, or a gas, is headed left. It leaves the ids the
+/// five bits below it.
+pub const LEFTWARD: u8 = 0x20;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -63,11 +70,14 @@ pub enum Material {
     BeltRight = 19,
     /// Never in a cell either: it takes machines down.
     Deconstruct = 20,
+    /// Never in a cell, like `Lift`: a lift that throws what leaves its top.
+    HopperLeft = 21,
+    HopperRight = 22,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Deconstruct, Empty, Fire, Glass, Ice, Lava, Lift, Metal, Oil, Plant,
-    Powder, Sand, Smoke, Steam, Stone, Wall, Water, Wood,
+    Acid, BeltLeft, BeltRight, Deconstruct, Empty, Fire, Glass, HopperLeft, HopperRight, Ice, Lava,
+    Lift, Metal, Oil, Plant, Powder, Sand, Smoke, Steam, Stone, Wall, Water, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,7 +106,9 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 21;
+const COUNT: usize = 23;
+// A code has no room for more.
+const _: () = assert!(COUNT <= LEFTWARD as usize);
 
 /// Each material at the index of its id.
 const TABLE: [Properties; COUNT] = [
@@ -190,7 +202,7 @@ const TABLE: [Properties; COUNT] = [
         colour: [220, 190, 110],
         // It thuds, and barely slides.
         motion: Motion {
-            throw: 40,
+            throw: 20,
             scatter: 3,
             bounce: 2,
             friction: 3,
@@ -206,7 +218,7 @@ const TABLE: [Properties; COUNT] = [
         colour: [90, 90, 90],
         // Light and dusty.
         motion: Motion {
-            throw: 44,
+            throw: 22,
             scatter: 8,
             bounce: 3,
             friction: 2,
@@ -222,7 +234,7 @@ const TABLE: [Properties; COUNT] = [
         colour: [50, 110, 220],
         // Splashes, and skims along.
         motion: Motion {
-            throw: 40,
+            throw: 20,
             scatter: 8,
             bounce: 4,
             friction: 2,
@@ -237,7 +249,7 @@ const TABLE: [Properties; COUNT] = [
         starts_at: ROOM,
         colour: [110, 80, 40],
         motion: Motion {
-            throw: 40,
+            throw: 20,
             scatter: 8,
             bounce: 3,
             friction: 2,
@@ -252,7 +264,7 @@ const TABLE: [Properties; COUNT] = [
         starts_at: ROOM,
         colour: [150, 240, 60],
         motion: Motion {
-            throw: 40,
+            throw: 20,
             scatter: 8,
             bounce: 4,
             friction: 2,
@@ -268,7 +280,7 @@ const TABLE: [Properties; COUNT] = [
         colour: [250, 100, 20],
         // Thick: thrown less far, and it stays where it lands.
         motion: Motion {
-            throw: 28,
+            throw: 14,
             scatter: 0,
             bounce: 0,
             friction: 16,
@@ -342,6 +354,26 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.0,
         starts_at: ROOM,
         colour: [220, 60, 60],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: HopperLeft,
+        name: Some("hopper-left"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [80, 125, 165],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: HopperRight,
+        name: Some("hopper-right"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [105, 145, 85],
         motion: UNMOVING,
     },
 ];
@@ -421,22 +453,30 @@ impl Material {
     }
 
     fn is_machine(self) -> bool {
-        matches!(self, Wall | Lift | BeltLeft | BeltRight)
+        matches!(
+            self,
+            Wall | Lift | BeltLeft | BeltRight | HopperLeft | HopperRight
+        )
     }
 }
 
-/// Whether a byte is a material's id, with or without `LIFTED`, or for what
-/// moves `LEFTWARD`.
+/// Whether a byte is a material's id, with or without what the cell is in, or
+/// for what moves `LEFTWARD`.
 #[must_use]
 pub fn is_code(code: u8) -> bool {
-    Material::from_id(code & !(LIFTED | LEFTWARD))
+    Material::from_id(code & !(WITHIN | LEFTWARD))
         .is_some_and(|material| code & LEFTWARD == 0 || material.moves())
 }
 
-/// The material in a code, whether it is in a lift, and whether headed left.
-fn unpack(code: u8) -> (Material, bool, bool) {
-    let material = Material::from_id(code & !(LIFTED | LEFTWARD)).unwrap_or(Empty);
-    (material, code & LIFTED != 0, code & LEFTWARD != 0)
+/// Whether a code is of a cell that is in nothing.
+pub(crate) fn is_bare(code: u8) -> bool {
+    code & WITHIN == 0
+}
+
+/// The material in a code, what it is in, and whether it is headed left.
+fn unpack(code: u8) -> (Material, Within, bool) {
+    let material = Material::from_id(code & !(WITHIN | LEFTWARD)).unwrap_or(Empty);
+    (material, Within::of(code & WITHIN), code & LEFTWARD != 0)
 }
 
 #[derive(Clone, Copy)]
@@ -448,8 +488,9 @@ struct Cell {
     shade: u8,
     /// The tick this cell last moved in, so that it moves once a tick.
     moved: u32,
-    /// Whether this place is in a lift. It stays when what is in it moves.
-    lift: bool,
+    /// Whether this place is in a lift or a hopper. It stays when what is in it
+    /// moves.
+    within: Within,
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
@@ -459,9 +500,9 @@ struct Cell {
 }
 
 impl Cell {
-    /// The material, and whether in a lift: what there is to see.
+    /// The material, and what it is in: what there is to see.
     fn shown(self) -> u8 {
-        self.material as u8 | if self.lift { LIFTED } else { 0 }
+        self.material as u8 | self.within.code()
     }
 
     /// `shown`, and which way it is headed: what there is to keep.
@@ -475,7 +516,7 @@ const NOTHING: Cell = Cell {
     life: 0,
     shade: 0,
     moved: 0,
-    lift: false,
+    within: Within::Nothing,
     velocity: (0, 0),
     leftward: false,
 };
@@ -483,8 +524,8 @@ const NOTHING: Cell = Cell {
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` added in a lift, and `LEFTWARD` for
-    /// what is headed left.
+    /// The material's id, with `LIFTED` or a hopper's bits added, and
+    /// `LEFTWARD` for what is headed left.
     pub code: u8,
     /// Ticks left, for fire and smoke.
     pub life: u8,
@@ -722,7 +763,7 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.lift, cell.leftward) = unpack(exact.code);
+            (cell.material, cell.within, cell.leftward) = unpack(exact.code);
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
         }
@@ -747,9 +788,9 @@ impl World {
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, lift, leftward) = unpack(saved.code);
+            let (material, within, leftward) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
-            self.cells[at].lift = lift;
+            self.cells[at].within = within;
             self.cells[at].leftward = leftward;
             self.cells[at].velocity = saved.velocity;
             self.heat[at] = saved.heat;
@@ -817,7 +858,7 @@ impl World {
         self.wake(at);
         let old = self.cells[at];
         self.cells[at] = self.fresh(material);
-        self.cells[at].lift = old.lift;
+        self.cells[at].within = old.within;
         // What turns into something else goes on the way it was headed.
         if old.material.moves() && material.moves() {
             self.cells[at].leftward = old.leftward;
@@ -842,7 +883,7 @@ impl World {
                 _ => 0,
             },
             moved: self.tick,
-            lift: false,
+            within: Within::Nothing,
             velocity: (0, 0),
             leftward: material.moves() && way & 1 != 0,
         }
@@ -964,26 +1005,57 @@ impl World {
     }
 
     /// Put a machine in place of the block that a cell is in, or with
-    /// `Deconstruct` take away what machines are there. A lift keeps what is
-    /// loose, to lift it. Building what is there already changes nothing.
+    /// `Deconstruct` take away what machines are there. A lift or a hopper keeps
+    /// what is loose, to lift it. Building what is there already changes nothing.
+    ///
+    /// A hopper is only ever at the top: under a lift it is built as more lift,
+    /// and a lift built on a hopper takes its place.
     fn build_block(&mut self, draws: u32, x: i32, y: i32, what: Material) {
+        let mut within = match what {
+            Lift => Within::Lift,
+            HopperLeft => Within::HopperLeft,
+            HopperRight => Within::HopperRight,
+            _ => Within::Nothing,
+        };
+        if matches!(within, Within::HopperLeft | Within::HopperRight)
+            && self.within(x, y - BLOCK) != Within::Nothing
+        {
+            within = Within::Lift;
+        }
         for at in self.block(x, y) {
             let cell = self.cells[at];
-            let (new, lift) = match what {
-                Lift => ((cell.material.kind() == Kind::Solid).then_some(Empty), true),
-                Deconstruct => (cell.material.is_machine().then_some(Empty), false),
-                _ => ((cell.material != what).then_some(what), false),
+            let new = match what {
+                Deconstruct => cell.material.is_machine().then_some(Empty),
+                _ if within != Within::Nothing => {
+                    (cell.material.kind() == Kind::Solid).then_some(Empty)
+                }
+                _ => (cell.material != what).then_some(what),
             };
             if let Some(new) = new {
                 self.draw_for(at, draws);
                 self.set(at, new);
                 self.heat[at] = new.starts_at();
             }
-            if cell.lift != lift {
-                self.cells[at].lift = lift;
+            if cell.within != within {
+                self.cells[at].within = within;
                 self.wake(at);
             }
         }
+        let below = self.within(x, y + BLOCK);
+        if within != Within::Nothing && !matches!(below, Within::Nothing | Within::Lift) {
+            for at in self.block(x, y + BLOCK) {
+                self.cells[at].within = Within::Lift;
+                self.wake(at);
+            }
+        }
+    }
+
+    /// What the block that a cell is in is part of, going by its first cell on
+    /// the grid.
+    fn within(&self, x: i32, y: i32) -> Within {
+        self.block(x, y)
+            .next()
+            .map_or(Within::Nothing, |at| self.cells[at].within)
     }
 
     pub fn step(&mut self) {
@@ -1255,9 +1327,9 @@ impl World {
 
     /// Change what is in two places round, leaving the lifts where they are.
     fn swap(&mut self, at: usize, to: usize) {
-        let lifts = (self.cells[at].lift, self.cells[to].lift);
+        let lifts = (self.cells[at].within, self.cells[to].within);
         self.cells.swap(at, to);
-        (self.cells[at].lift, self.cells[to].lift) = lifts;
+        (self.cells[at].within, self.cells[to].within) = lifts;
         self.heat.swap(at, to);
         self.cells[to].moved = self.tick;
         self.wake(at);
@@ -1287,6 +1359,7 @@ pub fn pixel(code: u8, shade: u8, temperature: f32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::Material::{Empty, Fire, Glass, Sand, Steam, Stone, Wall, Water, Wood};
+    use super::motion::Within;
     use super::{Material, World};
 
     /// A world with one cell of each, stacked at the top of a column.
@@ -1349,6 +1422,8 @@ mod tests {
             Material::BeltLeft,
             Material::BeltRight,
             Material::Deconstruct,
+            Material::HopperLeft,
+            Material::HopperRight,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1559,7 +1634,14 @@ mod tests {
         // It comes to rest, none of it left on top.
         settle(&mut world);
         assert!((0..25).all(|x| at(&world, x, 9) != Sand || !(10..15).contains(&x)));
-        assert_eq!(world.cells.iter().filter(|c| c.lift).count(), 100);
+        assert_eq!(
+            world
+                .cells
+                .iter()
+                .filter(|c| c.within == Within::Lift)
+                .count(),
+            100
+        );
     }
 
     #[test]
@@ -1615,7 +1697,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lift_throws_sand_well_above_it_and_off_to_the_sides() {
+    fn a_lift_throws_sand_a_little_way_above_it_and_off_to_the_sides() {
         let mut world = World::new(80, 100);
         world.paint(40, 95, 0, Material::Lift);
         world.paint(40, 90, 0, Material::Lift);
@@ -1626,11 +1708,47 @@ mod tests {
             world.step();
             highest = highest.min(top(&world, Sand).unwrap());
         }
-        // The lift's top is row 90, and it throws about fifty cells.
-        assert!((30..50).contains(&highest), "{highest}");
+        // The lift's top is row 90, and it throws about a dozen cells.
+        assert!((70..84).contains(&highest), "{highest}");
         settle(&mut world);
         assert!((0..80).filter(|&x| at(&world, x, 99) == Sand).count() > 0);
         assert_eq!(count(&world, Sand), 2);
+    }
+
+    #[test]
+    fn a_hopper_throws_sand_the_way_it_faces() {
+        for (hopper, left) in [(Material::HopperLeft, true), (Material::HopperRight, false)] {
+            let mut world = World::new(160, 100);
+            world.paint(80, 95, 0, Material::Lift);
+            world.paint(80, 90, 0, hopper);
+            for x in 80..85 {
+                world.set(99 * 160 + x, Sand);
+            }
+            settle(&mut world);
+            let landed = (0..160).filter(|&x| at(&world, x, 99) == Sand);
+            assert!(landed.clone().count() > 0);
+            for x in landed {
+                assert_eq!(x < 80, left, "{x}");
+                assert!(x.abs_diff(82) > 20, "{x}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hopper_is_only_at_the_top_of_a_lift() {
+        let mut world = World::new(20, 20);
+        let hopper = |world: &World, y: usize| world.cells[y * 20 + 2].within;
+        world.build((2, 12), (2, 12), Material::HopperLeft);
+        // Building the lift up from it takes the hopper with it.
+        world.build((2, 7), (2, 7), Material::Lift);
+        assert_eq!(hopper(&world, 12), Within::Lift);
+        world.build((2, 7), (2, 7), Material::HopperRight);
+        assert_eq!(hopper(&world, 7), Within::HopperRight);
+        // And under the lift there is no room for another.
+        world.build((2, 12), (2, 12), Material::HopperRight);
+        assert_eq!(hopper(&world, 12), Within::Lift);
+        world.build((2, 7), (2, 7), Material::Deconstruct);
+        assert_eq!(hopper(&world, 7), Within::Nothing);
     }
 
     #[test]

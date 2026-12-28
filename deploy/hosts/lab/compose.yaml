@@ -54,7 +54,7 @@ services:
 
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
-    image: ghcr.io/coltonb/sand-server:95e527fcc32552a1fa35ab3ba561c928c0d50a6e@sha256:d63373556ae461851d396b3df27ec29afda1664413ce7602af6a614c9633669a
+    image: ghcr.io/coltonb/sand-server:321be37a334aed09dcadc2aad261399dad061351@sha256:23faf62470e1963786b05a205c536b431840ab072b1877f14eb971dbbdfae9ae
     environment:
       SAND_ORIGIN: https://lab-pages.coltonb.net
       # The shared world. Change the number to start a new one.

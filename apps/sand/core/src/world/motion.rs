@@ -4,7 +4,7 @@
 //! whole numbers, so that every copy of a world gets the same.
 
 use super::Material::{BeltLeft, BeltRight, Lava};
-use super::{CHUNK, Kind, Material, World};
+use super::{CHUNK, HOPPER_LEFT, HOPPER_RIGHT, Kind, LIFTED, Material, World};
 
 /// Speeds are in these parts of a cell a tick. A cell moves the whole cells of
 /// its speed, and one more by chance for what is left over.
@@ -21,11 +21,14 @@ const BOUNCE: i8 = 8;
 /// How much slower, or faster, than the others a lift may throw a cell to
 /// either side.
 const SPREAD: (i8, i8) = (2, 6);
+/// How much faster across than up a hopper may throw a cell.
+const SCATTERED: u32 = 5;
 
 /// How a material flies and lands.
 #[derive(Clone, Copy)]
 pub(super) struct Motion {
-    /// How fast a lift throws it up. It rises about `throw² / 32` cells.
+    /// How fast a lift throws it up, and a hopper both up and across. It rises
+    /// about `throw² / 32` cells.
     pub throw: i8,
     /// The share of a hard landing's speed, in sixteenths, that may turn
     /// sideways.
@@ -44,6 +47,37 @@ pub(super) const UNMOVING: Motion = Motion {
     friction: 0,
 };
 
+/// What machine a place is in, if it is one that what is loose goes up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Within {
+    Nothing,
+    Lift,
+    HopperLeft,
+    HopperRight,
+}
+
+impl Within {
+    /// The bits it adds to a cell's code.
+    pub(super) fn code(self) -> u8 {
+        match self {
+            Self::Nothing => 0,
+            Self::Lift => LIFTED,
+            Self::HopperLeft => HOPPER_LEFT,
+            Self::HopperRight => HOPPER_RIGHT,
+        }
+    }
+
+    /// The one that adds those bits.
+    pub(super) fn of(bits: u8) -> Self {
+        match bits {
+            LIFTED => Self::Lift,
+            HOPPER_LEFT => Self::HopperLeft,
+            HOPPER_RIGHT => Self::HopperRight,
+            _ => Self::Nothing,
+        }
+    }
+}
+
 /// What a cell is on, which is what decides how its velocity changes.
 #[derive(Clone, Copy, PartialEq)]
 enum On {
@@ -51,6 +85,8 @@ enum On {
     Air,
     /// A lift, just below.
     Lift,
+    /// A hopper, just below, and which way it throws.
+    Hopper(i8),
     Belt,
     /// Anything else that holds it up, the edge of the grid included.
     Ground,
@@ -86,7 +122,7 @@ impl World {
         if !loose(material) {
             return;
         }
-        if self.cells[at].lift {
+        if self.cells[at].within != Within::Nothing {
             self.cells[at].velocity = (0, 0);
             self.rise(at);
             return;
@@ -96,7 +132,8 @@ impl World {
         // Gravity, on what already has a way to fall.
         let fallen = vy.saturating_add(GRAVITY).min(FASTEST);
         let velocity = match on {
-            On::Lift => self.launch(at),
+            On::Lift => self.launch(at, None),
+            On::Hopper(way) => self.launch(at, Some(way)),
             // Lava is too thick to fall fast, unless it is thrown.
             On::Air if (vx, vy) == (0, 0) => (0, if material == Lava { 0 } else { CELL }),
             // What is settled on a belt is for `convey` to move.
@@ -116,7 +153,7 @@ impl World {
         if velocity != (0, 0) {
             let (dx, dy) = (self.cells_of(velocity.0), self.cells_of(velocity.1));
             self.travel(at, dx, dy);
-        } else if on == On::Lift {
+        } else if matches!(on, On::Lift | On::Hopper(_)) {
             self.walk_off(at);
         } else {
             self.flow(at);
@@ -129,8 +166,12 @@ impl World {
             return On::Ground;
         };
         let cell = self.cells[below];
-        if cell.lift {
+        if cell.within == Within::Lift {
             On::Lift
+        } else if cell.within == Within::HopperLeft {
+            On::Hopper(-1)
+        } else if cell.within == Within::HopperRight {
+            On::Hopper(1)
         } else if matches!(cell.material, BeltLeft | BeltRight) {
             On::Belt
         } else if self.gives_way(below, self.cells[at].material)
@@ -220,9 +261,10 @@ impl World {
         }
     }
 
-    /// The velocity a lift throws the cell just above it with: up and to the
-    /// side it is headed, or nothing if there is no room.
-    fn launch(&mut self, at: usize) -> (i8, i8) {
+    /// The velocity to throw the cell just above a lift with, up and a little to
+    /// the side it is headed, or above a hopper, aslant the `way` it faces.
+    /// Nothing if there is no room.
+    fn launch(&mut self, at: usize, way: Option<i8>) -> (i8, i8) {
         let material = self.cells[at].material;
         let room = self
             .offset(at, 0, -1)
@@ -230,16 +272,23 @@ impl World {
         if !room {
             return (0, 0);
         }
-        let (least, most) = SPREAD;
-        // The range is a few, so the remainder fits.
-        let range = u32::from((most - least + 1).unsigned_abs());
-        let across = least + i8::try_from(self.random() % range).unwrap_or_default();
-        let across = if self.cells[at].leftward {
-            -across
+        let throw = material.motion().throw;
+        let across = if let Some(way) = way {
+            // Less than `SCATTERED`, so it fits.
+            let extra = i8::try_from(self.random() % SCATTERED).unwrap_or_default();
+            way * (throw + extra)
         } else {
-            across
+            let (least, most) = SPREAD;
+            // The range is a few, so the remainder fits.
+            let range = u32::from((most - least + 1).unsigned_abs());
+            let across = least + i8::try_from(self.random() % range).unwrap_or_default();
+            if self.cells[at].leftward {
+                -across
+            } else {
+                across
+            }
         };
-        (across, -material.motion().throw)
+        (across, -throw)
     }
 
     /// Step sideways off a lift that can't throw.
@@ -309,7 +358,7 @@ impl World {
             let cell = self.cells[at];
             let kind = cell.material.kind();
             let rides = kind == Kind::Grain || (at == base && kind == Kind::Liquid);
-            if !rides || cell.lift || cell.velocity.1 != 0 {
+            if !rides || cell.within != Within::Nothing || cell.velocity.1 != 0 {
                 return;
             }
             next = self.offset(at, 0, -1);
@@ -371,11 +420,12 @@ impl World {
             }
             here = to;
             // A lift catches it.
-            if self.cells[here].lift
+            let lifts = |world: &Self, at: usize| world.cells[at].within != Within::Nothing;
+            if lifts(self, here)
                 || (sy > 0
                     && self
                         .offset(here, 0, 1)
-                        .is_some_and(|below| self.cells[below].lift))
+                        .is_some_and(|below| lifts(self, below)))
             {
                 return;
             }
@@ -473,7 +523,7 @@ impl World {
         let drift = [-1, 0, 1][(self.random() % 3) as usize];
         let aslant = self
             .offset(at, drift, -1)
-            .filter(|&to| self.cells[to].lift && free(self, to));
+            .filter(|&to| self.cells[to].within != Within::Nothing && free(self, to));
         // Straight up is the only way out of the top.
         let up = aslant.or_else(|| self.offset(at, 0, -1).filter(|&to| free(self, to)));
         if let Some(to) = up {

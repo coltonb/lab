@@ -2,8 +2,8 @@
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
 //! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
-//! lift, and `LEFTWARD` for what is headed left. Temperatures are in steps
-//! of 8 degrees from -100.
+//! lift, or a hopper's bits in one of those, and `LEFTWARD` for what is headed
+//! left. Temperatures are in steps of 8 degrees from -100.
 //!
 //! `sand3` is the same without `LEFTWARD`, `sand2` without velocities either, and
 //! `sand1` without lifts either.
@@ -15,7 +15,7 @@
 use std::collections::HashSet;
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Frozen, LEFTWARD, LIFTED, Saved, World, is_code};
+use crate::world::{CHUNK, Frozen, LEFTWARD, Saved, World, is_bare, is_code};
 
 const SAND1: &[u8] = b"sand1";
 const SAND2: &[u8] = b"sand2";
@@ -82,7 +82,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
     } else if let Some(bytes) = bytes.strip_prefix(SAND2) {
         load_chunks(bytes, still, unturned)
     } else {
-        let unlifted = |code| unturned(code) && code & LIFTED == 0;
+        let unlifted = |code| unturned(code) && is_bare(code);
         load_chunks(bytes.strip_prefix(SAND1)?, still, unlifted)
     }
 }
@@ -143,7 +143,7 @@ fn load_chunks<const N: usize>(
 mod tests {
     use super::{Saved, load, places, save};
     use crate::map::{SHARED, shared};
-    use crate::world::{Frozen, LEFTWARD, LIFTED, Material, World};
+    use crate::world::{CHUNK, Frozen, HOPPER_LEFT, LEFTWARD, LIFTED, Material, World};
 
     fn saved(world: &World) -> Vec<u8> {
         let mut frozen = Frozen::default();
@@ -250,6 +250,21 @@ mod tests {
         let codes = |world: &World| -> Vec<_> { world.chunk(3, 3).map(|cell| cell.code).collect() };
         assert!(codes(&world).contains(&(Material::Water as u8 | LEFTWARD)));
         assert_eq!(codes(&back), codes(&world));
+    }
+
+    /// What the version before wrote, with a hopper's bits where this one's are.
+    #[test]
+    fn a_sand3_file_keeps_its_hoppers() {
+        // Nothing in it moves, so nothing is headed anywhere.
+        let size = |chunks: u16| usize::from(chunks) * CHUNK;
+        let mut world = World::new(size(SHARED.0), size(SHARED.1));
+        world.paint(100, 100, 0, Material::HopperLeft);
+        let mut bytes = saved(&world);
+        assert_eq!(&bytes[..5], b"sand4");
+        bytes[..5].copy_from_slice(b"sand3");
+        let back = load(&bytes).unwrap();
+        let hopper = back.chunk(3, 3).filter(|cell| cell.code == HOPPER_LEFT);
+        assert_eq!(hopper.count(), 25);
     }
 
     #[test]

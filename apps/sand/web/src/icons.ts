@@ -2,7 +2,7 @@
 // world with, so that they look as what they build.
 import { Sandbox } from "./sand.js";
 
-const MACHINES = ["wall", "lift", "belt-left", "belt-right"];
+const MACHINES = ["wall", "lift", "belt-left", "belt-right", "hopper-left", "hopper-right"];
 
 /** Copy a machine's icon into a canvas: all of it, or its middle block. */
 export function drawIcon(

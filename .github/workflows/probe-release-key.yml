@@ -1,0 +1,26 @@
+# Throwaway: proves that a branch and a pull request can't get the release key.
+# Says only whether a key was visible. Not to be merged.
+name: probe release key
+
+on:
+  push:
+    branches: [claude/probe-release-key]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  with-environment:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - env:
+          VISIBLE: ${{ secrets.DEPLOY_KEY != '' }}
+        run: echo "::notice::key visible with the environment $VISIBLE"
+
+  without-environment:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          VISIBLE: ${{ secrets.DEPLOY_KEY != '' }}
+        run: echo "::notice::key visible without the environment $VISIBLE"

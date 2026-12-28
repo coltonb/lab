@@ -1,7 +1,7 @@
 name: ci cache
 
-# Fills the cache that the jobs in check.yml start from. Only caches saved
-# on main are visible to every pull request.
+# Fills the caches that check.yml and build-sand-server start from. Only caches
+# saved on main are visible to every pull request.
 on:
   push:
     branches: [main]
@@ -17,3 +17,13 @@ concurrency:
 jobs:
   check:
     uses: ./.github/workflows/check.yml
+
+  build-sand-server:
+    # arm64, like the VM that runs it.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-sand-server

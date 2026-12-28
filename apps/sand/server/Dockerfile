@@ -1,5 +1,9 @@
 # Build from the repo root, where the lock file is:
 #   docker build -f apps/sand/server/Dockerfile .
+# What an earlier build compiled, to start from. Empty unless a build names it
+# with --build-context cache=<directory>.
+FROM scratch AS cache
+
 # rustup installs the toolchain in rust-toolchain.toml on the first cargo command.
 FROM rust:1.100.1-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS build
 RUN apk add --no-cache musl-dev
@@ -7,9 +11,16 @@ WORKDIR /repo
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 # Cargo reads every member's manifest.
 COPY apps/sand apps/sand
+# Cargo keeps what it compiled of the crates that Cargo.lock pins. Ours are newer
+# than it, so are compiled again.
+COPY --from=cache / target/
 RUN cargo build --locked --release --package sand-server
 # For a volume to take its owner from.
 RUN mkdir /data
+
+# For the next build's cache: --target compiled --output <directory>.
+FROM scratch AS compiled
+COPY --from=build /repo/target /
 
 # The binary is statically linked, so needs nothing else.
 FROM scratch

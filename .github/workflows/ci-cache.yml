@@ -1,7 +1,7 @@
 name: ci cache
 
-# Fills the caches that check.yml and build-sand-server start from. Only caches
-# saved on main are visible to every pull request.
+# Fills the caches that check.yml, ui.yml and build-sand-server start from. Only
+# caches saved on main are visible to every pull request.
 on:
   push:
     branches: [main]
@@ -27,3 +27,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/build-sand-server
+
+  ui:
+    uses: ./.github/workflows/ui.yml

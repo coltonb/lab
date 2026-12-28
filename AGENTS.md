@@ -39,8 +39,10 @@ Tests, builds and whole-project checks go in the `test` recipe of the module's o
 Rules of our own are conftest policies in `policy/`, each with a test.
 
 Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`
-doesn't run it; CI does nightly. After changing a UI or what it talks to, run `just <module>/ui`,
-look at the screenshots, show the owner, and say what wasn't tried.
+doesn't run it; CI runs each test as a job of its own on pull requests. Each job
+gets 50 s, so split a test that runs out. After changing a UI or what it talks
+to, run `just <module>/ui`, look at the screenshots, show the owner, and say what
+wasn't tried.
 
 ## Principles
 

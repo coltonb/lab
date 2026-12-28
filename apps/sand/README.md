@@ -132,7 +132,8 @@ python3 -m http.server -d apps/sand/dist
 ```
 
 `just apps/sand/ui` drives the page in a browser, with the server, and leaves
-screenshots in `apps/sand/screenshots/`. `just check` doesn't run it.
+screenshots in `apps/sand/screenshots/`. `just check` doesn't run it; CI does, on
+pull requests.
 
 ## Release
 

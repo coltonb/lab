@@ -69,3 +69,19 @@ test_triggers_that_run_as_main if {
 		count(repo.deny) == 1 with input as [document] with data.files as []
 	}
 }
+
+ci(needs) := {"path": ".github/workflows/ci.yml", "contents": {"jobs": {
+	"test": {},
+	"time-budget": {"needs": needs},
+	"required": {"needs": ["test", "time-budget"]},
+}}}
+
+test_every_job_is_waited_for if {
+	count(repo.deny) == 0 with input as [ci(["test"])]
+		with data.files as files
+}
+
+test_job_left_out_of_budget if {
+	count(repo.deny) == 1 with input as [ci([])]
+		with data.files as files
+}

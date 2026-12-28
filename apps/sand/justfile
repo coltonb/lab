@@ -22,9 +22,19 @@ test: deps build
     cargo test --quiet --locked --package sand --package sand-core --package sand-server
 
 # Drive the built site in a browser, and leave screenshots in screenshots/. Too
-# slow for `just check`, so CI runs it nightly, not on pull requests.
-ui: deps build
+# slow for `just check`: CI runs it on pull requests, a job to each test.
+ui: ui-build ui-run
+
+# What the browser tests drive.
+ui-build: deps build
     cargo build --quiet --locked --release --package sand-server
+
+# What ui-build writes that the tests need, from the repo's root.
+@ui-files:
+    echo apps/sand/dist target/release/sand-server
+
+# The browser tests, on an earlier ui-build.
+ui-run: deps
     # The browser that goes with the pinned Playwright. Quick once it is there.
-    pnpm --filter ui-test exec playwright install chromium
+    pnpm --filter ui-test exec playwright install --only-shell chromium
     pnpm run test:ui

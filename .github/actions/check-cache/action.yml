@@ -20,5 +20,5 @@ runs:
           ~/.rustup/toolchains/1.*
           ~/.rustup/update-hashes/1.*
           target
-        key: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
+        key: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', '**/Cargo.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
         restore-keys: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-

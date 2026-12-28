@@ -44,8 +44,8 @@ lint:
     # Env files exist only on the boxes, so don't read them.
     {{ files }} '*compose.yaml' | xargs -0 -I{} docker compose -f {} config --quiet --no-env-resolution
     lefthook validate
-    actionlint
-    {{ uv }} zizmor --offline --quiet .github
+    # Workflows and Dependabot. Naming shellcheck fails the run if it is missing.
+    {{ uv }} arbitre --strict-exit --shellcheck shellcheck
     # Links between docs, and to headings and files.
     {{ files }} '*.md' | xargs -0 pnpm exec remark --quiet --frail --no-stdout --use remark-validate-links
     ls-lint

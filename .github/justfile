@@ -1,0 +1,3 @@
+test:
+    uv run --quiet --locked ty check .
+    uv run --quiet --script tests/test_pin_image.py

@@ -41,8 +41,11 @@ vaults, keys, secrets, dynamic groups and policies.
    | `DOMAIN`                | e.g. `example.com`                    |
    | `ALERT_EMAIL`           | optional, enables a budget alert      |
 
-8. Add a ruleset for `main` that requires a pull request (0 approvals), requires
-   the `required` status check from GitHub Actions and blocks force pushes.
+8. Add two rulesets for `main`, so that releases can push to it but not rewrite
+   it. Then [add the release key](release-key.md).
+   - One requires a pull request (0 approvals) and the `required` status check
+     from GitHub Actions, with **Deploy keys** in its bypass list.
+   - One restricts deletions and blocks force pushes, with no bypass.
 9. Run Actions > **terraform** > **Run workflow**. The new VMs
    install everything themselves from cloud-init.
 10. [Create the age key](age-key.md).

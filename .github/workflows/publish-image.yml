@@ -1,8 +1,9 @@
 name: publish image
 
-# Builds an image and pushes it to ghcr.io. Nothing runs it until a pull request
-# pins the digest in a compose file, which is what keeps a branch's workflow from
-# deploying: see docs/adrs/2026-12-27-pin-our-images.md.
+# Builds an image and pushes it to ghcr.io. Nothing runs it until main pins the
+# digest in a compose file, which the caller's `pin` job does. A branch's
+# workflow can push images too, but not the pin: see
+# docs/adrs/2026-12-28-pin-from-the-publish-run.md.
 on:
   workflow_call:
     inputs:
@@ -14,6 +15,10 @@ on:
         description: Built from the root of the repository.
         required: true
         type: string
+    outputs:
+      digest:
+        description: The pushed image's digest.
+        value: ${{ jobs.publish.outputs.digest }}
 
 permissions:
   contents: read
@@ -23,11 +28,14 @@ jobs:
     if: github.ref == 'refs/heads/main'
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ inputs.name }}
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,10 +49,12 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --tag "$IMAGE:$GITHUB_SHA" --file "$DOCKERFILE" .
       - name: Push
+        id: push
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
           digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
-          echo "Pin in compose: \`$IMAGE:$GITHUB_SHA@${digest#*@}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=${digest#*@}" >> "$GITHUB_OUTPUT"
+          echo "Built \`$IMAGE:$GITHUB_SHA@${digest#*@}\`" >> "$GITHUB_STEP_SUMMARY"

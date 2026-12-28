@@ -181,8 +181,9 @@ impl Sandbox {
         self.place_mut().step();
     }
 
-    /// Fill a circle, at a cell of the view, with the material of that name.
-    /// When joined, returns the message asking the server to.
+    /// Pour the material of that name along the line a brush took from one cell
+    /// of the view to another, which is a circle if they are the same. When
+    /// joined, returns the message asking the server to.
     ///
     /// # Errors
     ///
@@ -191,11 +192,15 @@ impl Sandbox {
         &mut self,
         x: i32,
         y: i32,
+        to_x: i32,
+        to_y: i32,
         radius: u8,
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
         let material = named(material)?;
-        Ok(self.place_mut().paint(x, y, radius, material))
+        Ok(self
+            .place_mut()
+            .paint((x, y), (to_x, to_y), radius, material))
     }
 
     /// Show what `build` with the same cells would cover, until `unplan`.

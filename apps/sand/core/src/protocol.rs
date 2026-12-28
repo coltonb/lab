@@ -19,7 +19,7 @@ use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 9;
+pub const VERSION: u8 = 11;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -150,9 +150,13 @@ pub enum Request {
         width: u16,
         height: u16,
     },
+    /// Pour along the line from one cell to another: `World::stroke_as`. Only a
+    /// brush's material has a line, so for a building the two are the same.
     Paint {
         x: u16,
         y: u16,
+        to_x: u16,
+        to_y: u16,
         radius: u8,
         material: Material,
     },
@@ -191,15 +195,14 @@ impl Request {
             Self::Paint {
                 x,
                 y,
+                to_x,
+                to_y,
                 radius,
                 material,
-            } => [
-                &[PAINT][..],
-                &x.to_le_bytes(),
-                &y.to_le_bytes(),
-                &[radius, material as u8],
-            ]
-            .concat(),
+            } => {
+                let numbers = [x, y, to_x, to_y].map(u16::to_le_bytes).concat();
+                [&[PAINT][..], &numbers, &[radius, material as u8]].concat()
+            }
             Self::Build {
                 x,
                 y,
@@ -240,12 +243,22 @@ impl Request {
                     height,
                 })
             }
-            [PAINT, a, b, c, d, radius, material] if radius <= MAX_RADIUS => Some(Self::Paint {
-                x: u16::from_le_bytes([a, b]),
-                y: u16::from_le_bytes([c, d]),
-                radius,
-                material: Material::from_id(material)?,
-            }),
+            [PAINT, ref numbers @ .., radius, material] if radius <= MAX_RADIUS => {
+                let &[x, y, to_x, to_y] = numbers.as_chunks::<2>().0 else {
+                    return None;
+                };
+                let [x, y, to_x, to_y] = [x, y, to_x, to_y].map(u16::from_le_bytes);
+                let material = Material::from_id(material)?;
+                let still = (x, y) == (to_x, to_y);
+                (numbers.len() == 8 && (still || !material.is_building())).then_some(Self::Paint {
+                    x,
+                    y,
+                    to_x,
+                    to_y,
+                    radius,
+                    material,
+                })
+            }
             [BUILD, ref numbers @ .., material] => {
                 let &[x, y, to_x, to_y] = numbers.as_chunks::<2>().0 else {
                     return None;
@@ -277,7 +290,7 @@ pub struct Pour {
     pub nth: u16,
     pub x: u16,
     pub y: u16,
-    /// Where a building goes to. The same as `x` and `y` for a brush.
+    /// Where a building or a brush's stroke goes to.
     pub to: (u16, u16),
     pub radius: u8,
     pub material: Material,
@@ -480,6 +493,8 @@ mod tests {
             Request::Paint {
                 x: 1000,
                 y: 2,
+                to_x: 900,
+                to_y: 40,
                 radius: 4,
                 material: Material::Lava,
             },
@@ -514,8 +529,11 @@ mod tests {
                 None
             );
         }
-        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 200, 1]), None);
-        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 1, 99]), None);
+        // Too wide a brush, no such material, and a line of a building.
+        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 200, 1]), None);
+        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 99]), None);
+        let wall = Material::Wall as u8;
+        assert_eq!(Request::decode(&[1, 0, 0, 0, 0, 9, 0, 0, 0, 1, wall]), None);
         assert_eq!(Request::decode(&[]), None);
         assert_eq!(Request::decode(&[0, 0, 0, 0, 0, 255, 255, 1, 0]), None);
     }
@@ -618,9 +636,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 9);
-        assert_eq!(hello(), *b"v\x09");
-        assert_eq!(version_of(&hello()), Some(9));
+        assert_eq!(VERSION, 11);
+        assert_eq!(hello(), *b"v\x0b");
+        assert_eq!(version_of(&hello()), Some(11));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),
@@ -639,10 +657,12 @@ mod tests {
         let paint = Request::Paint {
             x: 258,
             y: 3,
+            to_x: 4,
+            to_y: 5,
             radius: 4,
             material: Material::Lava,
         };
-        assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 13]);
+        assert_eq!(paint.encode(), [1, 2, 1, 3, 0, 4, 0, 5, 0, 4, 13]);
         let build = Request::Build {
             x: 258,
             y: 3,

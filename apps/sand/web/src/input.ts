@@ -24,6 +24,8 @@ export class Fingers {
   // Where a lone finger went down, and the drag it made once lifted.
   #start: Point | undefined;
   #stroke: Stroke | undefined;
+  // Where each one last poured, in cells of the view, to carry on from.
+  #poured = new Map<number, Point>();
   #view: () => View;
 
   constructor(canvas: HTMLCanvasElement, view: () => View) {
@@ -63,6 +65,7 @@ export class Fingers {
           this.#stroke = { from: this.#cell(this.#start), to: this.#cell(locate(event)) };
         }
         this.#down.delete(event.pointerId);
+        this.#poured.delete(event.pointerId);
         if (this.#down.size < 2 && this.#pinch) {
           this.#pinched = this.#pinch;
           this.#pinch = undefined;
@@ -109,6 +112,22 @@ export class Fingers {
   pouring(): Point[] {
     if (this.#gesture) return [];
     return [...this.#down.values()].map((at) => this.#cell(at));
+  }
+
+  /** The lines to pour along: from where each finger last poured to where it is. */
+  takePour(): Stroke[] {
+    if (this.#gesture) return [];
+    return [...this.#down].map(([id, at]) => {
+      const to = this.#cell(at);
+      const from = this.#poured.get(id) ?? to;
+      this.#poured.set(id, to);
+      return { from, to };
+    });
+  }
+
+  /** Pour next only where the fingers are, not along a line from before. */
+  restroke(): void {
+    this.#poured.clear();
   }
 
   /** The drag under way. A second finger calls it off. */

@@ -1755,6 +1755,7 @@ impl World {
             let shade = if drill { cell.life } else { cell.shade };
             *pixel = self::pixel(cell.shown(), shade, self.heat[at]);
         }
+        self.view_heads(left, top, width, pixels);
     }
 }
 

@@ -82,18 +82,19 @@ impl Mark {
     }
 
     /// The part at a place that is solid: bevelled a cell wide, lit from the
-    /// top left, with a rimmed pan, rivets and a round window in the housing.
+    /// top left, with a rimmed pan, rivets and a slot in the housing that shows
+    /// the shaft that drives the string.
     fn part(&self, x: i32, y: i32) -> u8 {
-        // Twice the distance from the window's middle, to sit between cells.
-        let across = 2 * x - (self.width - 1);
-        let down = 2 * y - (self.pan + self.height - 1);
-        let out = across * across + down * down;
-        // The window's radius, in half cells.
-        let window = self.string - 1;
-        if out <= window * window / 2 {
+        // How far into the slot's frame, or its middle.
+        let shaft = self.string();
+        let slot = self.pan + 2..self.height - 2;
+        let framed = (shaft.start - 1..=shaft.end).contains(&x) && slot.contains(&y);
+        let inside = shaft.contains(&x) && y > slot.start && y < slot.end - 1;
+        if inside {
+            STRING
+        } else if framed {
             HOLE
-        } else if out <= (window + 1) * (window + 1) || y == 0 || (y == self.pan + 1 && x % 4 == 2)
-        {
+        } else if y == 0 || (y == self.pan + 1 && x % 4 == 2) {
             TRIM
         } else if !self.solid(x, y - 1) || !self.solid(x - 1, y) {
             LIGHT
@@ -109,6 +110,31 @@ impl Mark {
             (0..self.width)
                 .filter(move |&x| self.solid(x, y))
                 .map(move |x| (x, y))
+        })
+    }
+
+    /// The head under the drill string, which is only drawn: nothing meets it.
+    /// Its places, from the middle of the string's end, and their parts. It
+    /// narrows to a point, from a collar wider than the string, outlined to stand
+    /// out from what it covers.
+    fn head(&self) -> impl Iterator<Item = (i32, i32, u8)> {
+        let half = self.string / 2 + 4;
+        (0..=half).flat_map(move |y| {
+            let reach = half - y;
+            (-reach..=reach).map(move |x| {
+                let part = if x.abs() == reach {
+                    HOLE
+                } else if y == 0 {
+                    TRIM
+                } else if x == 1 - reach {
+                    LIGHT
+                } else if x == reach - 1 {
+                    DARK
+                } else {
+                    STRING
+                };
+                (x, y, part)
+            })
         })
     }
 
@@ -224,6 +250,34 @@ impl World {
         let mark = Mark::of(material)?;
         let (left, top) = mark.corner(at);
         Some([left, top, left + mark.width, top + mark.height])
+    }
+
+    /// Paint the drills' heads over a view's pixels, `width` across, whose top
+    /// left is a place in the grid.
+    pub(super) fn view_heads(&self, left: usize, top: usize, width: usize, pixels: &mut [u8]) {
+        let pixels = pixels.as_chunks_mut::<4>().0;
+        for rig in &self.rigs {
+            let Some(mark) = Mark::of(rig.mark) else {
+                continue;
+            };
+            let middle = rig.at.0 + mark.width / 2;
+            let end = rig.at.1 + mark.height + i32::from(rig.length);
+            for (x, y, part) in mark.head() {
+                let Some(at) = self.place_of(middle + x, end + y) else {
+                    continue;
+                };
+                let across = (at % self.width).checked_sub(left).filter(|&x| x < width);
+                let down = (at / self.width).checked_sub(top);
+                let pixel = across
+                    .zip(down)
+                    .and_then(|(x, y)| pixels.get_mut(y * width + x));
+                if let Some(pixel) = pixel {
+                    // The heat there is still what is shown of it.
+                    pixel[0] = rig.mark as u8;
+                    pixel[1] = part;
+                }
+            }
+        }
     }
 
     pub(crate) fn take_rigs(&mut self) -> Vec<Rig> {
@@ -494,6 +548,18 @@ mod tests {
         run(&mut world, 1);
         assert_eq!(count(&world, Material::Drill), 0);
         assert!(world.rigs.is_empty());
+    }
+
+    #[test]
+    fn its_head_is_only_drawn() {
+        let world = drilling(Material::Drill, Material::Sand);
+        let mark = Mark::of(Material::Drill).unwrap();
+        // Under the middle of the foot, where the head hangs.
+        let at = place(&world, mark.width / 2, mark.height);
+        let mut pixels = vec![0; SIZE * 100 * 4];
+        world.view(0, 0, SIZE, &mut pixels);
+        assert_eq!(pixels[at * 4], Material::Drill as u8);
+        assert_ne!(world.cells[at].material, Material::Drill);
     }
 
     #[test]

@@ -17,6 +17,11 @@ concurrency:
   group: ui-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # What moon compares with, even to run a task that is named. Its default is the
+  # base branch, which a shallow checkout of a pull request doesn't have.
+  MOON_BASE: HEAD^1
+
 jobs:
   # Builds what the tests drive, once, and counts them.
   build:
@@ -29,8 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # All of it, for moon to compare a pull request with its base.
-          fetch-depth: 0
+          # A pull request's commit is a merge, so this has what it changes.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:

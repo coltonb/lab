@@ -1,0 +1,26 @@
+name: build-sand-server
+description: >-
+  Build the shared sandbox's image, keeping what Cargo compiled of its
+  dependencies, which takes longer than a job may. A pull request reads its own
+  caches and main's, so ci-cache.yml fills main's.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cache
+      with:
+        path: compiled
+        # Nothing to restore from another key, so that old builds don't pile up.
+        key: sand-server-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'apps/sand/**/Cargo.toml', 'apps/sand/server/Dockerfile') }}
+    - run: |
+        mkdir -p compiled
+        docker build --build-context cache=compiled -f apps/sand/server/Dockerfile .
+      shell: bash
+    # Only for a new cache to be saved. All but the export is built already.
+    - if: steps.cache.outputs.cache-hit != 'true'
+      run: |
+        docker build --build-context cache=compiled -f apps/sand/server/Dockerfile \
+          --target compiled --output compiled.next .
+        rm -rf compiled
+        mv compiled.next compiled
+      shell: bash

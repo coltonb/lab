@@ -20,6 +20,8 @@ jobs:
   apply:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Generous: stopping an apply part way can leave the state locked.
+    timeout-minutes: 60
     environment: production
     concurrency: terraform-apply
     defaults:

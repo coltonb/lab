@@ -37,6 +37,7 @@ jobs:
   pin:
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Holds the deploy key, for main only.
     environment: release
     steps:

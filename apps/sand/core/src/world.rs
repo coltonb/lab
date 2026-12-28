@@ -1,6 +1,7 @@
 //! A grid of cells, each a material with a temperature. It is divided into
 //! chunks, and only those where something is going on are simulated.
 
+#[cfg_attr(not(feature = "physics"), path = "world/still.rs")]
 mod body;
 mod motion;
 
@@ -731,6 +732,7 @@ pub struct World {
     /// Whether glass is in rigid bodies. Not yet where copies of a world have
     /// to be kept alike, as they aren't sent or saved.
     physics: bool,
+    #[cfg_attr(not(feature = "physics"), expect(dead_code))]
     bodies: Vec<Body>,
     /// Which cells are part of a body.
     owned: Vec<bool>,

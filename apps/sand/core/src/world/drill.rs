@@ -18,8 +18,7 @@ pub const FACE: u8 = 0;
 pub const LIGHT: u8 = 1;
 pub const DARK: u8 = 2;
 pub const TRIM: u8 = 3;
-pub const HOLE: u8 = 4;
-pub const STRING: u8 = 5;
+pub const STRING: u8 = 4;
 
 /// What sets one mark of drill apart. The pan is whole blocks, on the grid that
 /// machines are built in, so that a lift fits in it.
@@ -93,7 +92,7 @@ impl Mark {
         if inside {
             STRING
         } else if framed {
-            HOLE
+            DARK
         } else if y == 0 || (y == self.pan + 1 && x % 4 == 2) {
             TRIM
         } else if !self.solid(x, y - 1) || !self.solid(x - 1, y) {
@@ -115,7 +114,7 @@ impl Mark {
 
     /// The head under the drill string, which is only drawn: nothing meets it.
     /// Its places, from the middle of the string's end, and their parts. It
-    /// narrows to a point, from a collar wider than the string, outlined to stand
+    /// narrows to a point from wider than the string, its edges darker to stand
     /// out from what it covers.
     fn head(&self) -> impl Iterator<Item = (i32, i32, u8)> {
         let half = self.string / 2 + 4;
@@ -123,13 +122,9 @@ impl Mark {
             let reach = half - y;
             (-reach..=reach).map(move |x| {
                 let part = if x.abs() == reach {
-                    HOLE
-                } else if y == 0 {
-                    TRIM
-                } else if x == 1 - reach {
-                    LIGHT
-                } else if x == reach - 1 {
                     DARK
+                } else if y == 0 {
+                    FACE
                 } else {
                     STRING
                 };

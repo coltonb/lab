@@ -2,8 +2,7 @@
 //! in the middle of three blocks by three.
 
 use sand_core::world::{
-    BLOCK, DARK, FACE, HOLE, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, LIGHT, Material, STRING, TRIM,
-    pixel,
+    BLOCK, DARK, FACE, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, LIGHT, Material, STRING, TRIM, pixel,
 };
 
 /// An icon's cells, across and down.
@@ -23,23 +22,23 @@ const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
 
 /// The drills, too big to show as built: a pan of sand, a housing and the
 /// string under it. `o` is sand, and the rest the drill's parts: trim, light,
-/// face, dark, hole and string.
+/// face, dark and string.
 const DRILL: [&str; 15] = [
     "..tt.......tt..",
     "..lf.ooooo.fd..",
     "..lfooooooofd..",
     "..llllllllllf..",
     "..dtddtddtddd..",
-    "....lhhhhhd....",
-    "....lhssshd....",
-    "....lhssshd....",
-    "....ddhhhdd....",
+    "....ldddddd....",
+    "....ldsssdd....",
+    "....ldsssdd....",
+    "....ddddddd....",
     "......sss......",
-    "..httttttttth..",
-    "...hlsssssdh...",
-    "....hlsssdh....",
-    ".....hlsdh.....",
-    ".......h.......",
+    "..dfffffffffd..",
+    "...dssssssdd...",
+    "....ddsssdd....",
+    ".....dssdd.....",
+    ".......d.......",
 ];
 
 const DRILL_MK2: [&str; 15] = [
@@ -49,15 +48,15 @@ const DRILL_MK2: [&str; 15] = [
     "lfooooooooooofd",
     "lllllllllllllll",
     "dtdddtdddtdddtd",
-    "..lfhhhhhhhfd..",
-    "..lfhssssshfd..",
-    "..ddhhhhhhhdd..",
-    ".httttttttttth.",
-    "..hlsssssssdh..",
-    "...hlsssssdh...",
-    "....hlsssdh....",
-    ".....hlsdh.....",
-    ".......h.......",
+    "..lfdddddddfd..",
+    "..lfdsssssdfd..",
+    "..ddddddddddd..",
+    ".dfffffffffffd.",
+    "..dssssssssdd..",
+    "...dssssssdd...",
+    "....ddsssdd....",
+    ".....dssdd.....",
+    ".......d.......",
 ];
 
 /// The cells of a machine's icon, as the shader takes them. None for what isn't
@@ -99,7 +98,6 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
             b'l' => LIGHT,
             b'd' => DARK,
             b't' => TRIM,
-            b'h' => HOLE,
             b's' => STRING,
             b'o' => return Some((Material::Sand, None)),
             _ => return Some((Material::Empty, None)),

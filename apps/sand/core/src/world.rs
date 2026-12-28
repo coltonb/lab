@@ -9,7 +9,7 @@ use std::ops::Range;
 
 pub use body::Body;
 pub(crate) use drill::Rig;
-pub use drill::{DARK, FACE, HOLE, LIGHT, STRING, TRIM, richness};
+pub use drill::{DARK, FACE, LIGHT, STRING, TRIM, richness};
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.

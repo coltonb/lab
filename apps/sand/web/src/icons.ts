@@ -12,6 +12,8 @@ const MACHINES = [
   "drain",
   "water-spout",
   "sand-spout",
+  "drill",
+  "drill-mk2",
 ];
 
 /** Copy a machine's icon into a canvas: all of it, or its middle block. */

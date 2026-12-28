@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::world::{CHUNK, Chunk, Material, World};
+use crate::world::{CHUNK, Chunk, Material, World, richness};
 
 const SIDE: i32 = 32;
 const _: () = assert!(CHUNK == 32);
@@ -89,7 +89,9 @@ impl Map {
         self.camera.1 += (self.view.1 - height) / 2;
         self.view = (width, height);
         self.grid = grid_for(self.view);
+        let rigs = self.world.take_rigs();
         self.world = empty(self.grid);
+        self.world.put_rigs(rigs);
         self.origin = self.centred();
         self.load();
         self.world.put_bodies(bodies);
@@ -179,6 +181,15 @@ fn ground(x: i32) -> i32 {
     noise(x, 0, 96, 1) / 3 + noise(x, 0, 24, 2) / 16
 }
 
+/// The deposits, each with the salt of its veins.
+const ORES: [(Material, u32); 3] = [
+    (Material::IronDeposit, 9),
+    (Material::CopperDeposit, 10),
+    (Material::CoalDeposit, 11),
+];
+/// How high the noise has to be for a vein: the higher, the fewer and smaller.
+const VEIN: i32 = 210;
+
 fn material_at(x: i32, y: i32) -> Material {
     let depth = y - ground(x);
     if depth < 0 {
@@ -194,20 +205,28 @@ fn material_at(x: i32, y: i32) -> Material {
             _ => Material::Empty,
         }
     } else {
-        Material::Stone
+        ORES.iter()
+            .find(|&&(_, salt)| noise(x, y, 20, salt) > VEIN)
+            .map_or(Material::Stone, |&(ore, _)| ore)
     }
 }
 
 fn terrain((column, row): (i32, i32)) -> Chunk {
     Chunk::generate(|x, y| {
         let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
-            return (Material::Empty, 0);
+            return (Material::Empty, 0, 0);
         };
         let (x, y) = (
             column.wrapping_mul(SIDE).wrapping_add(x),
             row.wrapping_mul(SIDE).wrapping_add(y),
         );
-        (material_at(x, y), hash(x, y, 7).to_le_bytes()[0])
+        let material = material_at(x, y);
+        let life = if ORES.iter().any(|&(ore, _)| ore == material) {
+            richness(hash(x, y, 8))
+        } else {
+            0
+        };
+        (material, hash(x, y, 7).to_le_bytes()[0], life)
     })
 }
 

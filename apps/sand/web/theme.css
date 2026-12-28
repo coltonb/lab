@@ -70,6 +70,14 @@
   --colour: rgb(105 100 95);
 }
 
+:is([data-pick="drill"], [data-material="drill"]) {
+  --colour: rgb(190 140 82);
+}
+
+:is([data-pick="drill-mk2"], [data-material="drill-mk2"]) {
+  --colour: rgb(150 145 165);
+}
+
 :is([data-pick="wall"], [data-material="wall"]) {
   --colour: rgb(120 120 130);
 }

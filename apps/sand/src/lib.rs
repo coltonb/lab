@@ -15,7 +15,7 @@ use web_sys::HtmlCanvasElement;
 use place::Place;
 use remote::Remote;
 use sand_core::protocol::MAX_VIEW;
-use sand_core::world::Material;
+use sand_core::world::{Material, World};
 use screen::Screen;
 use solo::Solo;
 
@@ -218,7 +218,16 @@ impl Sandbox {
     ) -> Result<(), JsError> {
         let material = named(material)?;
         let to = plan::end((x, y), (to_x, to_y), material);
-        let area = plan::area((x, y), to, self.place().corner());
+        let corner = self.place().corner();
+        let area = match World::drill_area(material, (to.0 + corner.0, to.1 + corner.1)) {
+            Some([left, top, right, bottom]) => [
+                left - corner.0,
+                top - corner.1,
+                right - corner.0,
+                bottom - corner.1,
+            ],
+            None => plan::area((x, y), to, corner),
+        };
         self.plan = Some((area, material));
         Ok(())
     }

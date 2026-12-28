@@ -19,7 +19,7 @@ use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 13;
+pub const VERSION: u8 = 14;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -248,7 +248,8 @@ impl Request {
                     return None;
                 };
                 let [x, y, to_x, to_y] = [x, y, to_x, to_y].map(u16::from_le_bytes);
-                let material = Material::from_id(material)?;
+                // Only what there is to pick, so that no one pours a deposit.
+                let material = Material::from_id(material).filter(|m| m.name().is_some())?;
                 let still = (x, y) == (to_x, to_y);
                 (numbers.len() == 8 && (still || !material.is_building())).then_some(Self::Paint {
                     x,
@@ -352,7 +353,8 @@ pub fn digest(world: &World, first: u16) -> u32 {
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
 /// then each chunk as whether it is awake, a length, and runs of
-/// `[length, code, life, velocity across, velocity down, temperature]`. The rigid
+/// `[length, code, leftward, life, velocity across, velocity down,
+/// temperature]`. The rigid
 /// bodies come last.
 #[must_use]
 pub fn snapshot(world: &World) -> Vec<u8> {
@@ -363,8 +365,9 @@ pub fn snapshot(world: &World) -> Vec<u8> {
         for exact in world.exact(column, row) {
             let [a, b, c, d] = exact.heat.to_le_bytes();
             let [vx, vy] = [exact.velocity.0, exact.velocity.1].map(i8::cast_unsigned);
-            let cell = [exact.code, exact.life, vx, vy, a, b, c, d];
-            match runs.last_chunk_mut::<9>() {
+            let leftward = u8::from(exact.leftward);
+            let cell = [exact.code, leftward, exact.life, vx, vy, a, b, c, d];
+            match runs.last_chunk_mut::<10>() {
                 Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
                 _ => {
                     runs.push(1);
@@ -373,7 +376,7 @@ pub fn snapshot(world: &World) -> Vec<u8> {
             }
         }
         bytes.push(u8::from(world.is_awake(column, row)));
-        // Nine bytes for each of 1024 cells at most.
+        // Ten bytes for each of 1024 cells at most.
         let length = u16::try_from(runs.len()).unwrap_or_default();
         bytes.extend(length.to_le_bytes());
         bytes.extend(&runs);
@@ -455,11 +458,12 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
 fn decode_runs(mut runs: &[u8]) -> Option<Vec<Exact>> {
     let mut cells = Vec::with_capacity(CHUNK * CHUNK);
     while !runs.is_empty() {
-        let [length, code, life, vx, vy] = take(&mut runs)?;
+        let [length, code, leftward, life, vx, vy] = take(&mut runs)?;
         let velocity = (vx.cast_signed(), vy.cast_signed());
         let heat = f32::from_le_bytes(take(&mut runs)?);
         let cell = is_code(code).then_some(Exact {
             code,
+            leftward: leftward != 0,
             life,
             velocity,
             heat,
@@ -647,9 +651,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 13);
-        assert_eq!(hello(), *b"v\x0d");
-        assert_eq!(version_of(&hello()), Some(13));
+        assert_eq!(VERSION, 14);
+        assert_eq!(hello(), *b"v\x0e");
+        assert_eq!(version_of(&hello()), Some(14));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),

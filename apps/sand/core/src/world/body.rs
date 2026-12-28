@@ -15,7 +15,7 @@ use rapier2d::prelude::{
 };
 
 use super::Material::{Empty, Glass, Shards};
-use super::{Kind as Form, Material, ROOM, World};
+use super::{Kind as Form, Material, ROOM, Rig, World};
 
 /// The collision group of the grains on the ground.
 const GRAINS: Group = Group::GROUP_3;
@@ -321,7 +321,7 @@ impl World {
     }
 
     /// The place in the grid of a cell of the world.
-    fn place_of(&self, x: i32, y: i32) -> Option<usize> {
+    pub(super) fn place_of(&self, x: i32, y: i32) -> Option<usize> {
         let x = usize::try_from(x - self.anchor.0).ok()?;
         let y = usize::try_from(y - self.anchor.1).ok()?;
         (x < self.width && y < self.height).then_some(y * self.width + x)
@@ -370,6 +370,7 @@ impl World {
     /// Nothing, and no change, if they aren't whole.
     pub(crate) fn load_bodies(&mut self, bytes: &mut &[u8]) -> Option<()> {
         self.bodies = bytes::decode(bytes, self.cells.len())?;
+        self.rigs = Rig::decode_all(bytes)?;
         self.owned.fill(false);
         for body in std::mem::take(&mut self.bodies) {
             for &at in body.stamped.keys() {
@@ -384,6 +385,7 @@ impl World {
     /// What `load_bodies` takes.
     pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
         bytes::encode(&self.bodies, out);
+        Rig::encode_all(&self.rigs, out);
     }
 
     /// The same for two copies of a world whose bodies are moving alike. Their
@@ -391,7 +393,12 @@ impl World {
     pub(crate) fn digest_bodies(&self) -> u32 {
         // FNV-1a, a word at a time.
         let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
-        self.bodies.iter().fold(0x811c_9dc5, |hash, body| {
+        let mut rigs = Vec::new();
+        Rig::encode_all(&self.rigs, &mut rigs);
+        let start = rigs
+            .iter()
+            .fold(0x811c_9dc5, |hash, &byte| mix(hash, byte.into()));
+        self.bodies.iter().fold(start, |hash, body| {
             let counts = [
                 u32::from(body.setting),
                 u32::from(body.still),

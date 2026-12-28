@@ -1,7 +1,7 @@
 //! The little worlds that the build menu's icons show: each machine with sand,
 //! in the middle of three blocks by three.
 
-use sand_core::world::{BLOCK, LIFTED, Material, pixel};
+use sand_core::world::{BLOCK, DARK, FACE, LIFTED, LIGHT, Material, STRING, TRIM, pixel};
 
 /// An icon's cells, across and down.
 pub const SIDE: i32 = 3 * BLOCK;
@@ -15,13 +15,57 @@ const RISING: [(i32, i32); 5] = [(7, 13), (6, 12), (8, 9), (7, 5), (6, 2)];
 /// Where what a spout pours falls.
 const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
 
+/// The drills, too big to show as built: a pan of sand, a housing and the
+/// string under it. `o` is sand, and the rest the drill's parts: trim, light,
+/// face, dark and string.
+const DRILL: [&str; 15] = [
+    "..tt.......tt..",
+    "..lf.ooooo.fd..",
+    "..lfooooooofd..",
+    "..llllllllllf..",
+    "..dtddtddtddd..",
+    "....ldddddd....",
+    "....ldsssdd....",
+    "....ldsssdd....",
+    "....ddddddd....",
+    "......sss......",
+    "..dfffffffffd..",
+    "...dssssssdd...",
+    "....ddsssdd....",
+    ".....dssdd.....",
+    ".......d.......",
+];
+
+const DRILL_MK2: [&str; 15] = [
+    "tt...........tt",
+    "lf...ooooo...fd",
+    "lf.ooooooooo.fd",
+    "lfooooooooooofd",
+    "lllllllllllllll",
+    "dtdddtdddtdddtd",
+    "..lfdddddddfd..",
+    "..lfdsssssdfd..",
+    "..ddddddddddd..",
+    ".dfffffffffffd.",
+    "..dssssssssdd..",
+    "...dssssssdd...",
+    "....ddsssdd....",
+    ".....dssdd.....",
+    ".......d.......",
+];
+
 /// The cells of a machine's icon, as the shader takes them. None for what the
 /// build menu doesn't have: what isn't a machine, and a hopper, which comes with
 /// a lift.
 pub fn scene(machine: Material) -> Option<Vec<u8>> {
-    if !crate::art::MACHINES.contains(&machine)
-        || matches!(machine, Material::HopperLeft | Material::HopperRight)
-    {
+    let drawing = match machine {
+        Material::Drill => Some(&DRILL),
+        Material::DrillMk2 => Some(&DRILL_MK2),
+        _ => None,
+    };
+    let tiled = crate::art::MACHINES.contains(&machine)
+        && !matches!(machine, Material::HopperLeft | Material::HopperRight);
+    if drawing.is_none() && !tiled {
         return None;
     }
     // Sand goes up a lift, rather than lies on it.
@@ -37,6 +81,20 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
         Material::Cooler => Material::Ice,
         Material::WaterSpout => Material::Water,
         _ => Material::Sand,
+    };
+    // A cell's material, and the part of a drill that it is.
+    let drawn = |x: i32, y: i32| {
+        let row = drawing?.get(usize::try_from(y).ok()?)?;
+        let part = match row.as_bytes().get(usize::try_from(x).ok()?)? {
+            b'f' => FACE,
+            b'l' => LIGHT,
+            b'd' => DARK,
+            b't' => TRIM,
+            b's' => STRING,
+            b'o' => return Some((Material::Sand, None)),
+            _ => return Some((Material::Empty, None)),
+        };
+        Some((machine, Some(part)))
     };
     let mut cells = Vec::new();
     for y in 0..SIDE {
@@ -58,8 +116,12 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
                 code |= LIFTED;
             }
             // A grain's own shade.
-            let shade = (x * 7 + y * 11).rem_euclid(25);
-            cells.extend(pixel(code, u8::try_from(shade).unwrap_or_default(), 20.0));
+            let mut shade = u8::try_from((x * 7 + y * 11).rem_euclid(25)).unwrap_or_default();
+            if let Some((material, part)) = drawn(x, y) {
+                code = material as u8;
+                shade = part.unwrap_or(shade);
+            }
+            cells.extend(pixel(code, shade, 20.0));
         }
     }
     Some(cells)
@@ -74,10 +136,11 @@ mod tests {
     #[test]
     fn every_machine_has_an_icon() {
         let side = usize::try_from(SIDE).unwrap();
-        for machine in crate::art::MACHINES {
-            if !matches!(machine, Material::HopperLeft | Material::HopperRight) {
-                assert_eq!(scene(machine).unwrap().len(), side * side * 4);
-            }
+        let tiled = crate::art::MACHINES
+            .into_iter()
+            .filter(|m| !matches!(m, Material::HopperLeft | Material::HopperRight));
+        for machine in tiled.chain([Material::Drill, Material::DrillMk2]) {
+            assert_eq!(scene(machine).unwrap().len(), side * side * 4);
         }
         assert!(scene(Material::Sand).is_none());
     }

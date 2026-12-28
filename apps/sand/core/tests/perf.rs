@@ -45,28 +45,28 @@ fn run(scene: Scene) -> Cost {
 fn limits(scene: Scene) -> Cost {
     match scene {
         Scene::Pours => Cost {
-            peak_awake: 191,
-            awake: 110_000,
+            peak_awake: 189,
+            awake: 108_800,
             heated: 0,
-            cells: 39_400_000,
-            left_awake: 136,
+            cells: 41_200_000,
+            left_awake: 143,
             awake_for: 700,
         },
         Scene::Lifts => Cost {
-            peak_awake: 307,
-            awake: 148_000,
+            peak_awake: 324,
+            awake: 160_000,
             heated: 0,
-            cells: 31_000_000,
-            left_awake: 295,
+            cells: 37_600_000,
+            left_awake: 317,
             awake_for: 700,
         },
         Scene::Drop => Cost {
             peak_awake: 103,
-            awake: 19_200,
-            heated: 10_300,
-            cells: 2_760_000,
-            left_awake: 0,
-            awake_for: 1760,
+            awake: 33_100,
+            heated: 10_800,
+            cells: 5_450_000,
+            left_awake: 11,
+            awake_for: 1800,
         },
     }
 }

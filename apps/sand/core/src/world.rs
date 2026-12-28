@@ -18,8 +18,6 @@ const STILL: f32 = 0.05;
 const SEEPS: f32 = 0.001;
 /// Hotter or colder than this, a chunk stays awake until it has lost the heat.
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
-/// How far a liquid looks, to each side, for somewhere lower.
-const REACH: usize = 32;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
@@ -1202,27 +1200,6 @@ impl World {
             }
     }
 
-    /// Whether flowing from `from` to the side `dx`, 1 or -1, would reach a
-    /// drop, or a lift to be drawn into.
-    fn drop_ahead(&self, from: usize, dx: isize, material: Material) -> bool {
-        // How far the row goes that way. Found once, as this looks far, and
-        // `offset` divides at every step.
-        let x = from % self.width;
-        let room = if dx < 0 { x + 1 } else { self.width - x };
-        for i in 0..room.min(REACH) {
-            let at = if dx < 0 { from - i } else { from + i };
-            if !self.gives_way(at, material) {
-                return false;
-            }
-            let below = at + self.width;
-            if self.cells[at].lift || (below < self.cells.len() && self.gives_way(below, material))
-            {
-                return true;
-            }
-        }
-        false
-    }
-
     /// Move a cell to another place, unless it is lava, which is thick: it
     /// often waits, awake to try again.
     fn shift(&mut self, at: usize, to: usize) {
@@ -1338,10 +1315,16 @@ mod tests {
     }
 
     #[test]
-    fn poured_water_comes_to_rest() {
+    fn poured_water_levels_out() {
         let mut world = World::new(96, 64);
-        world.paint(48, 40, 12, Water);
-        settle(&mut world);
+        world.paint(20, 40, 12, Water);
+        let water = count(&world, Water);
+        run(&mut world, 3000);
+        assert_eq!(count(&world, Water), water);
+        let depth = |x| (0..64).filter(|&y| at(&world, x, y) == Water).count();
+        let depths: Vec<_> = (0..96).map(depth).collect();
+        let (least, most) = (depths.iter().min(), depths.iter().max());
+        assert!(most.unwrap() - least.unwrap() <= 2, "{depths:?}");
     }
 
     #[test]
@@ -1350,7 +1333,7 @@ mod tests {
         world.paint(32, 32, 20, Stone);
         world.heat.fill(700.0);
         world.paint(32, 4, 2, Water);
-        settle(&mut world);
+        run(&mut world, 20_000);
         assert!(world.heat.iter().all(|&t| t < 100.0));
     }
 

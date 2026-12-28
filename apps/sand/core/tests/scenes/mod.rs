@@ -60,8 +60,8 @@ impl Scene {
                     world.build((x + 5, 385), (x + 60, 385), Material::BeltRight);
                 }
             }
-            // Into walled pools, so that it all comes to rest, with lava in
-            // one for heat to spread from.
+            // Into walled pools, to keep it in one place, with lava in one for
+            // heat to spread from.
             Self::Drop => {
                 for i in 0..8 {
                     let x = place(i);

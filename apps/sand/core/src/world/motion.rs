@@ -146,8 +146,8 @@ impl World {
         self.cells[at].velocity == (0, 0) && self.under(at) != On::Air
     }
 
-    /// Go down, or else aslant, or a liquid sideways towards somewhere lower, so
-    /// that pools settle.
+    /// Go down, or else aslant, or a liquid sideways, which it goes on doing for
+    /// as long as there is room, so that pools level out.
     fn flow(&mut self, at: usize) {
         let material = self.cells[at].material;
         let side = if self.chance(2) { 1 } else { -1 };
@@ -161,8 +161,7 @@ impl World {
         };
         let way = ways.iter().find_map(|&(dx, dy)| {
             let to = self.offset(at, dx, dy)?;
-            let flows = dy != 0 || self.drop_ahead(to, dx, material);
-            (self.gives_way(to, material) && flows).then_some((to, dx))
+            self.gives_way(to, material).then_some((to, dx))
         });
         if let Some((to, dx)) = way {
             // A grain that slides forward off a pile on a belt was moving with

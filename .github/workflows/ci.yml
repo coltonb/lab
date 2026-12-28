@@ -20,31 +20,7 @@ concurrency:
 # The goal is CI in about five minutes. A job that runs out of time fails, which
 # blocks the merge. See policy/repo.rego for the limit.
 jobs:
-  # Which modules the pull request affects, for the image builds. Their jobs run
-  # either way, so that `required` has no skipped job to accept.
-  affected:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      modules: ${{ steps.list.outputs.modules }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # moon compares a pull request with its base, so needs the history. It
-          # reads few old files, which git fetches as it goes.
-          fetch-depth: 0
-          filter: blob:none
-      - uses: ./.github/actions/setup-tools
-      - id: list
-        env:
-          AQUA_GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          modules=$(just affected HEAD^1)
-          echo "modules=$modules" >> "$GITHUB_OUTPUT"
-
   build-adonis:
-    needs: affected
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 3
@@ -52,11 +28,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: contains(fromJSON(needs.affected.outputs.modules), 'adonis')
-        run: docker build -f apps/adonis/Dockerfile .
+      - run: docker build -f apps/adonis/Dockerfile .
 
   build-sand-server:
-    needs: affected
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 3
@@ -64,8 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: contains(fromJSON(needs.affected.outputs.modules), 'sand-core')
-        uses: ./.github/actions/build-sand-server
+      - uses: ./.github/actions/build-sand-server
 
   # Everything `just check` covers: see check.yml.
   check:
@@ -121,8 +94,7 @@ jobs:
     name: required
     # Without always() a failed job would skip this one, which counts as passing.
     if: always()
-    needs:
-      [affected, build-adonis, build-sand-server, check, ui, verify-tool-installs, check-pr-title]
+    needs: [build-adonis, build-sand-server, check, ui, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

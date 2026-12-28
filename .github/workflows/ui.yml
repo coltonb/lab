@@ -3,7 +3,7 @@ name: ui
 # The browser tests, each in a job of its own, so that a new test brings its own
 # time limit: as many shards as tests. They are the tests in every module with a
 # test/ui.ts, which needs a ui-build task whose outputs are what the tests need.
-# A pull request runs those of the modules it affects. No secrets: this runs on pull requests.
+# A pull request runs those of the apps it affects. No secrets: this runs on pull requests.
 on:
   workflow_call:
   workflow_dispatch:
@@ -16,6 +16,11 @@ permissions:
 concurrency:
   group: ui-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # On a pull request, moon ci runs a task only if the change affects it. Main
+  # runs them all.
+  MOON_FORCE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   # Builds what the tests drive, once, and counts them.
@@ -41,27 +46,22 @@ jobs:
       - id: build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         # For pipefail, so that a list that fails can't pass as a short one.
         shell: bash
         run: |
+          moon ci :ui-build
           tasks=$(moon query tasks)
-          affected=$(just affected "$BASE")
-          list=$(jq -r --argjson tasks "$tasks" '.[] | select($tasks.tasks[.]["ui-build"])' <<<"$affected")
-          read -ra modules <<<"${list//$'\n'/ }"
-          targets=()
+          list=$(jq -r '.tasks | to_entries[] | select(.value["ui-build"]) | .key' <<<"$tasks")
+          files=()
           projects=()
-          for module in "${modules[@]}"; do
-            targets+=("$module:ui-build")
+          for module in $list; do
+            # Only what moon built has a dist/.
+            [ -d "apps/$module/dist" ] || continue
+            outputs=$(jq -r --arg module "$module" '.tasks[$module]["ui-build"].outputFiles | keys[]' <<<"$tasks")
+            mapfile -t built <<<"$outputs"
+            files+=("${built[@]}")
             projects+=("--project=$module")
           done
-          files=()
-          if [ ${#targets[@]} -gt 0 ]; then
-            moon run "${targets[@]}"
-            outputs=$(jq -r --args '.tasks[$ARGS.positional[]]["ui-build"].outputFiles | keys[]' \
-              "${modules[@]}" <<<"$tasks")
-            mapfile -t files <<<"$outputs"
-          fi
           shards='[]'
           # Without a project, Playwright would take them all.
           if [ ${#projects[@]} -gt 0 ]; then

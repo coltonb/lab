@@ -63,8 +63,7 @@ also builds from the root.
 For an app whose source is in this repo, as `adonis` and `sand-server` are, also:
 
 - Allow what its Dockerfile copies in `.dockerignore`.
-- Add a build job to `ci.yml`, and to the `needs` of its `required` job. Give it
-  `needs: affected`, and put the `if` of the other builds on its build step.
+- Add a build job to `ci.yml`, and to the `needs` of its `required` job.
 - Add a workflow that publishes and pins the image, like `adonis.yml`. `just
   lint` says if its `paths` miss something that the Dockerfile copies. It pins
   only an image that a compose file already names, so copy the first

@@ -12,9 +12,11 @@ env:
   # CI attaches no debugger, and the cache of what it compiles is far smaller
   # without the debug info.
   CARGO_PROFILE_DEV_DEBUG: 0
+  # On a pull request, moon ci runs a task only if the change affects it. Main
+  # runs them all.
+  MOON_FORCE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
-  # A pull request tests the modules it affects. Main tests them all.
   modules:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -24,18 +26,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # moon compares a pull request with its base, so needs the history. It
-          # reads few old files, which git fetches as it goes.
-          fetch-depth: 0
-          filter: blob:none
       - uses: ./.github/actions/setup-tools
       - id: list
+        # For pipefail, so that a failing moon can't pass as an empty list.
+        shell: bash
         run: |
-          modules=$(just affected "$BASE")
+          modules=$(moon query tasks | jq -c '[.tasks | to_entries[] | select(.value.test) | .key]')
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
   lint:
     runs-on: ubuntu-latest
@@ -55,8 +54,6 @@ jobs:
 
   test:
     needs: modules
-    # An empty matrix is an error.
-    if: needs.modules.outputs.modules != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -76,7 +73,7 @@ jobs:
         with:
           name: ${{ matrix.module }}
           rust: ${{ startsWith(matrix.module, 'sand') }}
-      - run: moon run "$MODULE:test"
+      - run: moon ci "$MODULE:test"
         env:
           MODULE: ${{ matrix.module }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}

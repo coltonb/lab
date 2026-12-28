@@ -1,5 +1,5 @@
-# A module is a directory with a moon.yml. moon runs its tasks, and picks the
-# modules that a change can affect: see `just affected`.
+# A module is a directory with a moon.yml. moon runs its tasks, and in CI picks
+# those that a change can affect.
 projects:
   globs:
     - "*/moon.yml"

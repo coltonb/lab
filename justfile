@@ -76,19 +76,6 @@ ui-run *args:
     pnpm --filter ui-test exec playwright install --only-shell chromium
     pnpm --filter ui-test exec playwright test {{ args }}
 
-# The modules whose tests the changes since `base` can affect, or all of them
-# without one, as JSON. moon reads each module's moon.yml.
-affected base="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    base={{ quote(base) }}
-    if [ -z "$base" ]; then
-      moon query tasks | jq -c '[.tasks | to_entries[] | select(.value.test) | .key]'
-    else
-      moon query changed-files --base "$base" --head HEAD | moon query affected |
-        jq -c '[.tasks // {} | keys[] | select(endswith(":test")) | rtrimstr(":test")]'
-    fi
-
 # Run every module's tests, builds and whole-project checks: the `test` task in
 # its moon.yml.
 test:

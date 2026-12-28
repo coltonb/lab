@@ -1,3 +1,13 @@
+# What can't affect the tests, or what the browser tests drive.
+fileGroups:
+  skips:
+    - "!/apps/adonis/**/*"
+    - "!/apps/github-pages/**/*"
+    - "!/deploy/**/*"
+    - "!/terraform/**/*"
+    - /deploy/agent/aqua.yaml
+    - /deploy/agent/aqua-checksums.json
+
 tasks:
   test:
     # The server's image has to start from the toolchain's version of Rust, and
@@ -10,13 +20,7 @@ tasks:
     deps: [root:deps, ~:build]
     options:
       runDepsInParallel: false
-    inputs:
-      - "!/apps/adonis/**/*"
-      - "!/apps/github-pages/**/*"
-      - "!/deploy/**/*"
-      - "!/terraform/**/*"
-      - /deploy/agent/aqua.yaml
-      - /deploy/agent/aqua-checksums.json
+    inputs: ["@group(skips)"]
   # Put the site in dist/. Needs `pnpm install`. wasm-pack fetches the
   # wasm-bindgen that matches Cargo.lock, and --no-opt and --no-pack leave out
   # wasm-opt and package.json.
@@ -32,6 +36,8 @@ tasks:
     outputs: [/target/release/sand-server]
   # What the browser tests drive, and what CI passes on to them.
   ui-build:
+    # What `test` has, so that moon ci builds whenever it tests.
+    inputs: ["@group(repo)", "@group(skips)"]
     command: noop
     deps: [root:deps, ~:build, ~:server]
     outputs: [dist, /target/release/sand-server]

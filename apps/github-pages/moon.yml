@@ -1,4 +1,15 @@
 # The build puts deploy/age.recipient in the page.
+# What can't affect the tests, or what the browser tests drive.
+fileGroups:
+  skips:
+    - "!/apps/adonis/**/*"
+    - "!/apps/sand/**/*"
+    - "!/deploy/**/*"
+    - "!/terraform/**/*"
+    - /deploy/age.recipient
+    - /deploy/agent/aqua.yaml
+    - /deploy/agent/aqua-checksums.json
+
 tasks:
   test:
     script: >-
@@ -6,16 +17,11 @@ tasks:
       pnpm test &&
       pnpm run build
     deps: [root:deps]
-    inputs:
-      - "!/apps/adonis/**/*"
-      - "!/apps/sand/**/*"
-      - "!/deploy/**/*"
-      - "!/terraform/**/*"
-      - /deploy/age.recipient
-      - /deploy/agent/aqua.yaml
-      - /deploy/agent/aqua-checksums.json
+    inputs: ["@group(skips)"]
   # What the browser tests drive, and what CI passes on to them.
   ui-build:
+    # What `test` has, so that moon ci builds whenever it tests.
+    inputs: ["@group(repo)", "@group(skips)"]
     command: pnpm run build
     deps: [root:deps]
     outputs: [dist]

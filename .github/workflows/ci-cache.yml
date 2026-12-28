@@ -2,14 +2,17 @@ name: ci cache
 
 # Fills the cache that the jobs in check.yml start from. Only caches saved
 # on main are visible to every pull request.
-# No concurrency group, so that each commit on main gets its checks in full.
-# arbitre ignore=concurrency-limits
 on:
   push:
     branches: [main]
 
 permissions:
   contents: read
+
+# Runs wait their turn, so that each commit on main gets its checks in full.
+concurrency:
+  group: ci-cache
+  queue: max
 
 jobs:
   check:

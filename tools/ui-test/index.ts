@@ -1,24 +1,10 @@
-// The browser test that every UI in the repo has. It serves the built site,
-// opens it at phone and desktop sizes, and fails on errors in the page.
-// Screenshots go beside the site, in screenshots/, for a person or an agent to
-// look at. They aren't compared with old ones.
-//
-// CI gives each test a job of its own: UI_LIST=<file> adds each test's name to
-// the file instead of running it, and UI_TEST=<name> runs only that one.
-import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
-import { mkdir, readFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { extname, join, normalize } from "node:path";
-import { test, type TestContext } from "node:test";
-import { chromium, devices, type Page } from "playwright";
+// What the browser test of every UI starts from: pages at phone and desktop
+// sizes, and failure on errors in them. Screenshots go in the app's
+// screenshots/, for a person or an agent to look at. They aren't compared with
+// old ones.
+import { dirname, join } from "node:path";
+import { test as base, devices, expect, type Page } from "@playwright/test";
 
-const TYPES: Record<string, string> = {
-  ".css": "text/css",
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-};
 const SIZES = {
   phone: devices["iPhone 13"],
   desktop: { viewport: { width: 1280, height: 720 } },
@@ -28,87 +14,55 @@ const SIZES = {
 // than 50ms would slow sand's world down.
 const FRAME = 40;
 
+export type { Page };
+
 export type Ui = {
-  /** A new visitor, at the site's front page or `path`. */
-  open(size: keyof typeof SIZES, path?: string): Promise<Page>;
-  /** Save screenshots/<name>.png. */
-  shot(page: Page, name: string): Promise<void>;
-  /** For whatever the test starts, to stop it afterwards. */
-  after: TestContext["after"];
-};
-
-export type Site = {
-  /** The directory that the build writes. */
-  dist: URL;
   /** Text to replace in what is served, such as a live server's address. */
-  replace?: [string, string][];
+  replace: [string, string][];
+  /** A new visitor, at the site's front page. */
+  open: (size: keyof typeof SIZES) => Promise<Page>;
+  /** Save screenshots/<name>.png. */
+  shot: (page: Page, name: string) => Promise<void>;
 };
 
-const names = new Set<string>();
-const { UI_LIST: list, UI_TEST: only } = process.env;
-// A name that matches no test must not pass.
-process.on("exit", () => {
-  if (only && !names.has(only)) {
-    console.error(`no browser test is called ${only}`);
-    process.exitCode = 1;
-  }
-});
-
-export function uiTest(name: string, site: Site, drive: (ui: Ui) => Promise<void>): void {
-  assert.ok(!names.has(name), `two browser tests are called ${name}`);
-  names.add(name);
-  if (list) return appendFileSync(list, `${name}\n`);
-  if (only && name !== only) return;
-  void test(name, { timeout: 60_000 }, async (t) => {
-    const server = createServer((request, response) => {
-      let path = normalize(new URL(request.url ?? "/", "http://site").pathname);
-      if (path.endsWith("/")) path += "index.html";
-      void readFile(join(site.dist.pathname, path)).then(
-        (file) => {
-          let body: Buffer | string = file;
-          if (/\.(html|js)$/.test(path)) {
-            body = file.toString();
-            for (const [from, to] of site.replace ?? []) body = body.replaceAll(from, to);
-          }
-          response.setHeader("content-type", TYPES[extname(path)] ?? "text/plain");
-          response.end(body);
-        },
-        () => response.writeHead(404).end(),
-      );
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    t.after(() => server.close());
-    const address = server.address();
-    assert.ok(address && typeof address === "object", "the server has no port");
-
-    // WebGL without a GPU.
-    const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-    t.after(() => browser.close());
-    const shots = new URL("../screenshots/", new URL(`${site.dist.href}/`)).pathname;
-    await mkdir(shots, { recursive: true });
+export const test = base.extend<Ui>({
+  replace: [[], { option: true }],
+  open: async ({ browser, replace }, use) => {
     const errors: string[] = [];
-
-    await drive({
-      async open(size, path = "") {
-        const context = await browser.newContext(SIZES[size]);
-        await context.addInitScript((wait) => {
-          window.requestAnimationFrame = (frame) =>
-            window.setTimeout(() => frame(performance.now()), wait);
-        }, FRAME);
-        const page = await context.newPage();
-        page.on("pageerror", (error) => errors.push(error.message));
-        page.on("console", (message) => {
-          if (message.type() === "error") errors.push(message.text());
+    const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
+    await use(async (size) => {
+      const context = await browser.newContext(SIZES[size]);
+      contexts.push(context);
+      await context.addInitScript((wait) => {
+        window.requestAnimationFrame = (frame) =>
+          window.setTimeout(() => frame(performance.now()), wait);
+      }, FRAME);
+      if (replace.length > 0) {
+        // Chrome doesn't count a page served from here as local, and asks
+        // before it reaches a server on this machine.
+        await context.grantPermissions(["local-network-access"]);
+        await context.route(/(\/|\.html|\.js)$/, async (route) => {
+          const response = await route.fetch();
+          let body = await response.text();
+          for (const [from, to] of replace) body = body.replaceAll(from, to);
+          await route.fulfill({ response, body });
         });
-        // localhost, so that the page gets what only secure ones do.
-        await page.goto(`http://localhost:${address.port}/${path}`);
-        return page;
-      },
-      async shot(page, name) {
-        await page.screenshot({ path: join(shots, `${name}.png`) });
-      },
-      after: t.after.bind(t),
+      }
+      const page = await context.newPage();
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      await page.goto("./");
+      return page;
     });
-    assert.deepEqual(errors, []);
-  });
-}
+    await Promise.all(contexts.map((context) => context.close()));
+    expect(errors, "errors in the page").toEqual([]);
+  },
+  // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
+  shot: async ({}, use, info) => {
+    await use(async (page, name) => {
+      await page.screenshot({ path: join(dirname(info.file), "../screenshots", `${name}.png`) });
+    });
+  },
+});

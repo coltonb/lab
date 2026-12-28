@@ -4,6 +4,7 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
-    "playwright": "1.66.1"
+    "@playwright/test": "1.66.1",
+    "esbuild": "catalog:"
   }
 }

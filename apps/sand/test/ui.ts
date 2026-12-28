@@ -99,7 +99,23 @@ test("the tools and menus work offline", async ({ open, shot }) => {
   await phone.mouse.up();
   await wait(100);
   await shot(phone, "phone-built");
-  // And deconstruction takes it down, a rectangle at a time.
+  // A belt under the wall, which the Logistics deconstruction takes down alone.
+  const sweep = async (x: number, y: number, to: number, down: number) => {
+    await phone.mouse.move(x, y);
+    await phone.mouse.down();
+    await phone.mouse.move(to, down, { steps: 5 });
+    await phone.mouse.up();
+    await wait(100);
+  };
+  await logistics.click();
+  await sweep(60, 420, 320, 420);
+  await shot(phone, "phone-belt");
+  await logistics.click();
+  await phone.locator("[data-pick=deconstruct-logistics]").click();
+  await sweep(40, 270, 340, 450);
+  await shot(phone, "phone-belt-deconstructed");
+  // And the Machines one takes the wall down, a rectangle at a time.
+  await builder.click();
   await builder.click();
   await phone.locator("[data-pick=deconstruct]").click();
   await phone.mouse.move(40, 270);

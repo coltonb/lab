@@ -10,9 +10,6 @@ This repo's GitHub Pages site. It has no server.
 
 To encrypt one, see [add a secret](../../docs/runbooks/add-secret.md).
 
-The apps share one origin. What ends up in the encryption page can read what is typed into it, so keep the
-dependencies few, and review changes to them.
-
 ## Run locally
 
 ```sh

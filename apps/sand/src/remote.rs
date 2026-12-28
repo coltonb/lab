@@ -188,14 +188,23 @@ impl Place for Remote {
     }
 
     /// The server does the pouring, and says when.
-    fn paint(&mut self, x: i32, y: i32, radius: u8, material: Material) -> Option<Vec<u8>> {
+    fn paint(
+        &mut self,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: u8,
+        material: Material,
+    ) -> Option<Vec<u8>> {
         let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
-        let (x, y) = at(self.camera.0, x).zip(at(self.camera.1, y))?;
+        let cell = |(x, y): (i32, i32)| at(self.camera.0, x).zip(at(self.camera.1, y));
+        let ((x, y), (to_x, to_y)) = cell(from).zip(cell(to))?;
         let radius = radius.min(MAX_RADIUS);
         Some(
             Request::Paint {
                 x,
                 y,
+                to_x,
+                to_y,
                 radius,
                 material,
             }
@@ -395,6 +404,26 @@ mod tests {
         );
     }
 
+    /// The same, along a line.
+    fn stroke(world: &mut World, message: &mut Vec<u8>) {
+        let (x, y) = (START.0 + 10, START.1 + 30);
+        let to = (START.0 + 150, START.1 + 70);
+        let cell = |(x, y): (u16, u16)| (x.into(), y.into());
+        let nth = world.stroke(cell((x, y)), cell(to), 4, Material::Sand);
+        push_pour(
+            message,
+            &Pour {
+                tick: world.tick(),
+                nth,
+                x,
+                y,
+                to,
+                radius: 4,
+                material: Material::Sand,
+            },
+        );
+    }
+
     #[test]
     fn runs_on_as_the_server_does() {
         let mut world = shared();
@@ -405,6 +434,7 @@ mod tests {
             for _ in 0..3 {
                 pour(&mut world, START.0 + 100, &mut records);
                 pour(&mut world, 40, &mut records);
+                stroke(&mut world, &mut records);
                 world.step();
             }
             let mut message = update(world.tick());

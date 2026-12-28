@@ -41,6 +41,8 @@ async function main() {
   stretch();
 
   const online = new Online(sandbox, (state) => {
+    // It may be another world from here on.
+    fingers.restroke();
     element("mode", HTMLElement).textContent = {
       offline: "Offline",
       joining: "Connecting…",
@@ -99,6 +101,8 @@ async function main() {
   function refit(zoom: number) {
     const next = fit(window.innerWidth, window.innerHeight, zoom);
     const same = next.width === view.width && next.height === view.height;
+    // The same place on the screen may now be another in the world.
+    if (!same || next.scale !== view.scale) fingers.restroke();
     view = next;
     stretch();
     if (!same) online.send(sandbox.resize(view.width, view.height));
@@ -151,6 +155,7 @@ async function main() {
   const picked = new Map<string, HTMLButtonElement>();
   /** Move, or pour or build what was last picked from a menu. */
   function use(tool: HTMLButtonElement) {
+    fingers.restroke();
     for (const other of [move, ...menus]) press(other, other === tool);
     material = picked.get(tool.dataset["menu"] ?? "")?.dataset["pick"];
   }
@@ -277,8 +282,8 @@ async function main() {
       owed -= step;
       // Painting every tick keeps a held finger pouring.
       if (material && !building()) {
-        for (const { x, y } of fingers.pouring()) {
-          online.send(sandbox.paint(x, y, Number(brush.value), material));
+        for (const { from, to } of fingers.takePour()) {
+          online.send(sandbox.paint(from.x, from.y, to.x, to.y, Number(brush.value), material));
         }
       }
       if (!pressed(pause) || online.state !== "offline") {

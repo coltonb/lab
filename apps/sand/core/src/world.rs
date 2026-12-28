@@ -638,6 +638,23 @@ pub struct World {
     work: Work,
 }
 
+/// Whether `stroke_as` fills a cell.
+fn swept(from: (i32, i32), to: (i32, i32), radius: i32, cell: (i32, i32)) -> bool {
+    let apart = |a: (i32, i32), b: (i32, i32)| (i64::from(a.0 - b.0), i64::from(a.1 - b.1));
+    let square = |(x, y): (i64, i64)| x * x + y * y;
+    let reach = i64::from(radius * radius);
+    if square(apart(cell, to)) <= reach {
+        return true;
+    }
+    let (line, out) = (apart(to, from), apart(cell, from));
+    let along = out.0 * line.0 + out.1 * line.1;
+    let beside = out.0 * line.1 - out.1 * line.0;
+    // Out of the circle at `from`, and beside the line, short of its end.
+    square(out) > reach
+        && (0..square(line)).contains(&along)
+        && beside * beside <= reach * square(line)
+}
+
 impl World {
     #[must_use]
     pub fn new(width: usize, height: usize) -> Self {
@@ -919,21 +936,59 @@ impl World {
 
     /// Pour as the `nth` pour of this tick.
     pub fn paint_as(&mut self, nth: u16, x: i32, y: i32, radius: i32, material: Material) {
+        self.stroke_as(nth, (x, y), (x, y), radius, material);
+    }
+
+    /// Pour along the line that a brush took from one cell to another, having
+    /// poured at the first already, as one pour. Returns what `paint` does.
+    pub fn stroke(
+        &mut self,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: i32,
+        material: Material,
+    ) -> u16 {
+        let nth = self.pours;
+        self.stroke_as(nth, from, to, radius, material);
+        nth
+    }
+
+    /// `stroke`, as the `nth` pour of this tick. It fills the circle at `to`, and
+    /// what the brush passed over on the way, but not the rest of the circle at
+    /// `from`: a slow finger pours as much as one that jumps from cell to cell.
+    pub fn stroke_as(
+        &mut self,
+        nth: u16,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: i32,
+        material: Material,
+    ) {
         self.pours = nth.wrapping_add(1);
         // Apart from the numbers that stepping draws, and each other pour's.
         let draws = 0x8000_0000 | u32::from(nth) << 8;
         if material.is_building() {
-            self.build_block(draws, x, y, material);
+            self.build_block(draws, to.0, to.1, material);
             return;
         }
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                let (Ok(column), Ok(row)) = (usize::try_from(x + dx), usize::try_from(y + dy))
-                else {
+        let (across, down) = (to.0 - from.0, to.1 - from.1);
+        let top = (from.1.min(to.1) - radius).max(0);
+        let bottom = from.1.max(to.1) + radius;
+        for y in top..=bottom {
+            // Only as far along the row as the line comes within reach of it, so
+            // that a long slant doesn't look at the whole rectangle around it.
+            let along = |row: i32| {
+                let row = row.clamp(down.min(0), down.max(0));
+                if down == 0 { 0 } else { across * row / down }
+            };
+            let (a, b) = (along(y - from.1 - radius), along(y - from.1 + radius));
+            let (a, b) = if down == 0 { (0, across) } else { (a, b) };
+            // One more each way, for what the division rounds off.
+            for x in from.0 + a.min(b) - radius - 1..=from.0 + a.max(b) + radius + 1 {
+                let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else {
                     continue;
                 };
-                if dx * dx + dy * dy > radius * radius || column >= self.width || row >= self.height
-                {
+                if column >= self.width || row >= self.height || !swept(from, to, radius, (x, y)) {
                     continue;
                 }
                 let at = row * self.width + column;
@@ -993,7 +1048,7 @@ impl World {
         if material.is_building() {
             self.build_as(nth, from, to, material);
         } else {
-            self.paint_as(nth, from.0, from.1, radius, material);
+            self.stroke_as(nth, from, to, radius, material);
         }
     }
 
@@ -1361,6 +1416,77 @@ mod tests {
     use super::Material::{Empty, Fire, Glass, Sand, Steam, Stone, Wall, Water, Wood};
     use super::motion::Within;
     use super::{Material, World};
+
+    /// The cells of a small world that aren't empty, after `pour`.
+    fn poured(pour: impl FnOnce(&mut World)) -> Vec<(i32, i32)> {
+        let mut world = World::new(64, 64);
+        pour(&mut world);
+        (0..64)
+            .flat_map(|y| (0..64).map(move |x| (x, y)))
+            .zip(&world.cells)
+            .filter_map(|(at, cell)| (cell.material != Empty).then_some(at))
+            .collect()
+    }
+
+    #[test]
+    fn a_stroke_leaves_no_gaps() {
+        for (from, to) in [((5, 5), (60, 5)), ((60, 58), (4, 30)), ((9, 60), (20, 3))] {
+            let stroke = poured(|world| {
+                world.stroke(from, from, 2, Stone);
+                world.stroke(from, to, 2, Stone);
+            });
+            // Every cell that a circle at any point of the line holds well within it.
+            for step in 0..=200 {
+                let along = |from: i32, to: i32| from + (to - from) * step / 200;
+                let (x, y) = (along(from.0, to.0), along(from.1, to.1));
+                for near in [(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                    assert!(stroke.contains(&near), "{near:?} from {from:?} to {to:?}");
+                }
+            }
+            // And none that is out of reach of it.
+            let line = |step: i32| {
+                let along = |from: i32, to: i32| {
+                    f64::from(from) + f64::from(to - from) * f64::from(step) / 1000.0
+                };
+                (along(from.0, to.0), along(from.1, to.1))
+            };
+            for (x, y) in stroke {
+                let near = (0..=1000).any(|step| {
+                    let (at_x, at_y) = line(step);
+                    (f64::from(x) - at_x).hypot(f64::from(y) - at_y) <= 2.05
+                });
+                assert!(near, "({x}, {y}) from {from:?} to {to:?}");
+            }
+        }
+    }
+
+    /// Loose things are only sprinkled, and erasing goes along a line too.
+    #[test]
+    fn a_stroke_sprinkles_and_erases_all_along() {
+        let mut world = World::new(64, 64);
+        world.stroke((2, 30), (2, 30), 6, Sand);
+        world.stroke((2, 30), (60, 30), 6, Sand);
+        let columns = |world: &World| {
+            (2..=60)
+                .filter(|x| (24..=36).any(|y| world.cells[y * 64 + x].material == Sand))
+                .count()
+        };
+        assert_eq!(columns(&world), 59);
+        world.stroke((2, 30), (2, 30), 6, Empty);
+        world.stroke((2, 30), (60, 30), 6, Empty);
+        assert_eq!(columns(&world), 0);
+    }
+
+    #[test]
+    fn a_stroke_of_one_cell_pours_only_the_circle_it_reaches() {
+        let moved = poured(|world| {
+            world.stroke((30, 30), (31, 30), 4, Stone);
+        });
+        let there = poured(|world| {
+            world.paint(31, 30, 4, Stone);
+        });
+        assert_eq!(moved, there);
+    }
 
     /// A world with one cell of each, stacked at the top of a column.
     fn column(height: usize, materials: &[Material]) -> World {

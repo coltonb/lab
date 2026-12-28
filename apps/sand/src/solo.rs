@@ -35,11 +35,18 @@ impl Place for Solo {
         self.map.pan(dx, dy);
     }
 
-    fn paint(&mut self, x: i32, y: i32, radius: u8, material: Material) -> Option<Vec<u8>> {
+    fn paint(
+        &mut self,
+        from: (i32, i32),
+        to: (i32, i32),
+        radius: u8,
+        material: Material,
+    ) -> Option<Vec<u8>> {
         let (left, top) = self.map.corner();
+        let cell = |(x, y): (i32, i32)| (left + x, top + y);
         self.map
             .world
-            .paint(left + x, top + y, radius.into(), material);
+            .stroke(cell(from), cell(to), radius.into(), material);
         None
     }
 

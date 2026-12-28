@@ -79,7 +79,8 @@ pub enum Material {
     Lift = 17,
     BeltLeft = 18,
     BeltRight = 19,
-    /// Never in a cell either: it takes machines down.
+    /// Never in a cell either: it takes entities down, which is every machine
+    /// but the logistics.
     Deconstruct = 20,
     /// Never in a cell, like `Lift`: a lift that throws what leaves its top.
     HopperLeft = 21,
@@ -108,13 +109,15 @@ pub enum Material {
     Coal = 36,
     /// A wider, faster and deeper `Drill`.
     DrillMk2 = 37,
+    /// Takes down the lifts and belts, and leaves the entities be.
+    DeconstructLogistics = 38,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
-    Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight, Ice, IronDeposit,
-    IronOre, Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam,
-    Stone, Wall, Water, WaterSpout, Wood,
+    DeconstructLogistics, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft,
+    HopperRight, Ice, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand,
+    SandSpout, Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -143,7 +146,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 38;
+const COUNT: usize = 39;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -589,6 +592,16 @@ const TABLE: [Properties; COUNT] = [
         colour: [150, 145, 165],
         motion: UNMOVING,
     },
+    Properties {
+        material: DeconstructLogistics,
+        name: Some("deconstruct-logistics"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [220, 60, 60],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -662,7 +675,16 @@ impl Material {
     /// Worked from the build menu a whole block at a time, not poured.
     #[must_use]
     pub fn is_building(self) -> bool {
-        self == Deconstruct || self.is_machine()
+        self.is_deconstruction() || self.is_machine()
+    }
+
+    fn is_deconstruction(self) -> bool {
+        matches!(self, Deconstruct | DeconstructLogistics)
+    }
+
+    /// What moves material about, as opposed to the entities that stand and work.
+    fn is_belt(self) -> bool {
+        matches!(self, BeltLeft | BeltRight)
     }
 
     fn is_deposit(self) -> bool {
@@ -1324,9 +1346,11 @@ impl World {
         nth
     }
 
-    /// Put a machine in place of the block that a cell is in, or with
-    /// `Deconstruct` take away what machines are there. A lift or a hopper keeps
-    /// what is loose, to lift it. Building what is there already changes nothing.
+    /// Put a machine in place of the block that a cell is in, or with a
+    /// deconstruction take away what machines are there: `Deconstruct` the
+    /// entities, `DeconstructLogistics` the lifts and belts. A lift or a hopper
+    /// keeps what is loose, to lift it. Building what is there already changes
+    /// nothing.
     ///
     /// A hopper is only ever at the top: under a lift it is built as more lift,
     /// and a lift built on a hopper takes its place.
@@ -1351,13 +1375,16 @@ impl World {
             let there = self.cells[at].material;
             there != what && there.kind() == Kind::Solid
         };
-        if what != Deconstruct && self.block(x, y).any(taken) {
+        if !what.is_deconstruction() && self.block(x, y).any(taken) {
             return;
         }
         for at in self.block(x, y) {
             let cell = self.cells[at];
             let new = match what {
-                Deconstruct => cell.material.is_machine().then_some(Empty),
+                Deconstruct => {
+                    (cell.material.is_machine() && !cell.material.is_belt()).then_some(Empty)
+                }
+                DeconstructLogistics => cell.material.is_belt().then_some(Empty),
                 _ if within != Within::Nothing => None,
                 _ => (cell.material != what).then_some(what),
             };
@@ -1366,6 +1393,12 @@ impl World {
                 self.set(at, new);
                 self.heat[at] = new.starts_at();
             }
+            // Taking entities down leaves the lifts, which are not in a cell's material.
+            let within = if what == Deconstruct {
+                cell.within
+            } else {
+                within
+            };
             if cell.within != within {
                 self.cells[at].within = within;
                 self.wake(at);
@@ -1923,6 +1956,7 @@ mod tests {
             Material::CopperOre,
             Material::Coal,
             Material::DrillMk2,
+            Material::DeconstructLogistics,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -2102,6 +2136,29 @@ mod tests {
     }
 
     #[test]
+    fn each_deconstruction_takes_down_only_its_own() {
+        let mut world = World::new(40, 20);
+        world.build((2, 2), (2, 2), Material::Lift);
+        world.build((2, 12), (2, 12), Material::BeltLeft);
+        world.build((22, 12), (22, 12), Material::Wall);
+        let lifts = |world: &World| {
+            world
+                .cells
+                .iter()
+                .filter(|c| c.within == Within::Lift)
+                .count()
+        };
+        assert_eq!(lifts(&world), 25);
+        world.build((0, 0), (39, 19), Material::Deconstruct);
+        assert_eq!(count(&world, Material::Wall), 0);
+        assert_eq!(count(&world, Material::BeltLeft), 25);
+        assert_eq!(lifts(&world), 25);
+        world.build((0, 0), (39, 19), Material::DeconstructLogistics);
+        assert_eq!(count(&world, Material::BeltLeft), 0);
+        assert_eq!(lifts(&world), 0);
+    }
+
+    #[test]
     fn building_from_one_cell_to_another_fills_the_blocks_between() {
         let mut world = World::new(40, 20);
         world.build((22, 2), (3, 2), Wall);
@@ -2246,7 +2303,7 @@ mod tests {
         // And under the lift there is no room for another.
         world.build((2, 12), (2, 12), Material::HopperRight);
         assert_eq!(hopper(&world, 12), Within::Lift);
-        world.build((2, 7), (2, 7), Material::Deconstruct);
+        world.build((2, 7), (2, 7), Material::DeconstructLogistics);
         assert_eq!(hopper(&world, 7), Within::Nothing);
     }
 

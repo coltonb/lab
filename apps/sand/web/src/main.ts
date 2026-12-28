@@ -145,7 +145,7 @@ async function main() {
       drawIcon(sandbox, canvas, icon, material, small);
       return icon;
     }
-    if (material === "deconstruct") return hammer();
+    if (material.startsWith("deconstruct")) return hammer();
     return speckle(material);
   }
 
@@ -252,7 +252,8 @@ async function main() {
   const step = 1000 / 60;
   let last = performance.now();
   let owed = 0;
-  const building = () => pressed(element("open-builder", HTMLButtonElement));
+  const building = () =>
+    ["open-builder", "open-logistics"].some((id) => pressed(element(id, HTMLButtonElement)));
   /** Show what a drag would build, and build it once the finger lifts. */
   function drag() {
     // Taken even when pouring, so that an old one isn't built later.

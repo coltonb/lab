@@ -118,6 +118,10 @@
   --colour: rgb(220 60 60);
 }
 
+:is([data-pick="deconstruct-logistics"], [data-material="deconstruct-logistics"]) {
+  --colour: rgb(220 60 60);
+}
+
 :is([data-pick="erase"], [data-material="erase"]) {
   --colour: rgb(16 16 24);
 }

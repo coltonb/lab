@@ -12,7 +12,10 @@ pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
     // A drill goes where the finger is.
     if matches!(
         material,
-        Material::Deconstruct | Material::Drill | Material::DrillMk2
+        Material::Deconstruct
+            | Material::DeconstructLogistics
+            | Material::Drill
+            | Material::DrillMk2
     ) {
         to
     } else if (to.0 - from.0).abs() >= (to.1 - from.1).abs() {
@@ -74,6 +77,10 @@ mod tests {
         assert_eq!(end((10, 10), (40, 18), Material::Wall), (40, 10));
         assert_eq!(end((10, 10), (4, 40), Material::Lift), (10, 40));
         assert_eq!(end((10, 10), (40, 18), Material::Deconstruct), (40, 18));
+        assert_eq!(
+            end((10, 10), (40, 18), Material::DeconstructLogistics),
+            (40, 18)
+        );
     }
 
     #[test]

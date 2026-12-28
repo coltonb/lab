@@ -1,0 +1,5 @@
+# https://arbitre.jdx.dev
+profile: default
+rules:
+  # CI has its own budget, the time-budget job in ci.yml.
+  missing-timeout: off

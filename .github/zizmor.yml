@@ -1,5 +1,0 @@
-# https://docs.zizmor.sh/configuration/
-rules:
-  # Wants `$/...` for local actions, which actionlint doesn't know yet.
-  self-repository:
-    disable: true

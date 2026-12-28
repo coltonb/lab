@@ -1,5 +1,7 @@
 # Pin our images
 
+Superseded by [pin from the publish run](2026-12-28-pin-from-the-publish-run.md).
+
 ## Context
 
 We ran images built here as `latest`. Any workflow can ask for `packages: write`,

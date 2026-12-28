@@ -76,7 +76,7 @@ Anyone can join, so it limits players, message sizes and pouring. It logs joins,
 that run over.
 
 The page is published when a change merges, but the server only once its image is
-pinned. So the server says which version of the protocol it speaks, and the page
+built and pinned, a few minutes later. So the server says which version of the protocol it speaks, and the page
 warns when it isn't its own. The saved world has
 [a format of its own](core/src/save.rs).
 
@@ -92,9 +92,10 @@ and one that can't be read stops the server. On
 start a new world, change the number in the file's name in
 [the compose file](../../deploy/hosts/lab/compose.yaml).
 
-A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`. The
-workflow run's summary shows the `tag@digest` to pin in
-[the compose file](../../deploy/hosts/lab/compose.yaml).
+A merge to `main` publishes an arm64 image to `ghcr.io/coltonb/sand-server`, and
+the same workflow then pins it in
+[the compose file](../../deploy/hosts/lab/compose.yaml) on `main`, which
+deploys it.
 
 ## Performance
 

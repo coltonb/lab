@@ -1,0 +1,6 @@
+# actionlint doesn't know `concurrency.queue` yet:
+# https://github.com/rhysd/actionlint/issues/654
+paths:
+  .github/workflows/{adonis,sand-server}.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

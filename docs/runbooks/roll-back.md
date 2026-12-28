@@ -10,6 +10,11 @@ The pull request that caused it.
 
 1. Revert it: **Revert** on the merged pull request, then merge the new one.
 
+For an app built here, reverting its source builds and pins a new image. To go
+back sooner, first revert the `fix(deploy): pin` commit in a pull request. Then
+revert the source too, and don't re-run the bad release, which would pin it
+again.
+
 ## Verify
 
 The VMs pick it up within about 5 minutes, even if the bad change took a tunnel

@@ -115,3 +115,19 @@ deny contains msg if {
 	not runs_on_change(filters[workflow], source)
 	msg := sprintf("%s: add %s to the paths, or a change to it isn't published", [workflow, source])
 }
+
+# These run with main's ref even when a pull request sets them off, so they could
+# reach the secrets of an environment that is limited to main.
+deny contains msg if {
+	some document in input
+	startswith(document.path, ".github/workflows/")
+	some trigger in ["pull_request_target", "workflow_run"]
+	has_trigger(document.contents["true"], trigger)
+	msg := sprintf("%s: don't use %s, which runs as main", [document.path, trigger])
+}
+
+has_trigger(on, trigger) if on == trigger
+
+has_trigger(on, trigger) if trigger in on
+
+has_trigger(on, trigger) if object.get(on, trigger, "absent") != "absent"

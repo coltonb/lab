@@ -21,7 +21,8 @@ fn fragment() -> String {
          #define WALL {}u\n#define LIFT {}u\n#define BELT_LEFT {}u\n#define BELT_RIGHT {}u\n\
          #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n#define HEATER {}u\n\
          #define COOLER {}u\n#define DRAIN {}u\n#define WATER_SPOUT {}u\n\
-         #define SAND_SPOUT {}u\n#define BLOCK {BLOCK}\n{}",
+         #define SAND_SPOUT {}u\n#define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
+         #define LAST_DEPOSIT {}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -36,6 +37,9 @@ fn fragment() -> String {
         Material::Drain as u8,
         Material::WaterSpout as u8,
         Material::SandSpout as u8,
+        Material::Stone as u8,
+        Material::IronDeposit as u8,
+        Material::CoalDeposit as u8,
         include_str!("draw.glsl"),
     )
 }

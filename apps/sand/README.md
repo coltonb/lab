@@ -27,19 +27,21 @@ it is TypeScript:
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
 - [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
-  glass and drills are so far, and moves them with [Rapier](https://rapier.rs). Glass
+  glass and falling drills are so far, and moves them with [Rapier](https://rapier.rs). Glass
   drawn or melted sets for a moment, then falls, turns and tips over. A hard
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
   of glass and grains. Belts don't carry bodies and lifts don't hold them.
-- [`core/src/world/body/drill.rs`](core/src/world/body/drill.rs) is the drill: a
-  body that, at rest and pointing down, bores along its own axis, which can be
-  slanted. What it bores out is gone. Its depth and strength are upgraded for all
-  drills in a world at once, free for now. It doesn't shatter, and erasing any of
-  it removes it.
+- [`core/src/world/drill.rs`](core/src/world/drill.rs) works the drills. One is
+  dropped as a rigid body, and deploys where it lands about upright: from then on
+  it is fixed like a machine, and sends a drill string straight down. What the end
+  cuts comes up into the pan on top, for lifts to take away, and it waits while
+  the pan is full. An ore deposit gives as many cells as it was made with. The
+  eraser leaves drills be. Depth and strength are research, for all drills in a
+  world at once, free for now.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
-  generates terrain, and remembers the chunks you change until the page is
+  generates terrain with its ore deposits, and remembers the chunks you change until the page is
   closed.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it. Each machine is a tile of a

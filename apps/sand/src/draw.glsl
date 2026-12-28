@@ -95,6 +95,10 @@ void main() {
     if (tile(material) >= 0) {
         base = tiled(material, at, in_block, ends);
     } else if (material != 0u) {
+        // Ore shows in flecks of the stone it is in.
+        if (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT && here.g % 5u < 2u) {
+            base = palette[STONE];
+        }
         base += (float(here.g % 25u) - 12.0) / 255.0;
     }
     uint inside = within(here.r);

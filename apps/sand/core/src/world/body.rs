@@ -5,9 +5,8 @@
 //! to its `Kind`, so that other things, such as a drill, can be bodies too.
 
 mod bytes;
-mod drill;
 
-pub use drill::{DrillAction, Drills, Upgrade};
+pub(super) use self::Kind as BodyKind;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::TAU;
@@ -18,7 +17,7 @@ use rapier2d::prelude::{
 };
 
 use super::Material::{Drill, Empty, Glass, Shards};
-use super::{Kind as Form, Material, ROOM, World};
+use super::{Drilling, Kind as Form, Material, ROOM, World};
 
 /// The collision group of the grains on the ground.
 const GRAINS: Group = Group::GROUP_3;
@@ -57,7 +56,7 @@ const DRAWS: u32 = 0x4000_0000;
 
 /// What a body is, apart from how it moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
+pub(super) enum Kind {
     Glass,
     Drill,
 }
@@ -68,6 +67,15 @@ impl Kind {
         match self {
             Self::Glass => Glass,
             Self::Drill => Drill,
+        }
+    }
+
+    /// Whether it sinks into grains it falls on. A drill that did would bury its
+    /// pan.
+    fn ploughs(self) -> bool {
+        match self {
+            Self::Glass => true,
+            Self::Drill => false,
         }
     }
 
@@ -100,17 +108,14 @@ pub struct Body {
     reach: f32,
     /// Ticks until it may move.
     setting: u8,
-    /// How many cells a drill has bored, and ticks until the next.
-    drilled: u16,
-    wait: u8,
     /// The places in the grid that hold it, and which cell each shows.
     stamped: BTreeMap<usize, usize>,
 }
 
 impl Body {
     /// The bodies as `World::encode_bodies` gives them.
-    pub(super) fn encode_all(bodies: &[Self], drills: Drills, out: &mut Vec<u8>) {
-        bytes::encode(bodies, drills, out);
+    pub(super) fn encode_all(bodies: &[Self], out: &mut Vec<u8>) {
+        bytes::encode(bodies, out);
     }
 
     /// A body of the cells whose middles are `points`, in the world.
@@ -127,8 +132,6 @@ impl Body {
             rests_on: None,
             reach: 0.0,
             setting: 0,
-            drilled: 0,
-            wait: 0,
             stamped: BTreeMap::new(),
         };
         body.recentre();
@@ -157,6 +160,17 @@ impl Body {
         [
             at.x, at.y, turn.re, turn.im, velocity.x, velocity.y, self.spin, was.x, was.y, turned,
         ]
+    }
+
+    /// Where it is and how it is turned, if it is a `kind` that has come to rest.
+    pub(super) fn at_rest(&self, kind: Kind) -> Option<(Vector, Rotation)> {
+        let resting = self.kind == kind && self.asleep() && self.setting == 0;
+        resting.then_some((self.at, self.turn))
+    }
+
+    /// Whether it is stamped at a place in the grid.
+    pub(super) fn holds_place(&self, at: usize) -> bool {
+        self.stamped.contains_key(&at)
     }
 
     fn asleep(&self) -> bool {
@@ -302,13 +316,13 @@ fn apart(a: f32, b: f32) -> f32 {
 
 /// The nearest whole number, of something well within a grid.
 #[expect(clippy::cast_possible_truncation)]
-fn round(x: f32) -> i32 {
+pub(super) fn round(x: f32) -> i32 {
     x.round() as i32
 }
 
 /// A number of cells as a length or a weight.
 #[expect(clippy::cast_precision_loss, reason = "far fewer than that")]
-fn cells<T: TryInto<i32>>(n: T) -> f32 {
+pub(super) fn cells<T: TryInto<i32>>(n: T) -> f32 {
     n.try_into().unwrap_or(i32::MAX) as f32
 }
 
@@ -332,7 +346,7 @@ impl World {
     }
 
     /// The place in the grid of a cell of the world.
-    fn place_of(&self, x: i32, y: i32) -> Option<usize> {
+    pub(super) fn place_of(&self, x: i32, y: i32) -> Option<usize> {
         let x = usize::try_from(x - self.anchor.0).ok()?;
         let y = usize::try_from(y - self.anchor.1).ok()?;
         (x < self.width && y < self.height).then_some(y * self.width + x)
@@ -380,7 +394,8 @@ impl World {
     /// this world, once its cells are loaded. They are taken off `bytes`.
     /// Nothing, and no change, if they aren't whole.
     pub(crate) fn load_bodies(&mut self, bytes: &mut &[u8]) -> Option<()> {
-        (self.bodies, self.drills) = bytes::decode(bytes, self.cells.len())?;
+        self.bodies = bytes::decode(bytes, self.cells.len())?;
+        self.drilling = Drilling::decode(bytes)?;
         self.owned.fill(false);
         for body in std::mem::take(&mut self.bodies) {
             for &at in body.stamped.keys() {
@@ -394,7 +409,8 @@ impl World {
 
     /// What `load_bodies` takes.
     pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
-        bytes::encode(&self.bodies, self.drills, out);
+        bytes::encode(&self.bodies, out);
+        self.drilling.encode(out);
     }
 
     /// The same for two copies of a world whose bodies are moving alike. Their
@@ -402,18 +418,37 @@ impl World {
     pub(crate) fn digest_bodies(&self) -> u32 {
         // FNV-1a, a word at a time.
         let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
-        let drills = mix(0x811c_9dc5, u32::from_le_bytes(self.drills.bytes()));
+        let mut drilling = Vec::new();
+        self.drilling.encode(&mut drilling);
+        let drills = drilling
+            .iter()
+            .fold(0x811c_9dc5, |hash, &byte| mix(hash, byte.into()));
         self.bodies.iter().fold(drills, |hash, body| {
             let counts = [
                 u32::from(body.setting),
                 u32::from(body.still),
-                u32::from(body.drilled) << 8 | u32::from(body.wait),
                 u32::try_from(body.cells.len()).unwrap_or_default(),
                 u32::try_from(body.stamped.len()).unwrap_or_default(),
             ];
             let numbers = body.motion().map(f32::to_bits);
             counts.into_iter().chain(numbers).fold(hash, mix)
         })
+    }
+
+    /// A new body, which starts to fall on the next tick.
+    pub(super) fn drop_body(&mut self, kind: Kind, points: &[Vector]) {
+        let mut body = Body::new(kind, points);
+        body.setting = 1;
+        self.bodies.push(body);
+        self.stamp(self.bodies.len() - 1);
+    }
+
+    /// Take a body, and its cells, out of the world.
+    pub(super) fn remove_body(&mut self, i: usize) {
+        for at in self.bodies.remove(i).stamped.into_keys() {
+            self.owned[at] = false;
+            self.set(at, Empty);
+        }
     }
 
     /// How many bodies there are.
@@ -469,7 +504,6 @@ impl World {
         for (i, (hit, force)) in broken.into_iter().rev() {
             self.fracture(i, hit, force);
         }
-        self.drill();
         if self.tick.is_multiple_of(WEIGHS) {
             self.crush();
         }
@@ -725,7 +759,7 @@ impl World {
         let mut handles = Vec::new();
         for &i in active {
             let body = &self.bodies[i];
-            let ploughs = body.velocity.length() > YIELDS;
+            let ploughs = body.kind.ploughs() && body.velocity.length() > YIELDS;
             self.ground_near(body, &mut solids, &mut grains);
             let drag = if ploughs {
                 self.grains_ahead(body)

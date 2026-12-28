@@ -198,6 +198,10 @@ async function main() {
   }
   move.addEventListener("click", () => use(move));
 
+  element("open-research", HTMLButtonElement).addEventListener("click", () => {
+    element("menu", HTMLDialogElement).close();
+    openDialog("research");
+  });
   const upgrades = document.querySelectorAll<HTMLButtonElement>("[data-upgrade]");
   /** Say how good the drills are, which in the shared world others change too. */
   function showUpgrades() {

@@ -2,11 +2,14 @@
 //! chunks, and only those where something is going on are simulated.
 
 mod body;
+mod drill;
 mod motion;
 
 use std::ops::Range;
 
-pub use body::{Body, DrillAction, Drills, Upgrade};
+pub use body::Body;
+pub(crate) use drill::Drilling;
+pub use drill::{DrillAction, Drills, Upgrade, richness};
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -46,9 +49,8 @@ pub const HOPPER_LEFT: u8 = 0x40;
 pub const HOPPER_RIGHT: u8 = 0xc0;
 /// The bits of a code that say what the cell is in, apart from its material.
 const WITHIN: u8 = 0xc0;
-/// Added where what is loose, or a gas, is headed left. It leaves the ids the
-/// five bits below it.
-pub const LEFTWARD: u8 = 0x20;
+/// The bits of a code that say what the cell is made of.
+const MATERIAL: u8 = !WITHIN;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -94,12 +96,23 @@ pub enum Material {
     Shards = 28,
     /// A rigid body that bores down once it has settled.
     Drill = 29,
+    /// Stone that has been drilled out.
+    Rubble = 30,
+    /// Ore in the ground, which a drill takes its `life` in cells out of.
+    IronDeposit = 31,
+    CopperDeposit = 32,
+    CoalDeposit = 33,
+    /// What comes out of a deposit.
+    IronOre = 34,
+    CopperOre = 35,
+    Coal = 36,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Cooler, Deconstruct, Drain, Drill, Empty, Fire, Glass, Heater,
-    HopperLeft, HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Shards,
-    Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
+    Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
+    Drain, Drill, Empty, Fire, Glass, Heater, HopperLeft, HopperRight, Ice, IronDeposit, IronOre,
+    Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone,
+    Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -128,9 +141,9 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 30;
+const COUNT: usize = 37;
 // A code has no room for more.
-const _: () = assert!(COUNT <= LEFTWARD as usize);
+const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
 /// Each material at the index of its id.
 const TABLE: [Properties; COUNT] = [
@@ -474,6 +487,96 @@ const TABLE: [Properties; COUNT] = [
         colour: [240, 140, 20],
         motion: UNMOVING,
     },
+    Properties {
+        material: Rubble,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [150, 140, 130],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
+    Properties {
+        material: IronDeposit,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [165, 105, 95],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: CopperDeposit,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [60, 150, 125],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: CoalDeposit,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [40, 36, 40],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: IronOre,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [195, 125, 115],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
+    Properties {
+        material: CopperOre,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [200, 90, 70],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
+    Properties {
+        material: Coal,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [65, 58, 66],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
 ];
 
 impl Material {
@@ -550,6 +653,15 @@ impl Material {
         self == Deconstruct || self.is_machine()
     }
 
+    /// Stays where it was put until taken down, so the eraser leaves it be.
+    fn is_fixed(self) -> bool {
+        self == Drill || self.is_machine()
+    }
+
+    fn is_deposit(self) -> bool {
+        matches!(self, IronDeposit | CopperDeposit | CoalDeposit)
+    }
+
     fn is_machine(self) -> bool {
         matches!(
             self,
@@ -567,24 +679,22 @@ impl Material {
     }
 }
 
-/// Whether a byte is a material's id, with or without what the cell is in, or
-/// for what moves `LEFTWARD`.
+/// Whether a byte is a material's id, with or without what the cell is in.
 #[must_use]
 pub fn is_code(code: u8) -> bool {
-    Material::from_id(code & !(WITHIN | LEFTWARD))
-        .is_some_and(|material| code & LEFTWARD == 0 || material.moves())
+    Material::from_id(code & MATERIAL).is_some()
 }
 
-/// The material in a code, what it is in, and whether it is headed left.
-fn unpack(code: u8) -> (Material, Within, bool) {
-    let material = Material::from_id(code & !(WITHIN | LEFTWARD)).unwrap_or(Empty);
-    (material, Within::of(code & WITHIN), code & LEFTWARD != 0)
+/// The material in a code, and what it is in.
+fn unpack(code: u8) -> (Material, Within) {
+    let material = Material::from_id(code & MATERIAL).unwrap_or(Empty);
+    (material, Within::of(code & WITHIN))
 }
 
 #[derive(Clone, Copy)]
 struct Cell {
     material: Material,
-    /// Ticks left, for fire and smoke.
+    /// Ticks left, for fire and smoke. Cells left, for a deposit.
     life: u8,
     /// A fixed random number, for the grain in the colour.
     shade: u8,
@@ -606,11 +716,6 @@ impl Cell {
     fn shown(self) -> u8 {
         self.material as u8 | self.within.code()
     }
-
-    /// `shown`, and which way it is headed: what there is to keep.
-    fn code(self) -> u8 {
-        self.shown() | if self.leftward { LEFTWARD } else { 0 }
-    }
 }
 
 const NOTHING: Cell = Cell {
@@ -626,10 +731,10 @@ const NOTHING: Cell = Cell {
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` or a hopper's bits added, and
-    /// `LEFTWARD` for what is headed left.
+    /// The material's id, with `LIFTED` or a hopper's bits added.
     pub code: u8,
-    /// Ticks left, for fire and smoke.
+    pub leftward: bool,
+    /// Ticks left, for fire and smoke. Cells left, for a deposit.
     pub life: u8,
     pub velocity: (i8, i8),
     pub heat: f32,
@@ -639,6 +744,8 @@ pub struct Exact {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Saved {
     pub code: u8,
+    pub leftward: bool,
+    pub life: u8,
     pub velocity: (i8, i8),
     pub heat: f32,
 }
@@ -662,13 +769,15 @@ pub struct Chunk {
 
 impl Chunk {
     /// A new chunk, asleep, of what `material` says is at each of its cells.
-    pub fn generate(mut material: impl FnMut(usize, usize) -> (Material, u8)) -> Self {
+    /// Each cell has its material, its grain, and what a deposit holds.
+    pub fn generate(mut material: impl FnMut(usize, usize) -> (Material, u8, u8)) -> Self {
         let cells: Vec<Cell> = (0..CHUNK * CHUNK)
             .map(|at| {
-                let (material, shade) = material(at % CHUNK, at / CHUNK);
+                let (material, shade, life) = material(at % CHUNK, at / CHUNK);
                 Cell {
                     material,
                     shade,
+                    life,
                     leftward: material.moves() && shade & 1 != 0,
                     ..NOTHING
                 }
@@ -689,11 +798,13 @@ impl Chunk {
 pub struct Frozen {
     width: usize,
     codes: Vec<u8>,
+    leftward: Vec<bool>,
+    life: Vec<u8>,
     velocities: Vec<(i8, i8)>,
     heat: Vec<f32>,
     awake: Vec<bool>,
     bodies: Vec<Body>,
-    drills: Drills,
+    drilling: Drilling,
 }
 
 impl Frozen {
@@ -701,6 +812,8 @@ impl Frozen {
     pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = Saved> {
         rows(self.width, column, row).map(|at| Saved {
             code: self.codes[at],
+            leftward: self.leftward[at],
+            life: self.life[at],
             velocity: self.velocities[at],
             heat: self.heat[at],
         })
@@ -708,7 +821,8 @@ impl Frozen {
 
     /// The rigid bodies, as `World::encode_bodies` gives them.
     pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
-        Body::encode_all(&self.bodies, self.drills, out);
+        Body::encode_all(&self.bodies, out);
+        self.drilling.encode(out);
     }
 
     /// Whether a chunk was to be simulated in the next tick.
@@ -744,8 +858,7 @@ pub struct World {
     pours: u16,
     /// The rigid bodies, which glass is in.
     bodies: Vec<Body>,
-    /// How good all the drills are.
-    drills: Drills,
+    drilling: Drilling,
     /// Which cells are part of a body.
     owned: Vec<bool>,
     /// Scratch for a step: the glass to look at, and what hit glass.
@@ -791,7 +904,7 @@ impl World {
             draw: 0,
             pours: 0,
             bodies: Vec::new(),
-            drills: Drills::default(),
+            drilling: Drilling::default(),
             owned: vec![false; width * height],
             glass: Vec::new(),
             hits: Vec::new(),
@@ -846,7 +959,9 @@ impl World {
     /// What a saved world keeps of each cell of a chunk.
     pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = Saved> {
         rows(self.width, column, row).map(|at| Saved {
-            code: self.cells[at].code(),
+            code: self.cells[at].shown(),
+            leftward: self.cells[at].leftward,
+            life: self.cells[at].life,
             velocity: self.cells[at].velocity,
             heat: self.heat[at],
         })
@@ -858,7 +973,13 @@ impl World {
         frozen.codes.clear();
         frozen
             .codes
-            .extend(self.cells.iter().map(|cell| cell.code()));
+            .extend(self.cells.iter().map(|cell| cell.shown()));
+        frozen.leftward.clear();
+        frozen
+            .leftward
+            .extend(self.cells.iter().map(|cell| cell.leftward));
+        frozen.life.clear();
+        frozen.life.extend(self.cells.iter().map(|cell| cell.life));
         frozen.velocities.clear();
         frozen
             .velocities
@@ -866,7 +987,7 @@ impl World {
         frozen.heat.clone_from(&self.heat);
         frozen.awake.clone_from(&self.woken);
         frozen.bodies.clone_from(&self.bodies);
-        frozen.drills = self.drills;
+        frozen.drilling.clone_from(&self.drilling);
     }
 
     /// Whether a chunk is to be simulated next tick.
@@ -892,7 +1013,8 @@ impl World {
         rows(self.width, column, row).map(|at| {
             let cell = self.cells[at];
             Exact {
-                code: cell.code(),
+                code: cell.shown(),
+                leftward: cell.leftward,
                 life: cell.life,
                 velocity: cell.velocity,
                 heat: self.heat[at],
@@ -905,7 +1027,8 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.within, cell.leftward) = unpack(exact.code);
+            (cell.material, cell.within) = unpack(exact.code);
+            cell.leftward = exact.leftward;
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
         }
@@ -923,17 +1046,19 @@ impl World {
         self.exact(column, row).fold(start, |hash, cell| {
             let [vx, vy] = [cell.velocity.0, cell.velocity.1].map(i8::cast_unsigned);
             let word = u32::from_le_bytes([cell.code, cell.life, vx, vy]);
-            mix(mix(hash, word), cell.heat.to_bits())
+            let hash = mix(mix(hash, word), u32::from(cell.leftward));
+            mix(hash, cell.heat.to_bits())
         })
     }
 
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, within, leftward) = unpack(saved.code);
+            let (material, within) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
             self.cells[at].within = within;
-            self.cells[at].leftward = leftward;
+            self.cells[at].leftward = saved.leftward;
+            self.cells[at].life = saved.life;
             self.cells[at].velocity = saved.velocity;
             self.heat[at] = saved.heat;
         }
@@ -1022,6 +1147,7 @@ impl World {
             life: match material {
                 Fire => 20 + life % 40,
                 Smoke => 80 + life % 120,
+                _ if material.is_deposit() => drill::richness(life.into()),
                 _ => 0,
             },
             moved: self.tick,
@@ -1121,7 +1247,7 @@ impl World {
                 // Only erasing replaces what is there, though not machines, and loose things are
                 // sprinkled, so that they pour.
                 let there = self.cells[at].material;
-                let free = there == Empty || (material == Empty && !there.is_machine());
+                let free = there == Empty || (material == Empty && !there.is_fixed());
                 let loose = matches!(material.kind(), Kind::Grain | Kind::Liquid);
                 if free && !(loose && self.chance(2)) {
                     self.set(at, material);
@@ -1204,8 +1330,11 @@ impl World {
         }
         for at in self.block(x, y) {
             let cell = self.cells[at];
+            if cell.material == Drill && what != Deconstruct {
+                continue;
+            }
             let new = match what {
-                Deconstruct => cell.material.is_machine().then_some(Empty),
+                Deconstruct => cell.material.is_fixed().then_some(Empty),
                 _ if within != Within::Nothing => {
                     (cell.material.kind() == Kind::Solid).then_some(Empty)
                 }
@@ -1282,6 +1411,7 @@ impl World {
         // After the rest, so that what is carried has also had its turn.
         self.convey();
         self.step_bodies();
+        self.step_drills();
     }
 
     /// The columns and rows of a chunk.
@@ -1445,7 +1575,18 @@ impl World {
                 for other in self.neighbours(at) {
                     let eats = matches!(
                         self.cells[other].material,
-                        Stone | Metal | Wood | Plant | Sand | Powder | Ice | Shards
+                        Stone
+                            | Metal
+                            | Wood
+                            | Plant
+                            | Sand
+                            | Powder
+                            | Ice
+                            | Shards
+                            | Rubble
+                            | IronOre
+                            | CopperOre
+                            | Coal
                     );
                     if eats {
                         self.wake(at);
@@ -1749,6 +1890,13 @@ mod tests {
             Material::SandSpout,
             Material::Shards,
             Material::Drill,
+            Material::Rubble,
+            Material::IronDeposit,
+            Material::CopperDeposit,
+            Material::CoalDeposit,
+            Material::IronOre,
+            Material::CopperOre,
+            Material::Coal,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);

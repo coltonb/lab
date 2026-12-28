@@ -21,3 +21,7 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+
+# The simulation is far too slow to test unoptimised.
+[profile.dev.package.sand-core]
+opt-level = 3

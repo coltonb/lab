@@ -79,9 +79,9 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: .github/scripts/check-conventional-commits.sh "$PR_TITLE"
 
-  # The goal is CI in under a minute. Jobs run side by side, so each gets 50s,
-  # which leaves time to get a runner and for `required`. A job over that blocks
-  # the merge. Re-running only failed jobs keeps the slow time, so re-run all.
+  # No job may take over 50s, to keep CI quick, and one that does blocks the
+  # merge. The whole run takes longer, as some jobs wait for others. Re-running
+  # only failed jobs keeps the slow time, so re-run all.
   time-budget:
     if: always()
     needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]

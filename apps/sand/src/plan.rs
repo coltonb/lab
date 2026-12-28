@@ -18,6 +18,25 @@ pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
     }
 }
 
+/// The hopper that goes with a lift dragged from `from` to where the finger left
+/// the screen, `to`: along the lift's top, facing the side of the first block
+/// that the finger left on.
+pub fn hopper(
+    from: (i32, i32),
+    to: (i32, i32),
+    corner: (i32, i32),
+) -> ((i32, i32), (i32, i32), Material) {
+    let [left, ..] = area(from, from, corner);
+    let way = if to.0 < left + BLOCK / 2 {
+        Material::HopperLeft
+    } else {
+        Material::HopperRight
+    };
+    let end = end(from, to, Material::Lift);
+    let top = from.1.min(end.1);
+    ((from.0, top), (end.0, top), way)
+}
+
 /// The whole blocks from one cell to another, in a view whose top left cell is
 /// at `corner` in the world.
 pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
@@ -34,7 +53,17 @@ pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
 mod tests {
     use sand_core::world::Material;
 
-    use super::{area, end};
+    use super::{area, end, hopper};
+
+    #[test]
+    fn a_lift_s_hopper_faces_the_side_the_finger_left() {
+        let at = |to| hopper((7, 22), to, (0, 0));
+        assert_eq!(at((5, 2)), ((7, 2), (7, 2), Material::HopperLeft));
+        assert_eq!(at((9, 2)), ((7, 2), (7, 2), Material::HopperRight));
+        assert_eq!(at((7, 22)).2, Material::HopperRight);
+        // A row of lifts, dragged to the left.
+        assert_eq!(at((-20, 20)), ((7, 22), (-20, 22), Material::HopperLeft));
+    }
 
     #[test]
     fn machines_go_straight_and_deconstruction_covers_a_rectangle() {

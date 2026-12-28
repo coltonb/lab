@@ -19,7 +19,7 @@ use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 8;
+pub const VERSION: u8 = 9;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -618,9 +618,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 8);
-        assert_eq!(hello(), *b"v\x08");
-        assert_eq!(version_of(&hello()), Some(8));
+        assert_eq!(VERSION, 9);
+        assert_eq!(hello(), *b"v\x09");
+        assert_eq!(version_of(&hello()), Some(9));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),

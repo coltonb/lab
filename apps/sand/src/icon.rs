@@ -15,6 +15,9 @@ const RISING: [(i32, i32); 5] = [(7, 13), (6, 12), (8, 9), (7, 5), (6, 2)];
 /// Sand's places up a hopper and away to the right. To the left is its mirror.
 const THROWN: [(i32, i32); 5] = [(7, 13), (6, 9), (8, 4), (10, 2), (13, 1)];
 
+/// Where what a spout pours falls.
+const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
+
 /// The cells of a machine's icon, as the shader takes them. None for what isn't
 /// a machine.
 pub fn scene(machine: Material) -> Option<Vec<u8>> {
@@ -31,7 +34,15 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
     let grains: &[(i32, i32)] = match machine {
         Material::Lift => &RISING,
         Material::HopperLeft | Material::HopperRight => &THROWN,
+        Material::WaterSpout | Material::SandSpout => &DRIPS,
         _ => &HEAP,
+    };
+    // What the machine is shown with.
+    let shown = match machine {
+        Material::Heater => Material::Steam,
+        Material::Cooler => Material::Ice,
+        Material::WaterSpout => Material::Water,
+        _ => Material::Sand,
     };
     let mut cells = Vec::new();
     for y in 0..SIDE {
@@ -41,14 +52,14 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
             } else {
                 x
             };
-            let sand = grains.contains(&(along, y));
+            let grain = grains.contains(&(along, y));
             let inside = if within.is_some() {
                 (BLOCK..2 * BLOCK).contains(&x)
             } else {
                 (BLOCK..2 * BLOCK).contains(&y)
             };
-            let mut code = if sand {
-                Material::Sand
+            let mut code = if grain {
+                shown
             } else if inside && within.is_none() {
                 machine
             } else {

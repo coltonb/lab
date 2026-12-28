@@ -10,7 +10,10 @@ it is TypeScript:
   belts, each made of 5 by 5 blocks on one grid over the whole world. A drag
   lays a line of them, or takes down a rectangle. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
-  the screen on.
+  the screen on. A heater and a cooler hold their temperatures, a drain
+  swallows what moves next to it, and a spout pours water or sand from below
+  itself for as long as there is room. Powder that goes off throws the loose
+  cells around it.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
   One at rest falls, piles and flows a cell at a time. It and every gas is
   headed left or right, at random at first, then the way it last went, and takes

@@ -3,29 +3,31 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
-import { type Ui, uiTest } from "ui-test";
+import { type Page, type Ui, test } from "ui-test";
 
 const server = new URL("../../../target/release/sand-server", import.meta.url).pathname;
-const site = {
-  dist: new URL("../dist", import.meta.url),
-  // Where the built page expects the server, and where this test runs it.
-  replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] as [string, string][],
-};
+// Where the built page expects the server, and where these tests run it.
+test.use({ replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] });
 
-/** Run the server until the test ends. */
-function serve(ui: Ui) {
-  const running = spawn(server, { stdio: "inherit" });
-  // Gone before the next test's takes the port.
-  ui.after(async () => {
-    running.kill();
-    await once(running, "exit");
-  });
-}
+/** A test with the server running, a new one so that its world is empty. */
+const online = test.extend<{ server: void }>({
+  server: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
+    async ({}, use) => {
+      const running = spawn(server, { stdio: "inherit" });
+      await use();
+      // Gone before the next test's takes the port.
+      running.kill();
+      await once(running, "exit");
+    },
+    { auto: true },
+  ],
+});
 
-uiTest("the tools and menus work offline", site, async (ui) => {
-  const phone = await ui.open("phone");
+test("the tools and menus work offline", async ({ open, shot }) => {
+  const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
-  await ui.shot(phone, "phone-start");
+  await shot(phone, "phone-start");
   await phone.locator("[data-play=offline]").click();
   // Two fingers moving apart zoom the sandbox, not the page.
   const session = await phone.context().newCDPSession(phone);
@@ -52,7 +54,7 @@ uiTest("the tools and menus work offline", site, async (ui) => {
     await wait(300);
     if (name) {
       assert.notEqual(await scale(), fitted, "pinching did not zoom");
-      await ui.shot(phone, name);
+      await shot(phone, name);
     }
   }
   assert.equal(await scale(), fitted, "pinching did not zoom back");
@@ -64,17 +66,17 @@ uiTest("the tools and menus work offline", site, async (ui) => {
   assert.equal(await isPressed(move), "true");
   await builder.click();
   assert.equal(await machines.isVisible(), true);
-  await ui.shot(phone, "phone-machines");
+  await shot(phone, "phone-machines");
   // A second tap on the button lands outside the menu, and keeps the tool.
   const spot = await builder.boundingBox();
   assert.ok(spot);
   await phone.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
   assert.equal(await machines.isVisible(), false);
   assert.equal(await isPressed(builder), "true");
-  await ui.shot(phone, "phone-unpicked");
+  await shot(phone, "phone-unpicked");
   await builder.click();
   await phone.locator("[data-pick=belt-left]").click();
-  await ui.shot(phone, "phone-picked");
+  await shot(phone, "phone-picked");
   // Each tool keeps what it picked, through Move and the other one.
   await move.click();
   assert.equal(await isPressed(builder), "false");
@@ -90,10 +92,10 @@ uiTest("the tools and menus work offline", site, async (ui) => {
   await phone.mouse.down();
   await phone.mouse.move(320, 330, { steps: 5 });
   await wait(100);
-  await ui.shot(phone, "phone-dragging");
+  await shot(phone, "phone-dragging");
   await phone.mouse.up();
   await wait(100);
-  await ui.shot(phone, "phone-built");
+  await shot(phone, "phone-built");
   // And deconstruction takes it down, a rectangle at a time.
   await builder.click();
   await phone.locator("[data-pick=deconstruct]").click();
@@ -101,13 +103,13 @@ uiTest("the tools and menus work offline", site, async (ui) => {
   await phone.mouse.down();
   await phone.mouse.move(250, 360, { steps: 5 });
   await wait(100);
-  await ui.shot(phone, "phone-deconstructing");
+  await shot(phone, "phone-deconstructing");
   await phone.mouse.up();
   await wait(100);
-  await ui.shot(phone, "phone-deconstructed");
+  await shot(phone, "phone-deconstructed");
   const picker = phone.locator("#open-picker");
   await picker.click();
-  await ui.shot(phone, "phone-materials");
+  await shot(phone, "phone-materials");
   await phone.locator("[data-pick=metal]").click();
   // The brush's slider is in Pour's menu, with the most at the top.
   await picker.click();
@@ -122,7 +124,7 @@ uiTest("the tools and menus work offline", site, async (ui) => {
   await phone.mouse.up();
   assert.equal(await brush.inputValue(), "12");
   assert.equal(await phone.locator("#picker").isVisible(), true);
-  await ui.shot(phone, "phone-brush-most");
+  await shot(phone, "phone-brush-most");
   // And a finger drags it, without moving the page or the world.
   const finger = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
     session.send("Input.dispatchTouchEvent", {
@@ -150,19 +152,18 @@ uiTest("the tools and menus work offline", site, async (ui) => {
     await wait(100);
     await phone.mouse.up();
   }
-  await ui.shot(phone, "phone-swiped");
+  await shot(phone, "phone-swiped");
   await phone.locator("#open-menu").click();
-  await ui.shot(phone, "phone-menu");
+  await shot(phone, "phone-menu");
   // Stats stay over the world once the menu is closed.
   await phone.locator("#show-stats").click();
   await phone.locator("#menu [data-close]").click();
   await phone.locator("#stats", { hasText: "tick" }).waitFor();
-  await ui.shot(phone, "phone-stats");
+  await shot(phone, "phone-stats");
 });
 
-uiTest("the shared world shows what others do, and resyncs", site, async (ui) => {
-  serve(ui);
-  const phone = await ui.open("phone");
+online("the shared world shows what others do, and resyncs", async ({ open, shot }) => {
+  const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
   // Something to pour, for the other player to see.
   await phone.locator("#open-picker").click();
@@ -183,7 +184,7 @@ uiTest("the shared world shows what others do, and resyncs", site, async (ui) =>
   await phone.locator("#name").fill("Ada");
   await phone.locator("#name").press("Enter");
   await phone.locator("#mode", { hasText: "Online" }).waitFor();
-  const desktop = await ui.open("desktop");
+  const desktop = await open("desktop");
   await desktop.locator("[data-play=online]:enabled").click();
   await desktop.locator("#name").fill("Grace Hopper");
   await desktop.locator("#name").press("Enter");
@@ -209,8 +210,8 @@ uiTest("the shared world shows what others do, and resyncs", site, async (ui) =>
   await wait(500);
   await phone.mouse.up();
   await wait(500);
-  await ui.shot(phone, "phone-online");
-  await ui.shot(desktop, "desktop-online");
+  await shot(phone, "phone-online");
+  await shot(desktop, "desktop-online");
   assert.ok(
     !before.equals(await desktop.screenshot({ clip: sky })),
     "the other player saw nothing",
@@ -235,12 +236,11 @@ uiTest("the shared world shows what others do, and resyncs", site, async (ui) =>
   await connected;
   await online();
   await wait(1000);
-  await ui.shot(phone, "phone-back");
+  await shot(phone, "phone-back");
 });
 
-uiTest("players online see where each other looks", site, async (ui) => {
-  serve(ui);
-  const phone = await ui.open("phone");
+online("players online see where each other looks", async ({ open, shot }) => {
+  const phone = await open("phone");
   await phone.locator("[data-play=online]:enabled").click();
   const nickname = phone.locator("#nickname");
   const name = phone.locator("#name");
@@ -252,23 +252,23 @@ uiTest("players online see where each other looks", site, async (ui) => {
   assert.equal(await phone.locator("#start").isVisible(), true);
   await phone.locator("[data-play=online]").click();
   await name.fill("  Ada <b>  ");
-  await ui.shot(phone, "phone-nickname");
+  await shot(phone, "phone-nickname");
   await name.press("Enter");
   await phone.locator("#mode", { hasText: "Online" }).waitFor();
   assert.equal(await phone.locator("#start").isVisible(), false);
   assert.equal(await phone.evaluate(() => localStorage.getItem("sand.nickname")), "Ada b");
 
-  const desktop = await ui.open("desktop");
+  const desktop = await open("desktop");
   await desktop.locator("[data-play=online]:enabled").click();
   await desktop.locator("#name").fill("Grace Hopper");
   await desktop.locator("#name").press("Enter");
   // Each sees the other, by name, in the middle of the same view.
-  const marked = (page: typeof phone, who: string) =>
+  const marked = (page: Page, who: string) =>
     page.locator(".player span", { hasText: who }).waitFor();
   await marked(phone, "Grace Hopper");
   await marked(desktop, "Ada b");
-  await ui.shot(phone, "phone-players");
-  await ui.shot(desktop, "desktop-players");
+  await shot(phone, "phone-players");
+  await shot(desktop, "desktop-players");
 
   // Looking far off leaves the other's dot at the edge, pointing back.
   const away = phone.locator(".player.away span", { hasText: "Grace Hopper" });
@@ -281,14 +281,14 @@ uiTest("players online see where each other looks", site, async (ui) => {
     await wait(100);
   }
   await away.waitFor();
-  await ui.shot(phone, "phone-player-away");
-  await ui.shot(desktop, "desktop-player-moved");
+  await shot(phone, "phone-player-away");
+  await shot(desktop, "desktop-player-moved");
 
   // A new name shows to the others, and the old one goes.
   await phone.locator("#open-menu").click();
   await phone.locator("#rename").click();
   assert.equal(await name.inputValue(), "Ada b");
-  await ui.shot(phone, "phone-rename");
+  await shot(phone, "phone-rename");
   await name.fill("Ada");
   await name.press("Enter");
   await desktop.locator(".player span", { hasText: /^Ada$/ }).waitFor();
@@ -304,8 +304,8 @@ uiTest("players online see where each other looks", site, async (ui) => {
   await marked(desktop, "Ada");
 });
 
-async function joinWithStats(ui: Ui, device: "phone" | "desktop", name: string) {
-  const page = await ui.open(device);
+async function joinWithStats(open: Ui["open"], device: "phone" | "desktop", name: string) {
+  const page = await open(device);
   await page.locator("[data-play=online]:enabled").click();
   await page.locator("#name").fill(name);
   await page.locator("#name").press("Enter");
@@ -318,7 +318,7 @@ async function joinWithStats(ui: Ui, device: "phone" | "desktop", name: string) 
 }
 
 /** Pour glass high up on a phone, to have far to fall and break on landing. */
-async function dropGlass(phone: Awaited<ReturnType<Ui["open"]>>) {
+async function dropGlass(phone: Page) {
   await phone.locator("#open-picker").click();
   await phone.locator("[data-pick=glass]").click();
   await phone.mouse.move(80, 180);
@@ -330,37 +330,35 @@ async function dropGlass(phone: Awaited<ReturnType<Ui["open"]>>) {
 }
 
 /** Wait for the glass to settle and every chunk to be checked: none may differ. */
-async function assertSameGlass(pages: Awaited<ReturnType<Ui["open"]>>[]) {
+async function assertSameGlass(pages: Page[]) {
   await wait(5000);
   for (const page of pages) {
     await page.locator("#stats", { hasText: "refetched 0" }).waitFor({ timeout: 1000 });
   }
 }
 
-uiTest("glass falls alike for everyone online", site, async (ui) => {
-  serve(ui);
-  const phone = await joinWithStats(ui, "phone", "Ada");
-  const desktop = await joinWithStats(ui, "desktop", "Grace Hopper");
+online("glass falls alike for everyone online", async ({ open, shot }) => {
+  const phone = await joinWithStats(open, "phone", "Ada");
+  const desktop = await joinWithStats(open, "desktop", "Grace Hopper");
   await wait(1000);
   await dropGlass(phone);
-  await ui.shot(phone, "phone-online-glass-falling");
+  await shot(phone, "phone-online-glass-falling");
   await assertSameGlass([phone, desktop]);
-  await ui.shot(phone, "phone-online-glass");
-  await ui.shot(desktop, "desktop-online-glass");
+  await shot(phone, "phone-online-glass");
+  await shot(desktop, "desktop-online-glass");
 });
 
-uiTest("one who joins while glass falls gets it as it is", site, async (ui) => {
-  serve(ui);
-  const phone = await joinWithStats(ui, "phone", "Ada");
+online("one who joins while glass falls gets it as it is", async ({ open, shot }) => {
+  const phone = await joinWithStats(open, "phone", "Ada");
   await wait(1000);
   await dropGlass(phone);
-  const late = await joinWithStats(ui, "phone", "Lin");
+  const late = await joinWithStats(open, "phone", "Lin");
   await assertSameGlass([phone, late]);
-  await ui.shot(late, "late-online-glass");
+  await shot(late, "late-online-glass");
 });
 
-uiTest("the machines that pour, heat and drain work", site, async (ui) => {
-  const phone = await ui.open("phone");
+test("the machines that pour, heat and drain work", async ({ open, shot }) => {
+  const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
   const builder = phone.locator("#open-builder");
   const machines = phone.locator("#builder");
@@ -380,7 +378,7 @@ uiTest("the machines that pour, heat and drain work", site, async (ui) => {
   await place("cooler", 160, 220, 330);
   await place("drain", 260, 330, 330);
   await wait(4000);
-  await ui.shot(phone, "phone-working");
+  await shot(phone, "phone-working");
   await builder.click();
   await phone.locator("[data-pick=deconstruct]").click();
   await phone.mouse.move(40, 180);

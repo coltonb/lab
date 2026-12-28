@@ -89,9 +89,9 @@ impl Map {
         self.camera.1 += (self.view.1 - height) / 2;
         self.view = (width, height);
         self.grid = grid_for(self.view);
-        let drilling = self.world.take_drilling();
+        let rigs = self.world.take_rigs();
         self.world = empty(self.grid);
-        self.world.put_drilling(drilling);
+        self.world.put_rigs(rigs);
         self.origin = self.centred();
         self.load();
         self.world.put_bodies(bodies);

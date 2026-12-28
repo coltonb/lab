@@ -45,9 +45,7 @@ pub(super) fn decode(bytes: &mut &[u8], places: usize) -> Option<Vec<Body>> {
 
 fn body(bytes: &mut &[u8], places: usize) -> Option<Body> {
     let [kind, setting, still] = take(bytes)?;
-    let kind = [Kind::Glass, Kind::Drill]
-        .into_iter()
-        .find(|&k| k as u8 == kind)?;
+    let kind = (kind == Kind::Glass as u8).then_some(Kind::Glass)?;
     let [x, y, re, im, vx, vy, spin, was_x, was_y, was_turn] = {
         let mut numbers = [0.0; 10];
         for slot in &mut numbers {

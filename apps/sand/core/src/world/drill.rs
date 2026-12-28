@@ -1,45 +1,103 @@
-//! Drills. One is dropped as a rigid body, and once it has landed about upright
-//! it deploys: from then on it is fixed, like a machine, and sends a drill string
-//! straight down. What the end of the string cuts comes up into the pan on top,
-//! a loose cell at a time, for lifts to take away.
-
-use rapier2d::prelude::Vector;
+//! Drills. One is built like a machine, and sends a drill string straight down.
+//! What the end of the string cuts comes up into the pan on top, a loose cell at
+//! a time, for lifts to take away.
 
 use super::Material::{
-    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Drill, Empty, Glass, Ice, IronDeposit,
-    IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
+    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Drill, DrillMk2, Empty, Glass, Ice,
+    IronDeposit, IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
 };
-use super::body::BodyKind;
-use super::{Kind as Form, ROOM, Within, World};
+use super::{BLOCK, Kind as Form, ROOM, Within, World};
 
-/// A drill's cells, with the pan it fills on top.
-const SHAPE: [&str; 8] = [
-    "X.........X",
-    "X.........X",
-    "X.........X",
-    "XXXXXXXXXXX",
-    "..XXXXXXX..",
-    "..XXXXXXX..",
-    "..XXXXXXX..",
-    ".XXXXXXXXX.",
-];
-const WIDTH: i32 = 11;
-/// The pan's columns, and the row that what is drilled comes out in.
-const PAN: std::ops::Range<i32> = 1..10;
-/// The drill string's columns.
-const STRING: std::ops::Range<i32> = 4..7;
-/// It deploys only if its foot is no further than about 25 degrees from straight
-/// down.
-const UPRIGHT: f32 = 0.9;
-/// Ticks a drill waits once deployed.
+/// Ticks a drill waits once built.
 const SETTLING: u8 = 30;
-/// How long, in cells, the string gets at each level of depth.
-const DEPTHS: [u16; 3] = [30, 80, 200];
-/// Ticks for each cell brought up, or row moved down, at each level of strength,
-/// twice that through what is hard.
-const PACES: [u8; 3] = [12, 8, 5];
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x2000_0000;
+
+/// What sets one mark of drill apart. The pan is whole blocks, on the grid that
+/// machines are built in, so that a lift fits in it.
+struct Mark {
+    width: i32,
+    height: i32,
+    /// The pan's walls, how thick, and the rows inside them.
+    wall: i32,
+    pan: i32,
+    /// The drill string's width.
+    string: i32,
+    /// The most rows of it.
+    depth: u16,
+    /// Ticks for each cell brought up, or row moved down, twice that through what
+    /// is hard.
+    pace: u8,
+}
+
+impl Mark {
+    fn of(material: Material) -> Option<&'static Self> {
+        match material {
+            Drill => Some(&Self {
+                width: 21,
+                height: 16,
+                wall: 3,
+                pan: 5,
+                string: 5,
+                depth: 80,
+                pace: 6,
+            }),
+            DrillMk2 => Some(&Self {
+                width: 31,
+                height: 24,
+                wall: 3,
+                pan: 10,
+                string: 9,
+                depth: 200,
+                pace: 3,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Whether it has a cell at a place from its top left: the pan's walls and
+    /// floor, a housing under them, and a foot.
+    fn solid(&self, x: i32, y: i32) -> bool {
+        let inset = if y < self.pan {
+            return x < self.wall || x >= self.width - self.wall;
+        } else if y < self.pan + 2 {
+            0
+        } else if y < self.height - 2 {
+            4
+        } else {
+            1
+        };
+        x >= inset && x < self.width - inset
+    }
+
+    fn shape(&self) -> impl Iterator<Item = (i32, i32)> {
+        (0..self.height).flat_map(move |y| {
+            (0..self.width)
+                .filter(move |&x| self.solid(x, y))
+                .map(move |x| (x, y))
+        })
+    }
+
+    /// The places inside the pan.
+    fn inside(&self) -> impl Iterator<Item = (i32, i32)> {
+        let across = self.wall..self.width - self.wall;
+        (0..self.pan).flat_map(move |y| across.clone().map(move |x| (x, y)))
+    }
+
+    /// The drill string's columns.
+    fn string(&self) -> std::ops::Range<i32> {
+        let left = (self.width - self.string) / 2;
+        left..left + self.string
+    }
+
+    /// The top left cell of one built with its middle near a cell of the world.
+    fn corner(&self, (x, y): (i32, i32)) -> (i32, i32) {
+        // The nearest that puts the pan on the blocks.
+        let snap = |at: i32| (at + BLOCK / 2).div_euclid(BLOCK) * BLOCK;
+        let (left, top) = (x - self.width / 2, y - self.height / 2);
+        (snap(left + self.wall) - self.wall, snap(top))
+    }
+}
 
 /// How many cells a deposit holds, going by any number.
 #[must_use]
@@ -48,73 +106,12 @@ pub fn richness(random: u32) -> u8 {
     10 + u8::try_from(random % 41).unwrap_or_default()
 }
 
-/// What a player can do with drills.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DrillAction {
-    /// Drop one at a cell of the grid.
-    Place {
-        x: u16,
-        y: u16,
-    },
-    Upgrade(Upgrade),
-}
-
-/// What research can make better about drills.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Upgrade {
-    Depth = 1,
-    Strength = 2,
-}
-
-/// How good all the drills of a world are.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub struct Drills {
-    depth: u8,
-    strength: u8,
-}
-
-impl Drills {
-    /// The level of an upgrade, from 1, and the highest there is.
-    #[must_use]
-    pub fn level(self, upgrade: Upgrade) -> (u8, u8) {
-        let level = match upgrade {
-            Upgrade::Depth => self.depth,
-            Upgrade::Strength => self.strength,
-        };
-        (level + 1, 3)
-    }
-
-    /// One level up, and from the highest back to the first, to try them out.
-    fn raise(&mut self, upgrade: Upgrade) {
-        match upgrade {
-            Upgrade::Depth => self.depth = (self.depth + 1) % 3,
-            Upgrade::Strength => self.strength = (self.strength + 1) % 3,
-        }
-    }
-
-    /// What comes up from a material, and how many ticks that takes, or nothing
-    /// if they can't cut it.
-    fn cut(self, material: Material) -> Option<(Material, u8)> {
-        let pace = PACES[usize::from(self.strength)];
-        match material {
-            Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal => Some((material, pace)),
-            Glass => Some((Shards, pace)),
-            Wood | Plant | Ice => Some((Rubble, pace)),
-            Stone => Some((Rubble, pace * 2)),
-            IronDeposit => Some((IronOre, pace * 2)),
-            CopperDeposit => Some((CopperOre, pace * 2)),
-            CoalDeposit => Some((Coal, pace * 2)),
-            Metal if self.strength > 0 => Some((Rubble, pace * 2)),
-            _ => None,
-        }
-    }
-}
-
-/// A deployed drill. Its cells are in the grid, like a machine's.
+/// What a drill keeps besides its cells.
 #[derive(Clone, Copy)]
-struct Rig {
-    /// The cell of the world at the top left of its shape.
+pub(crate) struct Rig {
+    /// The cell of the world at its top left.
     at: (i32, i32),
+    mark: Material,
     /// Rows of drill string.
     length: u16,
     /// Ticks until it next does something.
@@ -123,184 +120,124 @@ struct Rig {
 
 impl Rig {
     /// The cells of the world it is made of.
-    fn cells(self) -> impl Iterator<Item = (i32, i32)> {
+    fn cells(self, mark: &'static Mark) -> impl Iterator<Item = (i32, i32)> {
         let (left, top) = self.at;
-        let body = shape().map(move |(x, y)| (left + x, top + y));
-        let foot = top + height();
+        let body = mark.shape().map(move |(x, y)| (left + x, top + y));
+        let foot = top + mark.height;
         let string = (foot..foot + i32::from(self.length))
-            .flat_map(move |y| STRING.map(move |x| (left + x, y)));
+            .flat_map(move |y| mark.string().map(move |x| (left + x, y)));
         body.chain(string)
     }
-}
 
-/// The places of a drill's cells, from its top left.
-fn shape() -> impl Iterator<Item = (i32, i32)> {
-    (0..).zip(SHAPE).flat_map(|(y, row)| {
-        (0..)
-            .zip(row.bytes())
-            .filter_map(move |(x, cell)| (cell == b'X').then_some((x, y)))
-    })
-}
-
-fn height() -> i32 {
-    i32::try_from(SHAPE.len()).unwrap_or_default()
-}
-
-/// All that a world keeps of its drills, besides their cells and falling bodies.
-#[derive(Clone, Default)]
-pub(crate) struct Drilling {
-    levels: Drills,
-    rigs: Vec<Rig>,
-}
-
-impl Drilling {
-    /// Little-endian: the levels, how many rigs, then each.
-    pub(super) fn encode(&self, out: &mut Vec<u8>) {
-        out.extend([self.levels.depth, self.levels.strength]);
-        out.extend(
-            u32::try_from(self.rigs.len())
-                .unwrap_or_default()
-                .to_le_bytes(),
-        );
-        for rig in &self.rigs {
+    /// Little-endian: how many, then each.
+    pub(super) fn encode_all(rigs: &[Self], out: &mut Vec<u8>) {
+        out.extend(u32::try_from(rigs.len()).unwrap_or_default().to_le_bytes());
+        for rig in rigs {
             out.extend(rig.at.0.to_le_bytes());
             out.extend(rig.at.1.to_le_bytes());
             out.extend(rig.length.to_le_bytes());
-            out.push(rig.wait);
+            out.extend([rig.mark as u8, rig.wait]);
         }
     }
 
-    /// What `encode` gave, taken off `bytes`.
-    pub(super) fn decode(bytes: &mut &[u8]) -> Option<Self> {
+    /// What `encode_all` gave, taken off `bytes`.
+    pub(super) fn decode_all(bytes: &mut &[u8]) -> Option<Vec<Self>> {
         fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
             let (first, rest) = bytes.split_first_chunk::<N>()?;
             *bytes = rest;
             Some(*first)
         }
-        let [depth, strength] = take(bytes)?;
-        if usize::from(depth) >= DEPTHS.len() || usize::from(strength) >= PACES.len() {
-            return None;
-        }
-        let rigs = (0..u32::from_le_bytes(take(bytes)?))
+        (0..u32::from_le_bytes(take(bytes)?))
             .map(|_| {
                 let x = i32::from_le_bytes(take(bytes)?);
                 let y = i32::from_le_bytes(take(bytes)?);
                 let length = u16::from_le_bytes(take(bytes)?);
-                let [wait] = take(bytes)?;
+                let [mark, wait] = take(bytes)?;
+                let mark = Material::from_id(mark)?;
                 // Far from where the sums on it would overflow.
                 let near = |at: i32| at.unsigned_abs() < 1 << 30;
-                (near(x) && near(y) && length <= DEPTHS[DEPTHS.len() - 1]).then_some(Rig {
+                (near(x) && near(y) && length <= Mark::of(mark)?.depth).then_some(Self {
                     at: (x, y),
+                    mark,
                     length,
                     wait,
                 })
             })
-            .collect::<Option<_>>()?;
-        Some(Self {
-            levels: Drills { depth, strength },
-            rigs,
-        })
+            .collect()
+    }
+}
+
+/// What comes up from a material, and how many ticks that takes, or nothing if a
+/// drill can't cut it.
+fn cut(material: Material, pace: u8) -> Option<(Material, u8)> {
+    match material {
+        Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal => Some((material, pace)),
+        Glass => Some((Shards, pace)),
+        Wood | Plant | Ice => Some((Rubble, pace)),
+        Stone | Metal => Some((Rubble, pace * 2)),
+        IronDeposit => Some((IronOre, pace * 2)),
+        CopperDeposit => Some((CopperOre, pace * 2)),
+        CoalDeposit => Some((Coal, pace * 2)),
+        _ => None,
     }
 }
 
 impl World {
+    /// The cells a drill built at a cell of the world would cover: left, top,
+    /// right and bottom, the last two excluded. Nothing if it isn't a drill.
     #[must_use]
-    pub fn drills(&self) -> Drills {
-        self.drilling.levels
+    pub fn drill_area(material: Material, at: (i32, i32)) -> Option<[i32; 4]> {
+        let mark = Mark::of(material)?;
+        let (left, top) = mark.corner(at);
+        Some([left, top, left + mark.width, top + mark.height])
     }
 
-    /// Take what there is of drills besides cells, for another grid.
-    pub(crate) fn take_drilling(&mut self) -> Drilling {
-        std::mem::take(&mut self.drilling)
+    pub(crate) fn take_rigs(&mut self) -> Vec<Rig> {
+        std::mem::take(&mut self.rigs)
     }
 
-    pub(crate) fn put_drilling(&mut self, drilling: Drilling) {
-        self.drilling = drilling;
+    pub(crate) fn put_rigs(&mut self, rigs: Vec<Rig>) {
+        self.rigs = rigs;
     }
 
-    pub fn act_on_drills(&mut self, action: DrillAction) {
-        match action {
-            DrillAction::Place { x, y } => self.place_drill((x.into(), y.into())),
-            DrillAction::Upgrade(upgrade) => self.drilling.levels.raise(upgrade),
-        }
-    }
-
-    /// Drop a drill with its middle at a cell of the grid, if there is room.
-    fn place_drill(&mut self, (x, y): (i32, i32)) {
-        let left = self.anchor.0 + x - WIDTH / 2;
-        let top = self.anchor.1 + y - height() / 2;
-        let mut points = Vec::new();
-        for (dx, dy) in shape() {
-            let (x, y) = (left + dx, top + dy);
-            let free = self
-                .place_of(x, y)
-                .is_some_and(|at| !self.owned[at] && self.cells[at].material.kind() != Form::Solid);
-            if !free {
-                return;
-            }
-            points.push(Vector::new(
-                super::body::cells(x) + 0.5,
-                super::body::cells(y) + 0.5,
-            ));
-        }
-        self.drop_body(BodyKind::Drill, &points);
-    }
-
-    /// Deploy the drills that have landed, and move on those deployed.
-    pub(super) fn step_drills(&mut self) {
-        // From the last, so that the others keep their places.
-        for i in (0..self.bodies.len()).rev() {
-            self.deploy(i);
-        }
-        let mut i = 0;
-        while i < self.drilling.rigs.len() {
-            if self.work_rig(i) {
-                i += 1;
-            } else {
-                self.drilling.rigs.remove(i);
-            }
-        }
-    }
-
-    /// Turn a drill's body into a rig, if it is at rest and about upright.
-    fn deploy(&mut self, i: usize) {
-        let body = &self.bodies[i];
-        let Some((at, turn)) = body.at_rest(BodyKind::Drill) else {
+    /// Build a drill around a cell of the grid, if nothing that stands still is
+    /// where it or the inside of its pan would be.
+    pub(super) fn place_drill(&mut self, material: Material, (x, y): (i32, i32)) {
+        let Some(mark) = Mark::of(material) else {
             return;
         };
-        if (turn * Vector::new(0.0, 1.0)).y < UPRIGHT {
-            return;
-        }
-        // Where its middle is from its top left, as `Body` reckons it.
-        let count = shape().count();
-        let (sum_x, sum_y) = shape().fold((0, 0), |(a, b), (x, y)| (a + x, b + y));
-        let middle = Vector::new(super::body::cells(sum_x), super::body::cells(sum_y))
-            / super::body::cells(count);
-        let corner = at - middle - Vector::splat(0.5);
+        let at = mark.corner((self.anchor.0 + x, self.anchor.1 + y));
         let rig = Rig {
-            at: (super::body::round(corner.x), super::body::round(corner.y)),
+            at,
+            mark: material,
             length: 0,
-            // A moment before it starts.
             wait: SETTLING,
         };
-        // Upright, it may overlap the ground it lay on, which it digs into. It
-        // can't into what is fixed, or another body.
-        let room = rig.cells().all(|(x, y)| {
-            self.place_of(x, y).is_some_and(|at| {
-                body.holds_place(at) || !(self.owned[at] || self.cells[at].material.is_fixed())
-            })
-        });
-        if !room {
+        let places = |cells: &mut dyn Iterator<Item = (i32, i32)>| {
+            cells
+                .map(|(x, y)| self.place_of(x, y))
+                .collect::<Option<Vec<_>>>()
+        };
+        let inside = mark.inside().map(|(x, y)| (at.0 + x, at.1 + y));
+        let (Some(solid), Some(pan)) = (places(&mut rig.cells(mark)), places(&mut { inside }))
+        else {
+            return;
+        };
+        let free = |&at: &usize| {
+            let cell = self.cells[at];
+            !self.owned[at] && cell.within == Within::Nothing && cell.material.kind() != Form::Solid
+        };
+        if !solid.iter().chain(&pan).all(free) {
             return;
         }
-        self.remove_body(i);
-        for (x, y) in rig.cells() {
-            if let Some(at) = self.place_of(x, y) {
-                self.fill(at, Drill);
-                self.cells[at].within = Within::Nothing;
-            }
+        for at in pan {
+            self.fill(at, Empty);
         }
-        self.drilling.rigs.push(rig);
+        for at in solid {
+            self.fill(at, material);
+            self.cells[at].within = Within::Nothing;
+        }
+        self.rigs.push(rig);
     }
 
     fn fill(&mut self, at: usize, material: Material) {
@@ -309,20 +246,30 @@ impl World {
         self.heat[at] = ROOM;
     }
 
-    /// A tick of a rig's work. False if it has been taken down.
-    fn work_rig(&mut self, i: usize) -> bool {
-        let mut rig = self.drilling.rigs[i];
+    /// Move on every drill, and forget those taken down.
+    pub(super) fn step_drills(&mut self) {
+        let mut rigs = std::mem::take(&mut self.rigs);
+        rigs.retain_mut(|rig| self.work_rig(rig));
+        self.rigs = rigs;
+    }
+
+    /// A tick of a drill's work. False if it has been taken down.
+    fn work_rig(&mut self, rig: &mut Rig) -> bool {
+        let Some(mark) = Mark::of(rig.mark) else {
+            return false;
+        };
         // One that is partly off the grid waits.
         let Some(places) = rig
-            .cells()
+            .cells(mark)
             .map(|(x, y)| self.place_of(x, y))
             .collect::<Option<Vec<_>>>()
         else {
             return true;
         };
-        if places.iter().any(|&at| self.cells[at].material != Drill) {
+        // Taking down any of it takes all of it.
+        if places.iter().any(|&at| self.cells[at].material != rig.mark) {
             for at in places {
-                if self.cells[at].material == Drill {
+                if self.cells[at].material == rig.mark {
                     self.fill(at, Empty);
                 }
             }
@@ -330,24 +277,23 @@ impl World {
         }
         if rig.wait > 0 {
             rig.wait -= 1;
-        } else if let Some(wait) = self.drill_on(&mut rig) {
+        } else if let Some(wait) = self.drill_on(rig, mark) {
             rig.wait = wait - 1;
         }
-        self.drilling.rigs[i] = rig;
         true
     }
 
     /// Bring up one cell from below the string, or if there is nothing to, move
     /// the string down. Returns how many ticks it took, unless it could do
     /// neither.
-    fn drill_on(&mut self, rig: &mut Rig) -> Option<u8> {
-        let levels = self.drilling.levels;
-        if rig.length >= DEPTHS[usize::from(levels.depth)] {
+    fn drill_on(&mut self, rig: &mut Rig, mark: &Mark) -> Option<u8> {
+        if rig.length >= mark.depth {
             return None;
         }
         let (left, top) = rig.at;
-        let y = top + height() + i32::from(rig.length);
-        let below: Vec<usize> = STRING
+        let y = top + mark.height + i32::from(rig.length);
+        let below: Vec<usize> = mark
+            .string()
             .map(|x| self.place_of(left + x, y))
             .collect::<Option<_>>()?;
         for &at in &below {
@@ -359,11 +305,13 @@ impl World {
             if self.owned[at] {
                 return None;
             }
-            let (product, pace) = levels.cut(material)?;
-            // A full pan stops it.
-            let free: Vec<usize> = PAN
-                .filter_map(|x| self.place_of(left + x, top))
-                .filter(|&at| matches!(self.cells[at].material.kind(), Form::Gas))
+            let (product, pace) = cut(material, mark.pace)?;
+            // It comes out along the top of the pan, and a full one stops it.
+            let free: Vec<usize> = mark
+                .inside()
+                .take_while(|&(_, y)| y == 0)
+                .filter_map(|(x, _)| self.place_of(left + x, top))
+                .filter(|&at| self.cells[at].material.kind() == Form::Gas)
                 .collect();
             self.draw_for(at, DRAWS);
             let pick = self.random() as usize % free.len().max(1);
@@ -378,19 +326,19 @@ impl World {
             return Some(pace);
         }
         for &at in &below {
-            self.fill(at, Drill);
+            self.fill(at, rig.mark);
         }
         rig.length += 1;
-        Some(PACES[usize::from(levels.strength)])
+        Some(mark.pace)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DrillAction, PAN, Upgrade};
-    use crate::world::{Material, World};
+    use super::{Mark, SETTLING};
+    use crate::world::{BLOCK, Material, World};
 
-    const SIZE: usize = 96;
+    const SIZE: usize = 100;
 
     fn count(world: &World, material: Material) -> usize {
         world
@@ -400,79 +348,61 @@ mod tests {
             .count()
     }
 
-    /// A floor of `ground` from row 40 down, with a drill landed on it.
-    fn drilling(ground: Material) -> World {
-        let mut world = World::new(SIZE, 160);
-        for y in 40..160 {
-            for x in 0..96 {
-                let at = world.place_of(x, y).unwrap();
-                world.fill(at, ground);
-            }
-        }
-        world.act_on_drills(DrillAction::Place { x: 48, y: 20 });
-        run(&mut world, 150);
-        assert_eq!(world.bodies(), 0, "it has not deployed");
-        world
-    }
-
     fn run(world: &mut World, ticks: u32) {
         for _ in 0..ticks {
             world.step();
         }
     }
 
+    /// A floor of `ground` from row 40 down, with a drill standing on it.
+    fn drilling(mark: Material, ground: Material) -> World {
+        let mut world = World::new(SIZE, 300);
+        for y in 40..300 {
+            for x in 0..100 {
+                let at = world.place_of(x, y).unwrap();
+                world.fill(at, ground);
+            }
+        }
+        // Just above the floor, for either mark.
+        world.build((50, 28), (50, 28), mark);
+        assert_eq!(world.rigs.len(), 1, "it was not built");
+        world
+    }
+
+    /// Where a place from the drill's top left is in the grid.
+    fn place(world: &World, x: i32, y: i32) -> usize {
+        let (left, top) = world.rigs[0].at;
+        world.place_of(left + x, top + y).unwrap()
+    }
+
     /// Take away what is in the pan, as a lift does.
     fn empty_pan(world: &mut World) -> usize {
-        let (left, top) = world.drilling.rigs[0].at;
+        let mark = Mark::of(world.rigs[0].mark).unwrap();
         let mut taken = 0;
-        for y in top..top + 3 {
-            for x in PAN {
-                let at = world.place_of(left + x, y).unwrap();
-                if world.cells[at].material != Material::Empty {
-                    world.fill(at, Material::Empty);
-                    taken += 1;
-                }
+        for (x, y) in mark.inside() {
+            let at = place(world, x, y);
+            if world.cells[at].material != Material::Empty {
+                world.fill(at, Material::Empty);
+                taken += 1;
             }
         }
         taken
     }
 
     #[test]
-    fn lands_on_sand_with_its_pan_clear() {
-        let mut world = World::new(SIZE, 160);
-        for y in 90..160 {
-            for x in 0..96 {
-                let at = world.place_of(x, y).unwrap();
-                world.fill(at, Material::Sand);
-            }
-        }
-        world.act_on_drills(DrillAction::Place { x: 48, y: 10 });
-        // Until it has deployed, and not yet brought anything up.
-        for _ in 0..600 {
-            world.step();
-            if world.bodies() == 0 {
-                break;
-            }
-        }
-        assert_eq!(empty_pan(&mut world), 0);
-    }
-
-    #[test]
     fn a_full_pan_stops_it() {
-        let mut world = drilling(Material::Stone);
-        run(&mut world, 2000);
-        assert_eq!(count(&world, Material::Rubble), 27);
-        assert!(empty_pan(&mut world) > 0);
+        let mut world = drilling(Material::Drill, Material::Stone);
+        run(&mut world, 3000);
+        assert_eq!(count(&world, Material::Rubble), 15 * 5);
+        assert_eq!(empty_pan(&mut world), 15 * 5);
         run(&mut world, 200);
         assert!(count(&world, Material::Rubble) > 0);
     }
 
     #[test]
     fn a_deposit_gives_all_it_holds_before_the_string_passes_it() {
-        let mut world = drilling(Material::Stone);
-        let (left, top) = world.drilling.rigs[0].at;
-        // Well below where the string has got to.
-        let at = world.place_of(left + 5, top + 28).unwrap();
+        let mut world = drilling(Material::Drill, Material::Stone);
+        let at = place(&world, 10, 30);
         world.fill(at, Material::IronDeposit);
         let holds = usize::from(world.cells[at].life);
         assert!((10..=50).contains(&holds));
@@ -483,36 +413,72 @@ mod tests {
             empty_pan(&mut world);
         }
         assert_eq!(ore, holds);
-        assert_eq!(world.drilling.rigs[0].length, 30);
+    }
+
+    #[test]
+    fn a_lift_takes_the_pan_s_load_away() {
+        let mut world = drilling(Material::Drill, Material::Stone);
+        run(&mut world, 3000);
+        let (left, top) = world.rigs[0].at;
+        // From the pan's bottom, straight up out of it.
+        let x = left + 8;
+        world.build((x, top + 4), (x, top - 10), Material::Lift);
+        run(&mut world, 600);
+        assert_eq!(world.rigs.len(), 1);
+        assert!(
+            count(&world, Material::Rubble) > 15 * 5,
+            "it did not drill on"
+        );
+    }
+
+    #[test]
+    fn the_second_mark_is_faster_and_deeper() {
+        let lengths = [Material::Drill, Material::DrillMk2].map(|mark| {
+            let mut world = drilling(mark, Material::Sand);
+            for _ in 0..600 {
+                run(&mut world, 10);
+                empty_pan(&mut world);
+            }
+            world.rigs[0].length
+        });
+        assert!(lengths[1] > lengths[0], "{lengths:?}");
     }
 
     #[test]
     fn only_deconstruction_takes_it_down() {
-        let mut world = drilling(Material::Sand);
-        run(&mut world, 300);
-        let (left, top) = world.drilling.rigs[0].at;
+        let mut world = drilling(Material::Drill, Material::Sand);
+        run(&mut world, u32::from(SETTLING) + 300);
+        let (left, top) = world.rigs[0].at;
         let whole = count(&world, Material::Drill);
-        world.paint(left + 5, top + 4, 8, Material::Empty);
-        world.build((left, top + 4), (left, top + 4), Material::Wall);
+        world.paint(left + 10, top + 10, 8, Material::Empty);
+        world.build((left, top + 5), (left, top + 5), Material::Wall);
         run(&mut world, 1);
         assert!(count(&world, Material::Drill) >= whole);
-        world.build(
-            (left + 5, top + 4),
-            (left + 5, top + 4),
-            Material::Deconstruct,
-        );
+        world.build((left, top + 5), (left, top + 5), Material::Deconstruct);
         run(&mut world, 1);
         assert_eq!(count(&world, Material::Drill), 0);
-        assert!(world.drilling.rigs.is_empty());
+        assert!(world.rigs.is_empty());
     }
 
     #[test]
-    fn strength_takes_it_through_metal() {
-        let mut world = drilling(Material::Metal);
-        run(&mut world, 300);
-        assert_eq!(world.drilling.rigs[0].length, 0);
-        world.act_on_drills(DrillAction::Upgrade(Upgrade::Strength));
-        run(&mut world, 300);
-        assert!(count(&world, Material::Rubble) > 0);
+    fn nothing_is_built_into_what_stands_still() {
+        let mut world = World::new(SIZE, SIZE);
+        let stone = place_grid(&world, 7, 7);
+        world.fill(stone, Material::Stone);
+        let water = place_grid(&world, 2 * BLOCK + 1, 7);
+        world.fill(water, Material::Water);
+        world.build((5, 5), (5, 5), Material::Wall);
+        world.build((2 * BLOCK, 5), (2 * BLOCK, 5), Material::Wall);
+        assert_eq!(world.cells[stone].material, Material::Stone);
+        assert_eq!(count(&world, Material::Wall), 25);
+        world.build((5, 5), (5, 5), Material::Drill);
+        assert!(world.rigs.is_empty());
+        world.build((60, 60), (60, 60), Material::Lift);
+        world.build((60, 60), (60, 60), Material::Drill);
+        assert!(world.rigs.is_empty());
+    }
+
+    fn place_grid(world: &World, x: i32, y: i32) -> usize {
+        world.place_of(x, y).unwrap()
     }
 }

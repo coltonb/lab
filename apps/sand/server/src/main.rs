@@ -20,11 +20,11 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use sand_core::map::{SHARED, shared};
 use sand_core::protocol::{
-    CHECKED, MAX_REQUEST, Player, Pour, Record, Request, WORLD, digest, hello, players,
-    push_digest, push_drill, push_pour, snapshot, update,
+    CHECKED, MAX_REQUEST, Player, Pour, Request, WORLD, digest, hello, players, push_digest,
+    push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{CHUNK, DrillAction, Frozen, Material, World};
+use sand_core::world::{CHUNK, Frozen, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
@@ -114,8 +114,7 @@ struct Game {
     load: Duration,
     /// The last digest taken, for all the players to be sent.
     check: Option<Check>,
-    /// Pours, and what was done with drills, which count as pours below.
-    pours: VecDeque<Record>,
+    pours: VecDeque<Pour>,
     /// How many pours have been dropped from the front of `pours`.
     dropped: u64,
     /// The last copy made of the world, to share between players who join
@@ -198,35 +197,6 @@ impl Game {
         self.log(nth, from, to, 0, material);
     }
 
-    /// Build what a player asks, if it is allowed.
-    fn try_build(
-        &mut self,
-        view: Option<View>,
-        from: (u16, u16),
-        to: (u16, u16),
-        material: Material,
-    ) {
-        let seen = |(x, y)| allowed(self, view, x, y, material);
-        if seen(from) && seen(to) {
-            self.build(from, to, material);
-        }
-    }
-
-    /// Do what a player asks with drills, if it is allowed.
-    fn try_drill(&mut self, view: Option<View>, action: DrillAction) {
-        // An upgrade is nowhere, so only has to be from someone looking.
-        let (x, y) = match action {
-            DrillAction::Place { x, y } => (x, y),
-            DrillAction::Upgrade(_) => view.map_or((0, 0), |(x, y, ..)| (x, y)),
-        };
-        if !allowed(self, view, x, y, Material::Drill) {
-            return;
-        }
-        self.world.act_on_drills(action);
-        let tick = self.world.tick();
-        self.keep(Record::Drill { tick, action });
-    }
-
     /// Keep a pour just made, for players to repeat.
     fn log(
         &mut self,
@@ -237,7 +207,11 @@ impl Game {
         material: Material,
     ) {
         let tick = self.world.tick();
-        self.keep(Record::Pour(Pour {
+        while (self.pours.front()).is_some_and(|old| tick.wrapping_sub(old.tick) > LOG_TICKS) {
+            self.pours.pop_front();
+            self.dropped += 1;
+        }
+        self.pours.push_back(Pour {
             tick,
             nth,
             x,
@@ -245,21 +219,7 @@ impl Game {
             to,
             radius,
             material,
-        }));
-    }
-
-    fn keep(&mut self, record: Record) {
-        let now = self.world.tick();
-        while (self.pours.front()).is_some_and(|old| match *old {
-            Record::Pour(Pour { tick, .. }) | Record::Drill { tick, .. } => {
-                now.wrapping_sub(tick) > LOG_TICKS
-            }
-            Record::Digest { .. } => true,
-        }) {
-            self.pours.pop_front();
-            self.dropped += 1;
-        }
-        self.pours.push_back(record);
+        });
     }
 
     fn all_pours(&self) -> u64 {
@@ -330,12 +290,8 @@ impl Sent {
         let mut message = update(check.tick);
         let at =
             |pours: u64| usize::try_from(pours.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
-        for record in game.pours.range(at(seen)..at(check.pours)) {
-            match record {
-                Record::Pour(pour) => push_pour(&mut message, pour),
-                &Record::Drill { tick, action } => push_drill(&mut message, tick, action),
-                Record::Digest { .. } => {}
-            }
+        for pour in game.pours.range(at(seen)..at(check.pours)) {
+            push_pour(&mut message, pour);
         }
         push_digest(&mut message, check.first, check.digest);
         (self.pours, self.tick) = (Some(check.pours), check.tick);
@@ -647,12 +603,11 @@ fn play(
                         material,
                     }) => {
                         if another() {
-                            lock(world).try_build(view, (x, y), (to_x, to_y), material);
-                        }
-                    }
-                    Some(Request::Drill(action)) => {
-                        if another() {
-                            lock(world).try_drill(view, action);
+                            let mut game = lock(world);
+                            let seen = |x, y| allowed(&game, view, x, y, material);
+                            if seen(x, y) && seen(to_x, to_y) {
+                                game.build((x, y), (to_x, to_y), material);
+                            }
                         }
                     }
                     Some(Request::Reload) => sent.pours = None,

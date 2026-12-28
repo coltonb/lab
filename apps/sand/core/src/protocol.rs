@@ -15,7 +15,7 @@
 #![warn(clippy::indexing_slicing)]
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, DrillAction, Exact, Material, Upgrade, World, is_code};
+use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
@@ -35,7 +35,6 @@ const PAINT: u8 = 1;
 const BUILD: u8 = 2;
 const RELOAD: u8 = 3;
 const NAME: u8 = 4;
-const DRILL: u8 = 5;
 /// The most characters in a nickname.
 pub const MAX_NAME: usize = 16;
 /// The longest message from a page: a `Name` of four-byte characters.
@@ -49,7 +48,6 @@ pub const WORLD: u8 = b'w';
 const UPDATE: u8 = b'u';
 const POUR: u8 = b'p';
 const DIGEST: u8 = b'd';
-const DRILLED: u8 = b'r';
 /// How many chunks one digest covers. All of them have had a turn in 32 updates.
 pub const CHECKED: u16 = 64;
 
@@ -174,11 +172,7 @@ pub enum Request {
     /// fallen too far behind.
     Reload,
     /// Who is playing on this connection. Sent once, after the version.
-    Name {
-        id: u32,
-        name: String,
-    },
-    Drill(DrillAction),
+    Name { id: u32, name: String },
 }
 
 impl Request {
@@ -223,11 +217,6 @@ impl Request {
             Self::Name { id, ref name } => {
                 [&[NAME][..], &id.to_le_bytes(), name.as_bytes()].concat()
             }
-            Self::Drill(action) => {
-                let mut bytes = vec![DRILL];
-                push_action(&mut bytes, action);
-                bytes
-            }
         }
     }
 
@@ -259,9 +248,8 @@ impl Request {
                     return None;
                 };
                 let [x, y, to_x, to_y] = [x, y, to_x, to_y].map(u16::from_le_bytes);
-                // Only what there is to pick: not what only the world makes.
-                let pickable = |&m: &Material| m.name().is_some() && m != Material::Drill;
-                let material = Material::from_id(material).filter(pickable)?;
+                // Only what there is to pick, so that no one pours a deposit.
+                let material = Material::from_id(material).filter(|m| m.name().is_some())?;
                 let still = (x, y) == (to_x, to_y);
                 (numbers.len() == 8 && (still || !material.is_building())).then_some(Self::Paint {
                     x,
@@ -287,11 +275,6 @@ impl Request {
                 })
             }
             [RELOAD] => Some(Self::Reload),
-            [DRILL, ref rest @ ..] => {
-                let mut rest = rest;
-                let action = decode_action(&mut rest)?;
-                rest.is_empty().then_some(Self::Drill(action))
-            }
             [NAME, a, b, c, d, ref name @ ..] => Some(Self::Name {
                 id: u32::from_le_bytes([a, b, c, d]),
                 name: sent_name(name)?,
@@ -318,11 +301,6 @@ pub struct Pour {
 #[derive(Debug, PartialEq)]
 pub enum Record {
     Pour(Pour),
-    /// Something done with drills after the `tick`th tick.
-    Drill {
-        tick: u32,
-        action: DrillAction,
-    },
     /// `digest` from the `first` chunk, at the update's tick.
     Digest {
         first: u16,
@@ -330,8 +308,8 @@ pub enum Record {
     },
 }
 
-/// The start of an update as of `tick`, to add records to. What was done goes
-/// first, in the order it was.
+/// The start of an update as of `tick`, to add records to. Pours go first, in
+/// the order they were made.
 #[must_use]
 pub fn update(tick: u32) -> Vec<u8> {
     [&[UPDATE][..], &tick.to_le_bytes()].concat()
@@ -344,35 +322,6 @@ pub fn push_pour(message: &mut Vec<u8>, pour: &Pour) {
         message.extend(number.to_le_bytes());
     }
     message.extend([pour.radius, pour.material as u8]);
-}
-
-pub fn push_drill(message: &mut Vec<u8>, tick: u32, action: DrillAction) {
-    message.push(DRILLED);
-    message.extend(tick.to_le_bytes());
-    push_action(message, action);
-}
-
-fn push_action(bytes: &mut Vec<u8>, action: DrillAction) {
-    match action {
-        DrillAction::Place { x, y } => {
-            bytes.push(0);
-            bytes.extend([x.to_le_bytes(), y.to_le_bytes()].concat());
-        }
-        DrillAction::Upgrade(upgrade) => bytes.push(upgrade as u8),
-    }
-}
-
-fn decode_action(bytes: &mut &[u8]) -> Option<DrillAction> {
-    let [what] = take(bytes)?;
-    match what {
-        0 => Some(DrillAction::Place {
-            x: short(bytes)?,
-            y: short(bytes)?,
-        }),
-        1 => Some(DrillAction::Upgrade(Upgrade::Depth)),
-        2 => Some(DrillAction::Upgrade(Upgrade::Strength)),
-        _ => None,
-    }
 }
 
 pub fn push_digest(message: &mut Vec<u8>, first: u16, digest: u32) {
@@ -497,10 +446,6 @@ fn decode_record(bytes: &mut &[u8]) -> Option<Record> {
             };
             (pour.radius <= MAX_RADIUS).then_some(Record::Pour(pour))
         }
-        DRILLED => Some(Record::Drill {
-            tick: long(bytes)?,
-            action: decode_action(bytes)?,
-        }),
         DIGEST => Some(Record::Digest {
             first: short(bytes)?,
             digest: long(bytes)?,
@@ -533,11 +478,11 @@ mod tests {
     use super::VIEW;
     use super::{
         MAX_REQUEST, Player, Pour, Record, Request, VERSION, clean_name, decode_players,
-        decode_update, digest, hello, load_snapshot, players, push_digest, push_drill, push_pour,
-        snapshot, update, version_of,
+        decode_update, digest, hello, load_snapshot, players, push_digest, push_pour, snapshot,
+        update, version_of,
     };
     use crate::map::shared;
-    use crate::world::{DrillAction, Material, Upgrade, World};
+    use crate::world::{Material, World};
 
     #[test]
     fn requests_survive_the_trip() {
@@ -570,8 +515,6 @@ mod tests {
                 material: Material::Deconstruct,
             },
             Request::Reload,
-            Request::Drill(DrillAction::Place { x: 1000, y: 2 }),
-            Request::Drill(DrillAction::Upgrade(Upgrade::Strength)),
             Request::Name {
                 id: u32::MAX,
                 name: "𝔸".repeat(16),
@@ -744,11 +687,6 @@ mod tests {
         };
         assert_eq!(build.encode(), [2, 2, 1, 3, 0, 4, 0, 5, 0, 17]);
         assert_eq!(Request::Reload.encode(), [3]);
-        let place = DrillAction::Place { x: 258, y: 3 };
-        assert_eq!(Request::Drill(place).encode(), [5, 0, 2, 1, 3, 0]);
-        let mut message = update(1);
-        push_drill(&mut message, 1, DrillAction::Upgrade(Upgrade::Depth));
-        assert_eq!(message, [b'u', 1, 0, 0, 0, b'r', 1, 0, 0, 0, 1]);
         let mut message = update(258);
         push_pour(
             &mut message,

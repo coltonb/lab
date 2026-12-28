@@ -8,8 +8,8 @@ mod motion;
 use std::ops::Range;
 
 pub use body::Body;
-pub(crate) use drill::Drilling;
-pub use drill::{DrillAction, Drills, Upgrade, richness};
+pub(crate) use drill::Rig;
+pub use drill::richness;
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -94,7 +94,7 @@ pub enum Material {
     SandSpout = 27,
     /// What breaks off glass.
     Shards = 28,
-    /// A rigid body that bores down once it has settled.
+    /// Sends a string down, and fills its pan with what that cuts.
     Drill = 29,
     /// Stone that has been drilled out.
     Rubble = 30,
@@ -106,13 +106,15 @@ pub enum Material {
     IronOre = 34,
     CopperOre = 35,
     Coal = 36,
+    /// A wider, faster and deeper `Drill`.
+    DrillMk2 = 37,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
-    Drain, Drill, Empty, Fire, Glass, Heater, HopperLeft, HopperRight, Ice, IronDeposit, IronOre,
-    Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone,
-    Wall, Water, WaterSpout, Wood,
+    Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight, Ice, IronDeposit,
+    IronOre, Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam,
+    Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -141,7 +143,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 37;
+const COUNT: usize = 38;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -577,6 +579,16 @@ const TABLE: [Properties; COUNT] = [
             friction: 3,
         },
     },
+    Properties {
+        material: DrillMk2,
+        name: Some("drill-mk2"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: ROOM,
+        colour: [235, 200, 40],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -653,11 +665,6 @@ impl Material {
         self == Deconstruct || self.is_machine()
     }
 
-    /// Stays where it was put until taken down, so the eraser leaves it be.
-    fn is_fixed(self) -> bool {
-        self == Drill || self.is_machine()
-    }
-
     fn is_deposit(self) -> bool {
         matches!(self, IronDeposit | CopperDeposit | CoalDeposit)
     }
@@ -675,6 +682,8 @@ impl Material {
                 | Drain
                 | WaterSpout
                 | SandSpout
+                | Drill
+                | DrillMk2
         )
     }
 }
@@ -804,7 +813,7 @@ pub struct Frozen {
     heat: Vec<f32>,
     awake: Vec<bool>,
     bodies: Vec<Body>,
-    drilling: Drilling,
+    rigs: Vec<Rig>,
 }
 
 impl Frozen {
@@ -822,7 +831,7 @@ impl Frozen {
     /// The rigid bodies, as `World::encode_bodies` gives them.
     pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
         Body::encode_all(&self.bodies, out);
-        self.drilling.encode(out);
+        Rig::encode_all(&self.rigs, out);
     }
 
     /// Whether a chunk was to be simulated in the next tick.
@@ -858,7 +867,8 @@ pub struct World {
     pours: u16,
     /// The rigid bodies, which glass is in.
     bodies: Vec<Body>,
-    drilling: Drilling,
+    /// The drills, whose cells are machines like any others.
+    rigs: Vec<Rig>,
     /// Which cells are part of a body.
     owned: Vec<bool>,
     /// Scratch for a step: the glass to look at, and what hit glass.
@@ -904,7 +914,7 @@ impl World {
             draw: 0,
             pours: 0,
             bodies: Vec::new(),
-            drilling: Drilling::default(),
+            rigs: Vec::new(),
             owned: vec![false; width * height],
             glass: Vec::new(),
             hits: Vec::new(),
@@ -987,7 +997,7 @@ impl World {
         frozen.heat.clone_from(&self.heat);
         frozen.awake.clone_from(&self.woken);
         frozen.bodies.clone_from(&self.bodies);
-        frozen.drilling.clone_from(&self.drilling);
+        frozen.rigs.clone_from(&self.rigs);
     }
 
     /// Whether a chunk is to be simulated next tick.
@@ -1247,7 +1257,7 @@ impl World {
                 // Only erasing replaces what is there, though not machines, and loose things are
                 // sprinkled, so that they pour.
                 let there = self.cells[at].material;
-                let free = there == Empty || (material == Empty && !there.is_fixed());
+                let free = there == Empty || (material == Empty && !there.is_machine());
                 let loose = matches!(material.kind(), Kind::Grain | Kind::Liquid);
                 if free && !(loose && self.chance(2)) {
                     self.set(at, material);
@@ -1275,6 +1285,10 @@ impl World {
     pub fn build_as(&mut self, nth: u16, from: (i32, i32), to: (i32, i32), material: Material) {
         self.pours = nth.wrapping_add(1);
         let draws = 0x8000_0000 | u32::from(nth) << 8;
+        if matches!(material, Drill | DrillMk2) {
+            self.place_drill(material, to);
+            return;
+        }
         // The first cell of the block, along one side.
         let start = |at: i32, anchor: i32| at - (at + anchor).rem_euclid(BLOCK);
         let along = |from: i32, to: i32, anchor: i32| {
@@ -1328,16 +1342,23 @@ impl World {
         {
             within = Within::Lift;
         }
+        if matches!(what, Drill | DrillMk2) {
+            self.place_drill(what, (x, y));
+            return;
+        }
+        // Nothing is built into what stands still, only into what is loose.
+        let taken = |at: usize| {
+            let there = self.cells[at].material;
+            there != what && there.kind() == Kind::Solid
+        };
+        if what != Deconstruct && self.block(x, y).any(taken) {
+            return;
+        }
         for at in self.block(x, y) {
             let cell = self.cells[at];
-            if cell.material == Drill && what != Deconstruct {
-                continue;
-            }
             let new = match what {
-                Deconstruct => cell.material.is_fixed().then_some(Empty),
-                _ if within != Within::Nothing => {
-                    (cell.material.kind() == Kind::Solid).then_some(Empty)
-                }
+                Deconstruct => cell.material.is_machine().then_some(Empty),
+                _ if within != Within::Nothing => None,
                 _ => (cell.material != what).then_some(what),
             };
             if let Some(new) = new {
@@ -1897,6 +1918,7 @@ mod tests {
             Material::IronOre,
             Material::CopperOre,
             Material::Coal,
+            Material::DrillMk2,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);

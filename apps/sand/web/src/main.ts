@@ -198,25 +198,6 @@ async function main() {
   }
   move.addEventListener("click", () => use(move));
 
-  element("open-research", HTMLButtonElement).addEventListener("click", () => {
-    element("menu", HTMLDialogElement).close();
-    openDialog("research");
-  });
-  const upgrades = document.querySelectorAll<HTMLButtonElement>("[data-upgrade]");
-  /** Say how good the drills are, which in the shared world others change too. */
-  function showUpgrades() {
-    for (const button of upgrades) {
-      const what = button.dataset["upgrade"] ?? "";
-      const text = `Drill ${what} ${sandbox.drill_level(what)}/3`;
-      if (button.textContent !== text) button.textContent = text;
-    }
-  }
-  for (const button of upgrades) {
-    button.addEventListener("click", () => {
-      online.send(sandbox.upgrade_drills(button.dataset["upgrade"] ?? ""));
-    });
-  }
-
   /** Show a dot the size of the brush. */
   function showBrush() {
     // A brush reaches that many cells each way from the middle one. The dot is
@@ -281,15 +262,9 @@ async function main() {
     if (!material || !building()) return;
     if (done) {
       const { from, to } = done;
-      online.send(
-        material === "drill"
-          ? sandbox.drop_drill(to.x, to.y)
-          : sandbox.build(from.x, from.y, to.x, to.y, material),
-      );
+      online.send(sandbox.build(from.x, from.y, to.x, to.y, material));
     }
-    // A drill is dropped where the finger lifts, with no area to show.
-    if (now && material !== "drill")
-      sandbox.plan(now.from.x, now.from.y, now.to.x, now.to.y, material);
+    if (now) sandbox.plan(now.from.x, now.from.y, now.to.x, now.to.y, material);
   }
 
   function frame(now: number) {
@@ -326,7 +301,6 @@ async function main() {
     for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat), building());
     players.show(sandbox.others(), view);
-    showUpgrades();
     requestAnimationFrame(frame);
   }
   fingers.moveAlone = () => !material;

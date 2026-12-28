@@ -7,7 +7,7 @@ use sand_core::protocol::{CHECKED, digest};
 use sand_core::world::Material;
 
 /// What the run came to. Any change to how the world is simulated changes it.
-const DIGEST: u32 = 0x44ee_a357;
+const DIGEST: u32 = 0x471b_cff7;
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "slow unless built with --release")]

@@ -18,10 +18,53 @@ const THROWN: [(i32, i32); 5] = [(7, 13), (6, 9), (8, 4), (10, 2), (13, 1)];
 /// Where what a spout pours falls.
 const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
 
+/// The drills, too big to show as built: a pan of sand, a housing and the
+/// string under it.
+const DRILL: [&str; 15] = [
+    "...............",
+    "...............",
+    "..##.......##..",
+    "..##.ooooo.##..",
+    "..##ooooooo##..",
+    "..###########..",
+    "..###########..",
+    "....#######....",
+    "....#######....",
+    "......###......",
+    "......###......",
+    "......###......",
+    "......###......",
+    "......###......",
+    "......###......",
+];
+
+const DRILL_MK2: [&str; 15] = [
+    "...............",
+    "##...........##",
+    "##...ooooo...##",
+    "##.ooooooooo.##",
+    "##ooooooooooo##",
+    "###############",
+    "###############",
+    "..###########..",
+    "..###########..",
+    "....#######....",
+    "....#######....",
+    "....#######....",
+    "....#######....",
+    "....#######....",
+    "....#######....",
+];
+
 /// The cells of a machine's icon, as the shader takes them. None for what isn't
 /// a machine.
 pub fn scene(machine: Material) -> Option<Vec<u8>> {
-    if !crate::art::MACHINES.contains(&machine) {
+    let drawing = match machine {
+        Material::Drill => Some(&DRILL),
+        Material::DrillMk2 => Some(&DRILL_MK2),
+        _ => None,
+    };
+    if drawing.is_none() && !crate::art::MACHINES.contains(&machine) {
         return None;
     }
     // What sand goes up, rather than lies on.
@@ -43,6 +86,14 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
         Material::Cooler => Material::Ice,
         Material::WaterSpout => Material::Water,
         _ => Material::Sand,
+    };
+    let drawn = |x: i32, y: i32| {
+        let row = drawing?.get(usize::try_from(y).ok()?)?;
+        Some(match row.as_bytes().get(usize::try_from(x).ok()?)? {
+            b'#' => machine,
+            b'o' => Material::Sand,
+            _ => Material::Empty,
+        })
     };
     let mut cells = Vec::new();
     for y in 0..SIDE {
@@ -73,6 +124,9 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
                     None => 0,
                 };
             }
+            if let Some(material) = drawn(x, y) {
+                code = material as u8;
+            }
             // A grain's own shade.
             let shade = (x * 7 + y * 11).rem_euclid(25);
             cells.extend(pixel(code, u8::try_from(shade).unwrap_or_default(), 20.0));
@@ -90,7 +144,8 @@ mod tests {
     #[test]
     fn every_machine_has_an_icon() {
         let side = usize::try_from(SIDE).unwrap();
-        for machine in crate::art::MACHINES {
+        let drills = [Material::Drill, Material::DrillMk2];
+        for machine in crate::art::MACHINES.into_iter().chain(drills) {
             assert_eq!(scene(machine).unwrap().len(), side * side * 4);
         }
         assert!(scene(Material::Sand).is_none());

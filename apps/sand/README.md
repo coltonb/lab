@@ -8,7 +8,8 @@ it is TypeScript:
   spreads heat, then lets cells react and move, but only in chunks where
   something is happening. It also works the machines: walls, lifts, hoppers and
   belts, each made of 5 by 5 blocks on one grid over the whole world. A drag
-  lays a line of them, or takes down a rectangle. Erasing leaves them be. A new
+  lays a line of them, or takes down a rectangle. They only go where there is
+  nothing that stands still. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
   the screen on. A brush that moves pours along the line it took since the last
   tick. A heater and a cooler hold their temperatures, a drain swallows what
@@ -27,19 +28,17 @@ it is TypeScript:
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
 - [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
-  glass and falling drills are so far, and moves them with [Rapier](https://rapier.rs). Glass
+  only glass is so far, and moves them with [Rapier](https://rapier.rs). Glass
   drawn or melted sets for a moment, then falls, turns and tips over. A hard
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
   of glass and grains. Belts don't carry bodies and lifts don't hold them.
-- [`core/src/world/drill.rs`](core/src/world/drill.rs) works the drills. One is
-  dropped as a rigid body, and deploys where it lands about upright: from then on
-  it is fixed like a machine, and sends a drill string straight down. What the end
-  cuts comes up into the pan on top, for lifts to take away, and it waits while
-  the pan is full. An ore deposit gives as many cells as it was made with. The
-  eraser leaves drills be. Depth and strength are research, for all drills in a
-  world at once, free for now.
+- [`core/src/world/drill.rs`](core/src/world/drill.rs) works the drills, which
+  are built like other machines, and send a drill string straight down. What the
+  end cuts comes up into the pan on top, for lifts to take away, and they wait
+  while the pan is full. An ore deposit gives as many cells as it was made with.
+  The second mark is wider, faster and deeper than the first.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain with its ore deposits, and remembers the chunks you change until the page is
   closed.

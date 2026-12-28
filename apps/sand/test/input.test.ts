@@ -25,6 +25,25 @@ test("one finger pours where it is", () => {
   assert.deepEqual(fingers.pouring(), []);
 });
 
+test("a finger pours along from where it last did, until lifted", () => {
+  const { fingers, send } = touch();
+  const cell = (x: number) => ({ x: x + view.margin, y: view.margin });
+  send("down", 1, 10 * view.scale, 0);
+  assert.deepEqual(fingers.takePour(), [{ from: cell(10), to: cell(10) }]);
+  send("move", 1, 20 * view.scale, 0);
+  send("move", 1, 40 * view.scale, 0);
+  assert.deepEqual(fingers.takePour(), [{ from: cell(10), to: cell(40) }]);
+  assert.deepEqual(fingers.takePour(), [{ from: cell(40), to: cell(40) }]);
+  // A mouse keeps its number from one click to the next.
+  send("up", 1);
+  send("down", 1, 90 * view.scale, 0);
+  assert.deepEqual(fingers.takePour(), [{ from: cell(90), to: cell(90) }]);
+  // As when the view moves under it.
+  send("move", 1, 95 * view.scale, 0);
+  fingers.restroke();
+  assert.deepEqual(fingers.takePour(), [{ from: cell(95), to: cell(95) }]);
+});
+
 test("one finger drags the world when moving, by whole cells", () => {
   const { fingers, send } = touch();
   fingers.moveAlone = () => true;

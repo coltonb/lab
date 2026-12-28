@@ -183,11 +183,12 @@ impl Game {
         self.load = (self.load * 15 + time) / 16;
     }
 
-    fn pour(&mut self, x: u16, y: u16, radius: u8, material: Material) {
+    fn pour(&mut self, from: (u16, u16), to: (u16, u16), radius: u8, material: Material) {
+        let cell = |(x, y): (u16, u16)| (x.into(), y.into());
         let nth = self
             .world
-            .paint(x.into(), y.into(), radius.into(), material);
-        self.log(nth, (x, y), (x, y), radius, material);
+            .stroke(cell(from), cell(to), radius.into(), material);
+        self.log(nth, from, to, radius, material);
     }
 
     fn build(&mut self, from: (u16, u16), to: (u16, u16), material: Material) {
@@ -581,13 +582,16 @@ fn play(
                     Some(Request::Paint {
                         x,
                         y,
+                        to_x,
+                        to_y,
                         radius,
                         material,
                     }) => {
                         if another() {
                             let mut game = lock(world);
-                            if allowed(&game, view, x, y, material) {
-                                game.pour(x, y, radius, material);
+                            let seen = |x, y| allowed(&game, view, x, y, material);
+                            if seen(x, y) && seen(to_x, to_y) {
+                                game.pour((x, y), (to_x, to_y), radius, material);
                             }
                         }
                     }
@@ -731,6 +735,8 @@ mod tests {
             &Request::Paint {
                 x: 16,
                 y: 16,
+                to_x: 16,
+                to_y: 16,
                 radius: 3,
                 material: Material::Wall,
             },
@@ -820,7 +826,7 @@ mod tests {
     #[test]
     fn the_world_is_sent_once_and_then_what_happens() {
         let game = Arc::new(Mutex::new(Game::new(shared())));
-        lock(&game).pour(100, 100, 3, Material::Wall);
+        lock(&game).pour((100, 100), (100, 100), 3, Material::Wall);
         let mut sent = Sent::default();
         let first = sent.message(&game).unwrap().unwrap();
         assert!(
@@ -832,7 +838,7 @@ mod tests {
         assert_eq!(sent.message(&game).unwrap(), None);
         // Only pours made since are told of, wherever they are.
         lock(&game).world.step();
-        lock(&game).pour(1900, 900, 3, Material::Wall);
+        lock(&game).pour((1900, 900), (1900, 900), 3, Material::Wall);
         lock(&game).check();
         let next = sent.message(&game).unwrap().unwrap();
         let (tick, records) = decode_update(&next).unwrap();

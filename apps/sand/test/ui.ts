@@ -139,6 +139,20 @@ uiTest("the sandbox works offline and online", site, async (ui) => {
   assert.equal(await brush.inputValue(), "1");
   await phone.mouse.click(40, 200);
   assert.equal(await phone.locator("#picker").isVisible(), false);
+  // A swipe that crosses the screen between two ticks leaves a whole line, and
+  // the next one doesn't join on to it.
+  for (const [from, to] of [
+    [180, 260],
+    [320, 340],
+  ] as const) {
+    await phone.mouse.move(40, from);
+    await phone.mouse.down();
+    await wait(100);
+    await phone.mouse.move(350, to);
+    await wait(100);
+    await phone.mouse.up();
+  }
+  await ui.shot(phone, "phone-swiped");
   await phone.locator("#open-menu").click();
   await ui.shot(phone, "phone-menu");
   // Stats stay over the world once the menu is closed.

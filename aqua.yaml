@@ -32,3 +32,6 @@ packages:
   - name: evilmartians/lefthook@v2.3.3
   - name: rust-lang/rustup@1.29.2
   - name: wasm-bindgen/wasm-pack@v0.15.2
+  - name: rhysd/actionlint@v1.7.12
+  - name: open-policy-agent/conftest@v0.71.1
+  - name: loeffel-io/ls-lint@v2.3.2

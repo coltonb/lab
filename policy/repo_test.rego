@@ -1,0 +1,64 @@
+package repo_test
+
+import data.repo
+
+files := [
+	".dockerignore",
+	".github/workflows/a.yml",
+	".github/workflows/publish.yml",
+	"apps/a/Dockerfile",
+	"apps/a/index.html",
+	"apps/a/package.json",
+	"apps/a/test/ui.ts",
+	"apps/a/src/main.ts",
+	"lock",
+	"packages/p/package.json",
+]
+
+workflow(paths) := {"path": ".github/workflows/a.yml", "contents": {
+	"true": {"push": {"paths": paths}},
+	"jobs": {"publish": {
+		"uses": "./.github/workflows/publish.yml",
+		"with": {"dockerfile": "apps/a/Dockerfile"},
+	}},
+}}
+
+sources := [
+	{"path": "apps/a/Dockerfile", "contents": [[
+		{"Cmd": "copy", "Flags": [], "Value": ["lock", "apps/a/src", "./"]},
+		{"Cmd": "copy", "Flags": ["--from=build"], "Value": ["/out", "./"]},
+	]]},
+	{"path": "apps/a/package.json", "contents": {"name": "a", "dependencies": {"p": "workspace:*"}}},
+	{"path": "packages/p/package.json", "contents": {"name": "p"}},
+]
+
+complete := [
+	".dockerignore",
+	".github/workflows/a.yml",
+	".github/workflows/publish.yml",
+	"apps/a/**",
+	"lock",
+	"packages/**",
+]
+
+test_complete_paths if {
+	count(repo.deny) == 0 with input as array.concat(sources, [workflow(complete)])
+		with data.files as files
+}
+
+test_each_missing_path if {
+	every path in complete {
+		paths := [p | some p in complete; p != path]
+		count(repo.deny) > 0 with input as array.concat(sources, [workflow(paths)])
+			with data.files as files
+	}
+}
+
+test_stale_path if {
+	count(repo.deny) == 1 with input as array.concat(sources, [workflow(array.concat(complete, ["gone/**"]))])
+		with data.files as files
+}
+
+test_page_without_browser_test if {
+	count(repo.deny) == 1 with input as [] with data.files as ["apps/b/web/index.html"]
+}

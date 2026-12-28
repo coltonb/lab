@@ -18,6 +18,7 @@ on:
       - pnpm-workspace.yaml
       - aqua.yaml
       - deploy/age.recipient
+      - .github/actions/setup-tools/**
       - .github/workflows/github-pages.yml
   workflow_dispatch:
 

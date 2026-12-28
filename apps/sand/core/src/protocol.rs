@@ -11,6 +11,9 @@
 //! A page also says who is playing, once, and the server tells each page where
 //! the others are looking, whenever that changes.
 
+// This reads what anyone on the internet sends.
+#![warn(clippy::indexing_slicing)]
+
 use crate::map::SHARED;
 use crate::world::{CHUNK, Exact, Material, World, is_code};
 

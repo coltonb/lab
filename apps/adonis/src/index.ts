@@ -13,6 +13,9 @@ const heartbeatFile = "/tmp/heartbeat";
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
+// discord.js reports a listener's rejected promise as an Error event, below, so
+// async listeners are safe here. `void` would crash the bot instead.
+// oxlint-disable-next-line typescript/no-misused-promises
 client.once(Events.ClientReady, async (ready) => {
   // Replaces all of the application's global commands with this list.
   await ready.application.commands.set(commands);
@@ -25,15 +28,15 @@ client.once(Events.ClientReady, async (ready) => {
   setInterval(beat, 15_000);
 });
 
+// oxlint-disable-next-line typescript/no-misused-promises
 client.on(Events.InteractionCreate, handle);
 
 // Log failed handlers instead of crashing.
 client.on(Events.Error, (error) => console.error(error));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, async () => {
-    await client.destroy();
-    process.exit(0);
+  process.once(signal, () => {
+    void client.destroy().then(() => process.exit(0));
   });
 }
 

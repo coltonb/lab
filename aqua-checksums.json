@@ -101,6 +101,46 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/loeffel-io/ls-lint/v2.3.2/ls-lint-darwin-amd64",
+      "checksum": "170BA593D732C015942B415101258CDCABF236AB2E569D498E1855823B8247BA",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/loeffel-io/ls-lint/v2.3.2/ls-lint-darwin-arm64",
+      "checksum": "8AB48BD06886BB0B293D166F3F6CDE17F3A5E07B6039BBB935C4E50A07CEC727",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/loeffel-io/ls-lint/v2.3.2/ls-lint-linux-amd64",
+      "checksum": "571E382A0908FD22393869FD0DFF575E6F17A6130211930FC43B37A1E0630068",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/loeffel-io/ls-lint/v2.3.2/ls-lint-linux-arm64",
+      "checksum": "B8466EB60200B3BC4D92A3F0710C9ADCDC8B9FFF5941347B6A2F4AE837CA2015",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/open-policy-agent/conftest/v0.71.1/conftest_0.71.1_Darwin_arm64.tar.gz",
+      "checksum": "E1CC50D2590B6C5E3DA6912666A71264BAE82D60BDD62D7AE2B99971CCC8EEDD",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/open-policy-agent/conftest/v0.71.1/conftest_0.71.1_Darwin_x86_64.tar.gz",
+      "checksum": "A309853B5763C18486768157442D440248EE683B20A2AA1F6B28214E818BD780",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/open-policy-agent/conftest/v0.71.1/conftest_0.71.1_Linux_arm64.tar.gz",
+      "checksum": "218C682E110AE7E826DC14A746A6F9B43EB782643DBE730B771FD305634E3F47",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/open-policy-agent/conftest/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz",
+      "checksum": "C3F6B2A753BD56E377A1E51A95AE3E057F926F2E9139F7D5B5DFBBAF810F7985",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-darwin-arm64.tar.gz",
       "checksum": "C8163D4856716A7BD40C0048901D6203E139DA62BC113339182FDFDEED9270F9",
       "algorithm": "sha256"
@@ -128,6 +168,26 @@
     {
       "id": "github_release/github.com/pnpm/pnpm/v12.31.0/pnpm-linux-x64.tar.gz",
       "checksum": "D944B01E5FD762FEF32B70E8FFCFBF52FF59D3C4D68F3C0B0122A4D24CA07C6A",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_darwin_amd64.tar.gz",
+      "checksum": "5B44C3BC2255115C9B69E30EFC0FECDF498FDB63C5D58E17084FD5F16324C644",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz",
+      "checksum": "ABA9CED2DEE8D27FECCA3DC7FEB1A7F9A52CAEFA1EB46F3271EA66B6E0E6953F",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "checksum": "8ACA8DB96F1B94770F1B0D72B6DDDCB1EBB8123CB3712530B08CC387B349A3D8",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz",
+      "checksum": "325E971B6BA9BFA504672E29BE93C24981EEB1C07576D730E9F7C8805AFFF0C6",
       "algorithm": "sha256"
     },
     {

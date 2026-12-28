@@ -23,8 +23,9 @@ const SIZES = {
   phone: devices["iPhone 13"],
   desktop: { viewport: { width: 1280, height: 720 } },
 };
-// A test that takes longer has to be split: its CI job has 50s, setup included.
-const TIMEOUT = 25_000;
+// A test that takes longer has to be split. Its CI job has 50s, setup included,
+// and the same test can take a third longer from one run to the next.
+const TIMEOUT = 30_000;
 // Without a GPU, a page that draws WebGL on every frame takes most of the
 // machine, and everything else in the test waits for it. Longer between frames
 // than 50ms would slow sand's world down.

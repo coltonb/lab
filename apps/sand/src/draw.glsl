@@ -95,7 +95,7 @@ void main() {
     uint inside = within(here.r);
     if (inside != 0u) {
         // The lift shows behind whatever is in it, its rails more than the rest,
-        // and all of a hopper's wedge, so that its way can be told when it is full.
+        // and all of a hopper's triangle, so that its way can be told when it is full.
         vec3 lift = tiled(inside, at, in_block, ends);
         base = material == 0u ? lift : mix(base, lift, ends || inside != LIFT ? 0.6 : 0.25);
     }

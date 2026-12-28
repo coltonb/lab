@@ -48,14 +48,11 @@ const LIFT: Tile = Tile {
     right: "RRbRR",
 };
 
-/// A timber wedge in the lift's wood, pointing up and to the left.
+/// A hollow triangle of the lift's timber, square at the bottom left, the side it
+/// throws to.
 const HOPPER_LEFT: Tile = Tile {
-    colours: &[
-        (b'r', [190, 140, 82]),
-        (b'R', [130, 90, 54]),
-        (b'b', [34, 26, 24]),
-    ],
-    face: ["rrrrr", "rRRrb", "rRrbb", "rrbbb", "rbbbb"],
+    colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
+    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
@@ -63,12 +60,8 @@ const HOPPER_LEFT: Tile = Tile {
 
 /// The same, to the right.
 const HOPPER_RIGHT: Tile = Tile {
-    colours: &[
-        (b'r', [190, 140, 82]),
-        (b'R', [130, 90, 54]),
-        (b'b', [34, 26, 24]),
-    ],
-    face: ["rrrrr", "brRRr", "bbrRr", "bbbrr", "bbbbr"],
+    colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
+    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

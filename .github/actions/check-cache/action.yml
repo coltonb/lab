@@ -9,6 +9,8 @@ inputs:
 runs:
   using: composite
   steps:
+    # Each cache starts from the last one and keeps its old builds. A new
+    # version in the keys starts again from nothing.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -20,5 +22,5 @@ runs:
           ~/.rustup/toolchains/1.*
           ~/.rustup/update-hashes/1.*
           target
-        key: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', '**/Cargo.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
-        restore-keys: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-
+        key: check-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', '**/Cargo.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
+        restore-keys: check-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-

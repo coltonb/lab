@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # CI attaches no debugger, and the cache of what it compiles is far smaller
+  # without the debug info.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
 jobs:
   modules:
     runs-on: ubuntu-latest

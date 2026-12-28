@@ -11,7 +11,9 @@ it is TypeScript:
   lays a line of them, or takes down a rectangle. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
   the screen on. A brush that moves pours along the line it took since the last
-  tick.
+  tick. A heater and a cooler hold their temperatures, a drain swallows what
+  moves next to it, and a spout pours water or sand from below itself for as long
+  as there is room. Powder that goes off throws the loose cells around it.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
   One at rest falls, piles and flows a cell at a time. It and every gas is
   headed left or right, at random at first, then the way it last went, and takes
@@ -36,9 +38,6 @@ it is TypeScript:
   [`theme.css`](web/theme.css) names the colours and sizes,
   [`ui.css`](web/ui.css) draws the panels, buttons and sliders with them, and
   [`style.css`](web/style.css) places them.
-
-It shares a site with the page that [encrypts secrets](../github-pages/README.md),
-so review any dependency as closely as one of that page's.
 
 ## Shared world
 

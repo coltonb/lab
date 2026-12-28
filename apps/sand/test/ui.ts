@@ -296,3 +296,33 @@ uiTest("players online see where each other looks", site, async (ui) => {
   assert.equal(await nickname.isVisible(), false);
   await marked(desktop, "Ada");
 });
+
+uiTest("the machines that pour, heat and drain work", site, async (ui) => {
+  const phone = await ui.open("phone");
+  await phone.locator("[data-play=offline]:enabled").click();
+  const builder = phone.locator("#open-builder");
+  const machines = phone.locator("#builder");
+  // Spouts over a heater, a cooler and a drain.
+  const place = async (machine: string, x: number, to: number, y: number) => {
+    await builder.click();
+    if (!(await machines.isVisible())) await builder.click();
+    await phone.locator(`[data-pick=${machine}]`).click();
+    await phone.mouse.move(x, y);
+    await phone.mouse.down();
+    await phone.mouse.move(to, y, { steps: 5 });
+    await phone.mouse.up();
+  };
+  await place("water-spout", 80, 100, 200);
+  await place("sand-spout", 280, 300, 200);
+  await place("heater", 60, 130, 330);
+  await place("cooler", 160, 220, 330);
+  await place("drain", 260, 330, 330);
+  await wait(4000);
+  await ui.shot(phone, "phone-working");
+  await builder.click();
+  await phone.locator("[data-pick=deconstruct]").click();
+  await phone.mouse.move(40, 180);
+  await phone.mouse.down();
+  await phone.mouse.move(360, 360, { steps: 5 });
+  await phone.mouse.up();
+});

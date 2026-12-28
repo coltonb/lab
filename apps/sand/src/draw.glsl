@@ -39,6 +39,11 @@ int tile(uint material) {
         : material == BELT_RIGHT ? 3
         : material == HOPPER_LEFT ? 4
         : material == HOPPER_RIGHT ? 5
+        : material == HEATER ? 6
+        : material == COOLER ? 7
+        : material == DRAIN ? 8
+        : material == WATER_SPOUT ? 9
+        : material == SAND_SPOUT ? 10
         : -1;
 }
 

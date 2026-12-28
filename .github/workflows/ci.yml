@@ -31,8 +31,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request's commit is a merge, so this has what it changes.
-          fetch-depth: 2
+          # moon compares a pull request with its base, so needs the history. It
+          # reads few old files, which git fetches as it goes.
+          fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup-tools
       - id: list
         env:

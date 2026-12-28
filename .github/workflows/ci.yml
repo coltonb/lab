@@ -21,6 +21,7 @@ jobs:
   build-adonis:
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,7 @@ jobs:
   build-sand-server:
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +52,7 @@ jobs:
         # x86 like lab-micro, arm64 like lab.
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +73,7 @@ jobs:
 
   check-pr-title:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,10 +86,12 @@ jobs:
   # The goal is CI in under a minute. Jobs run side by side, so each gets 50s,
   # which leaves time to get a runner and for `required`. A job over that blocks
   # the merge. Re-running only failed jobs keeps the slow time, so re-run all.
+  # Each job's timeout-minutes is only for hangs: it can't go under a minute.
   time-budget:
     if: always()
     needs: [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
     steps:
@@ -110,6 +116,7 @@ jobs:
     needs:
       [build-adonis, build-sand-server, check, verify-tool-installs, check-pr-title, time-budget]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check job results
         env:

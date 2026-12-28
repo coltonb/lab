@@ -28,6 +28,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     # arm64, like the VM that runs it.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write

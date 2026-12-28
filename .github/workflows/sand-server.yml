@@ -37,6 +37,7 @@ jobs:
   pin:
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Holds the deploy key, for main only.
     environment: release
     steps:
@@ -45,8 +46,11 @@ jobs:
           ref: main
           # To tell which of two commits is later.
           fetch-depth: 0
+          # A push needs a key that stays, and stays in the clone.
+          # arbitre ignore=checkout-static-credentials
           ssh-key: ${{ secrets.DEPLOY_KEY }}
-          persist-credentials: true # zizmor: ignore[artipacked] to push
+          # arbitre ignore=artipacked
+          persist-credentials: true
       - name: Pin the image on main
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/sand-server

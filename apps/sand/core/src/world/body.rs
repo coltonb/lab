@@ -5,6 +5,7 @@
 //! to its `Kind`, so that other things, such as a drill, can be bodies too.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::f32::consts::TAU;
 
 use rapier2d::prelude::{
     ColliderBuilder, IVector, PhysicsWorld, RigidBodyBuilder, RigidBodyHandle, Rotation, Vector,
@@ -205,6 +206,13 @@ fn add(scene: &mut PhysicsWorld, builder: RigidBodyBuilder, body: &Body) -> Rigi
         scene.insert_collider(collider, Some(handle));
     }
     handle
+}
+
+/// How far apart two angles are, the short way round. An angle jumps from half a
+/// turn one way to half a turn the other.
+fn apart(a: f32, b: f32) -> f32 {
+    let turned = (a - b).rem_euclid(TAU);
+    turned.min(TAU - turned)
 }
 
 /// The nearest whole number, of something well within a grid.
@@ -516,7 +524,7 @@ impl World {
             body.spin = moved.angvel();
             let angle = body.turn.angle();
             let (at, turned) = body.was;
-            if body.at.distance(at) < NUDGED && (angle - turned).abs() < TIPPED {
+            if body.at.distance(at) < NUDGED && apart(angle, turned) < TIPPED {
                 body.still = body.still.saturating_add(1);
                 if body.asleep() {
                     (body.velocity, body.spin) = (Vector::ZERO, 0.0);
@@ -748,5 +756,18 @@ impl World {
         self.set(at, Shards);
         let across = self.spray(12);
         self.cells[at].velocity = (across, -8);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f32::consts::PI;
+
+    use super::{TIPPED, apart};
+
+    #[test]
+    fn a_body_upside_down_has_not_turned_when_its_angle_jumps() {
+        assert!(apart(PI - 0.001, -PI + 0.001) < TIPPED);
+        assert!(apart(1.0, -1.0) > TIPPED);
     }
 }

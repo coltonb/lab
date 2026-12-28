@@ -80,7 +80,6 @@ impl Scene {
             }
             Self::Glass => {
                 world.build((150, 500), (750, 500), Material::Wall);
-                // Forty, in eight columns.
                 for i in 0..40 {
                     let (x, y) = (200 + (i % 8) * 60, 470 - (i / 8) * 22);
                     world.stroke((x - 10, y), (x + 10, y), 4, Material::Glass);

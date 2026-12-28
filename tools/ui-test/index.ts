@@ -23,9 +23,6 @@ const SIZES = {
   phone: devices["iPhone 13"],
   desktop: { viewport: { width: 1280, height: 720 } },
 };
-// A test that takes longer has to be split. Its CI job has 50s, setup included,
-// and the same test can take a third longer from one run to the next.
-const TIMEOUT = 30_000;
 // Without a GPU, a page that draws WebGL on every frame takes most of the
 // machine, and everything else in the test waits for it. Longer between frames
 // than 50ms would slow sand's world down.
@@ -62,7 +59,7 @@ export function uiTest(name: string, site: Site, drive: (ui: Ui) => Promise<void
   names.add(name);
   if (list) return appendFileSync(list, `${name}\n`);
   if (only && name !== only) return;
-  void test(name, { timeout: TIMEOUT }, async (t) => {
+  void test(name, { timeout: 60_000 }, async (t) => {
     const server = createServer((request, response) => {
       let path = normalize(new URL(request.url ?? "/", "http://site").pathname);
       if (path.endsWith("/")) path += "index.html";

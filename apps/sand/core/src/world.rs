@@ -1,11 +1,12 @@
 //! A grid of cells, each a material with a temperature. It is divided into
 //! chunks, and only those where something is going on are simulated.
 
-mod glass;
+mod body;
 mod motion;
 
 use std::ops::Range;
 
+pub use body::Body;
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -586,7 +587,7 @@ struct Cell {
     /// moves.
     within: Within,
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
-    /// cell at rest, and for all but grains, liquids and falling glass.
+    /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
     /// Which way it is headed, across, and goes when it can. False for what
     /// never moves.
@@ -727,10 +728,15 @@ pub struct World {
     draw: u32,
     /// How many times `paint` was called since the last tick.
     pours: u16,
-    /// Scratch for a step: the glass to look at, and the cells already in a
-    /// piece of it.
+    /// Whether glass is in rigid bodies. Not yet where copies of a world have
+    /// to be kept alike, as they aren't sent or saved.
+    physics: bool,
+    bodies: Vec<Body>,
+    /// Which cells are part of a body.
+    owned: Vec<bool>,
+    /// Scratch for a step: the glass to look at, and what hit glass.
     glass: Vec<usize>,
-    seen: Vec<bool>,
+    hits: Vec<usize>,
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),
     work: Work,
@@ -753,11 +759,19 @@ impl World {
             stream: 0,
             draw: 0,
             pours: 0,
+            physics: false,
+            bodies: Vec::new(),
+            owned: vec![false; width * height],
             glass: Vec::new(),
-            seen: vec![false; width * height],
+            hits: Vec::new(),
             anchor: (0, 0),
             work: Work::default(),
         }
+    }
+
+    /// Make rigid bodies of glass from now on.
+    pub fn enable_physics(&mut self) {
+        self.physics = true;
     }
 
     /// Say where in the world the top left cell is.
@@ -1201,7 +1215,9 @@ impl World {
         }
         // After the rest, so that what is carried has also had its turn.
         self.convey();
-        self.drop_glass();
+        if self.physics {
+            self.step_bodies();
+        }
     }
 
     /// The columns and rows of a chunk.
@@ -1346,7 +1362,7 @@ impl World {
 
         match material {
             Fire | Smoke => return self.burn(at),
-            Glass => self.glass.push(at),
+            Glass if self.physics && !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
             WaterSpout => self.pour_from(at, Water),
@@ -1425,8 +1441,8 @@ impl World {
     /// Add to a loose cell's velocity, away from a blast `dx` and `dy` from it.
     /// Glass breaks instead.
     fn throw(&mut self, at: usize, dx: isize, dy: isize) {
-        if self.cells[at].material == Glass {
-            self.shatter(at);
+        if self.owned[at] {
+            self.hits.push(at);
         }
         let cell = self.cells[at];
         let loose = matches!(cell.material.kind(), Kind::Grain | Kind::Liquid);
@@ -2127,29 +2143,126 @@ mod tests {
         assert!(world.cells.iter().any(|c| c.velocity.1 < 0));
     }
 
-    #[test]
-    fn glass_falls_as_one_piece() {
-        let mut world = World::new(32, 32);
-        // An L, hung out over nothing on one side.
-        for (x, y) in [(5, 20), (5, 21), (6, 21), (7, 21)] {
-            world.set(y * 32 + x, Material::Glass);
+    /// A grid with physics, a wall floor, and glass at each of `cells`.
+    fn with_glass(cells: impl Iterator<Item = (usize, usize)>) -> World {
+        let mut world = World::new(96, 96);
+        world.enable_physics();
+        world.build((0, 92), (95, 92), Material::Wall);
+        for (x, y) in cells {
+            world.set(y * 96 + x, Material::Glass);
         }
-        run(&mut world, 200);
-        let glass: Vec<_> = [(5, 30), (5, 31), (6, 31), (7, 31)]
-            .map(|(x, y)| at(&world, x, y))
-            .into();
-        assert_eq!(glass, [Material::Glass; 4]);
-        assert_eq!(world.awake(), 0);
+        world
+    }
+
+    /// The left, top, right and bottom of the glass.
+    fn bounds_of_glass(world: &World) -> [usize; 4] {
+        let glass: Vec<usize> = (0..world.cells.len())
+            .filter(|&at| world.cells[at].material == Material::Glass)
+            .collect();
+        let x = |at: &usize| at % world.width;
+        let y = |at: &usize| at / world.width;
+        [
+            glass.iter().map(x).min().unwrap(),
+            glass.iter().map(y).min().unwrap(),
+            glass.iter().map(x).max().unwrap(),
+            glass.iter().map(y).max().unwrap(),
+        ]
+    }
+
+    fn block(
+        x: usize,
+        y: usize,
+        width: usize,
+        height: usize,
+    ) -> impl Iterator<Item = (usize, usize)> {
+        (y..y + height).flat_map(move |y| (x..x + width).map(move |x| (x, y)))
     }
 
     #[test]
-    fn glass_breaks_from_high_up() {
-        let mut world = World::new(32, 96);
-        world.paint(16, 8, 3, Material::Glass);
-        let glass = count(&world, Material::Glass);
+    fn glass_falls_and_comes_to_rest() {
+        let mut world = with_glass(block(20, 80, 10, 4));
         run(&mut world, 200);
-        assert_eq!(count(&world, Material::Glass), 0);
-        assert_eq!(count(&world, Material::Shards), glass);
+        assert_eq!(world.bodies(), 1);
+        let [_, _, _, bottom] = bounds_of_glass(&world);
+        assert!((88..=89).contains(&bottom), "{bottom}");
+    }
+
+    #[test]
+    fn a_tall_thin_piece_tips_over() {
+        // A bar with its weight out to one side at the top.
+        let mut world = with_glass(block(40, 72, 3, 15).chain(block(43, 72, 12, 3)));
+        run(&mut world, 600);
+        let [left, top, right, bottom] = bounds_of_glass(&world);
+        assert!(right - left > bottom - top, "{left} {top} {right} {bottom}");
+    }
+
+    #[test]
+    fn glass_breaks_into_pieces_from_high_up() {
+        let mut world = with_glass(block(30, 10, 24, 12));
+        run(&mut world, 300);
+        assert!(world.bodies() >= 2, "{}", world.bodies());
+        assert!(count(&world, Material::Shards) > 0);
+    }
+
+    #[test]
+    fn bodies_are_the_same_every_time() {
+        let fall = || {
+            let mut world = with_glass(block(30, 10, 24, 12));
+            run(&mut world, 300);
+            (0..3)
+                .flat_map(|row| (0..3).map(move |column| (column, row)))
+                .map(|(column, row)| world.digest(column, row))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fall(), fall());
+    }
+
+    #[test]
+    fn glass_drawn_dab_by_dab_is_one_body() {
+        let mut world = with_glass(std::iter::empty());
+        for x in [20, 25, 30, 35, 40] {
+            world.paint(x, 40, 3, Material::Glass);
+            run(&mut world, 2);
+        }
+        run(&mut world, 3);
+        assert_eq!(world.bodies(), 1);
+    }
+
+    #[test]
+    fn sand_dropped_on_glass_does_not_break_it() {
+        for when in [0, 200] {
+            let mut world = with_glass(block(30, 80, 30, 4));
+            run(&mut world, when);
+            for _ in 0..60 {
+                world.paint(45, 4, 3, Sand);
+                run(&mut world, 1);
+            }
+            run(&mut world, 300);
+            assert_eq!(world.bodies(), 1, "{when}");
+            assert_eq!(count(&world, Material::Shards), 0, "{when}");
+        }
+    }
+
+    #[test]
+    fn glass_ploughs_into_sand_without_breaking() {
+        let mut world = with_glass(block(40, 10, 10, 10));
+        for (x, y) in block(0, 60, 96, 30) {
+            world.set(y * 96 + x, Sand);
+        }
+        let sand = count(&world, Sand);
+        run(&mut world, 300);
+        let [_, top, _, bottom] = bounds_of_glass(&world);
+        assert!(bottom > 62, "{top} {bottom}");
+        assert_eq!(count(&world, Material::Shards), 0);
+        assert_eq!(count(&world, Sand), sand);
+    }
+
+    #[test]
+    fn glass_stays_put_without_physics() {
+        let mut world = World::new(32, 32);
+        world.set(5 * 32 + 5, Material::Glass);
+        run(&mut world, 10);
+        assert_eq!(at(&world, 5, 5), Material::Glass);
     }
 
     #[test]

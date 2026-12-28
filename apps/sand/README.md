@@ -14,21 +14,13 @@ it is TypeScript:
   swallows what moves next to it, and a spout pours water or sand from below
   itself for as long as there is room. Powder that goes off throws the loose
   cells around it.
-- [`core/src/world/glass.rs`](core/src/world/glass.rs) keeps glass rigid. Cells
-  of it that touch fall as one piece, without turning. A piece that lands hard
-  breaks into shards, and a blast or a fast grain breaks some off.
-- [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
-  One at rest falls, piles and flows a cell at a time. It and every gas is
-  headed left or right, at random at first, then the way it last went, and takes
-  that side when it can. A liquid or gas with nowhere else to go keeps going
-  along, and turns round when stopped, so open water never comes to rest. One
-  with a velocity
-  speeds up under gravity, flies, and splashes, scatters or bounces where it
-  comes down, each material in its own way, as its row in `world.rs` says. A
-  lift tosses what reaches its top a little way, to the side it is headed. A hopper is a lift that throws
-  it aslant instead, to the left or the right. A belt carries the whole pile on it, but of
-  a liquid only the bottom, and throws it off the end. Velocities are whole
-  numbers, so every copy of a world gets the same.
+- [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
+  only glass is so far, and moves them with [Rapier](https://rapier.rs). Glass
+  drawn or melted sets for a moment, then falls, turns and tips over. A hard
+  landing or a blast cracks it into smaller bodies and shards. To the rest of
+  the world a body is ordinary cells. A fast body ploughs through grains, and a
+  slow one rests on them. Bodies aren't sent or saved yet, so in the shared world glass
+  stays where it is.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.

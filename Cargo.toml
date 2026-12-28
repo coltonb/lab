@@ -13,6 +13,8 @@ wasm-bindgen = "=0.2.131"
 # The shared sandbox's WebSocket server, and the gzip of the world it sends.
 flate2 = "1"
 tungstenite = "0.30"
+# Rigid bodies. Every copy of a world has to get the same, on any machine.
+rapier2d = { version = "0.36", features = ["enhanced-determinism"] }
 # Released along with wasm-bindgen.
 web-sys = "0.3"
 

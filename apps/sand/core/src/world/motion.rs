@@ -10,14 +10,12 @@ use super::{CHUNK, HOPPER_LEFT, HOPPER_RIGHT, Kind, LIFTED, Material, World};
 /// its speed, and one more by chance for what is left over.
 pub const CELL: i8 = 16;
 /// What a falling cell gains every tick.
-pub(super) const GRAVITY: i8 = 1;
+const GRAVITY: i8 = 1;
 /// The fastest anything goes, each way.
 pub(super) const FASTEST: i8 = 3 * CELL;
 /// A cell this fast splashes, bounces or scatters where it lands. A slower one
 /// only stops.
 const HARD: i8 = 24;
-/// A cell this fast cracks the glass it hits.
-const CRACKS: i8 = 40;
 /// The least speed worth bouncing with.
 const BOUNCE: i8 = 8;
 /// How much slower, or faster, than the others a lift may throw a cell to
@@ -487,16 +485,6 @@ impl World {
             } else if let Some(to) = open(self, sx, 0) {
                 self.swap(at, to);
                 (at, sx) = (to, 0);
-            }
-        }
-        let (fx, fy) = self.cells[at].velocity;
-        for (step, speed, dx, dy) in [(sx, fx, sx, 0), (sy, fy, 0, sy)] {
-            if step != 0
-                && speed.saturating_abs() >= CRACKS
-                && let Some(other) = self.offset(at, dx, dy)
-                && self.cells[other].material == Material::Glass
-            {
-                self.crack(other);
             }
         }
         if sy != 0 {

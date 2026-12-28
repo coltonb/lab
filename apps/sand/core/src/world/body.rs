@@ -1,0 +1,678 @@
+//! Rigid bodies. A body is a record of its cells and how they move, and is
+//! stamped into the grid wherever it is, so that the rest of the world sees
+//! ordinary cells. Rapier moves them, in a scene made afresh each tick from the
+//! records, which are then all there is to keep. What a body does besides is up
+//! to its `Kind`, so that other things, such as a drill, can be bodies too.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rapier2d::prelude::{
+    ColliderBuilder, IVector, PhysicsWorld, RigidBodyBuilder, Rotation, Vector,
+};
+
+use super::Material::{Empty, Glass, Shards};
+use super::{Kind as Form, ROOM, World};
+
+/// A tick, in seconds.
+const TICK: f32 = 1.0 / 60.0;
+/// In cells a second, each second.
+const GRAVITY: f32 = 225.0;
+/// The fastest a body goes, so that none passes through a wall.
+const FASTEST: f32 = 180.0;
+/// A change of speed this sudden, in cells a second, breaks glass.
+const BREAKS: f32 = 85.0;
+/// Smaller than this, in cells, a piece crumbles.
+const CRUMBLES: usize = 6;
+/// A body slower than this for `SETTLES` ticks goes to sleep.
+const STILL: f32 = 3.0;
+const SETTLES: u8 = 30;
+/// Ticks after glass was last added to a body before it moves, so that what is
+/// drawn dab by dab falls as one.
+const SETS: u8 = 20;
+/// A body faster than this ploughs through grains, and a slower one rests on
+/// them.
+const YIELDS: f32 = 30.0;
+/// How much grains ahead of a body slow it.
+const PLOUGHING: f32 = 14.0;
+/// Sets the numbers drawn here apart from a cell's others.
+const DRAWS: u32 = 0x4000_0000;
+
+/// What a body is, apart from how it moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Glass,
+}
+
+#[derive(Clone)]
+pub struct Body {
+    #[expect(dead_code, reason = "glass is the only kind yet")]
+    kind: Kind,
+    /// The middle of each cell, from the middle of the body, unturned.
+    cells: Vec<Vector>,
+    /// Where the middle is, in the world.
+    at: Vector,
+    turn: Rotation,
+    velocity: Vector,
+    spin: f32,
+    /// Ticks it has been still.
+    still: u8,
+    /// Ticks until it may move.
+    setting: u8,
+    /// The places in the grid that hold it, and which cell each shows.
+    stamped: BTreeMap<usize, usize>,
+}
+
+impl Body {
+    /// A body of the cells whose middles are `points`, in the world.
+    fn new(kind: Kind, points: &[Vector]) -> Self {
+        let mut body = Self {
+            kind,
+            cells: points.to_vec(),
+            at: Vector::ZERO,
+            turn: Rotation::IDENTITY,
+            velocity: Vector::ZERO,
+            spin: 0.0,
+            still: 0,
+            setting: 0,
+            stamped: BTreeMap::new(),
+        };
+        body.recentre();
+        body
+    }
+
+    /// Move the middle to the middle of the cells.
+    fn recentre(&mut self) {
+        let sum = self.cells.iter().fold(Vector::ZERO, |sum, &c| sum + c);
+        #[expect(clippy::cast_precision_loss, reason = "far fewer cells than that")]
+        let middle = sum / self.cells.len().max(1) as f32;
+        for cell in &mut self.cells {
+            *cell -= middle;
+        }
+        self.at += self.turn * middle;
+    }
+
+    fn asleep(&self) -> bool {
+        self.still >= SETTLES
+    }
+
+    /// How far its furthest cell is from its middle.
+    fn reach(&self) -> f32 {
+        self.cells.iter().map(|c| c.length()).fold(0.0, f32::max) + 1.0
+    }
+
+    /// The part of it that is the `cells`, moving as they did.
+    fn part(&self, cells: &[usize]) -> Self {
+        let mut part = self.clone();
+        part.cells = cells.iter().map(|&i| self.cells[i]).collect();
+        part.stamped = self
+            .stamped
+            .iter()
+            .filter_map(|(&at, &i)| Some((at, cells.iter().position(|&c| c == i)?)))
+            .collect();
+        part.still = 0;
+        part.recentre();
+        part.velocity = self.velocity + (part.at - self.at).perp() * self.spin;
+        part
+    }
+
+    /// Its cells in groups that touch, going by where they are unturned.
+    fn pieces(&self, group: impl Fn(usize) -> u32) -> Vec<Vec<usize>> {
+        let key = |c: Vector| (round(c.x - self.cells[0].x), round(c.y - self.cells[0].y));
+        let places: BTreeMap<(i32, i32), usize> = self
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, &c)| (key(c), i))
+            .collect();
+        let mut left: BTreeSet<usize> = places.values().copied().collect();
+        let mut pieces = Vec::new();
+        while let Some(start) = left.pop_first() {
+            let mut piece = vec![start];
+            let mut next = 0;
+            while let Some(&i) = piece.get(next) {
+                next += 1;
+                let (x, y) = key(self.cells[i]);
+                for near in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                    if let Some(&j) = places.get(&near)
+                        && group(j) == group(i)
+                        && left.remove(&j)
+                    {
+                        piece.push(j);
+                    }
+                }
+            }
+            pieces.push(piece);
+        }
+        pieces
+    }
+
+    /// Its cells as few boxes: the middle and half size of each.
+    fn boxes(&self) -> Vec<(Vector, Vector)> {
+        let key = |c: Vector| (round(c.y - self.cells[0].y), round(c.x - self.cells[0].x));
+        let mut left: BTreeSet<(i32, i32)> = self.cells.iter().map(|&c| key(c)).collect();
+        let mut boxes = Vec::new();
+        while let Some((top, start)) = left.pop_first() {
+            let mut end = start + 1;
+            while left.remove(&(top, end)) {
+                end += 1;
+            }
+            let mut bottom = top + 1;
+            while (start..end).all(|x| left.contains(&(bottom, x))) {
+                for x in start..end {
+                    left.remove(&(bottom, x));
+                }
+                bottom += 1;
+            }
+            let half = Vector::new(cells(end - start), cells(bottom - top)) / 2.0;
+            let first = self.cells[0] - Vector::splat(0.5);
+            boxes.push((first + Vector::new(cells(start), cells(top)) + half, half));
+        }
+        boxes
+    }
+}
+
+/// The nearest whole number, of something well within a grid.
+#[expect(clippy::cast_possible_truncation)]
+fn round(x: f32) -> i32 {
+    x.round() as i32
+}
+
+/// A number of cells as a length.
+#[expect(clippy::cast_precision_loss, reason = "far fewer than that")]
+fn cells(n: i32) -> f32 {
+    n as f32
+}
+
+impl World {
+    /// Where the middle of a cell is in the world.
+    fn middle(&self, at: usize) -> Vector {
+        let (x, y) = (at % self.width, at / self.width);
+        Vector::new(
+            cells(self.anchor.0 + i32::try_from(x).unwrap_or_default()) + 0.5,
+            cells(self.anchor.1 + i32::try_from(y).unwrap_or_default()) + 0.5,
+        )
+    }
+
+    /// The place in the grid of a cell of the world.
+    fn place_of(&self, x: i32, y: i32) -> Option<usize> {
+        let x = usize::try_from(x - self.anchor.0).ok()?;
+        let y = usize::try_from(y - self.anchor.1).ok()?;
+        (x < self.width && y < self.height).then_some(y * self.width + x)
+    }
+
+    /// Whether all of a body is over the grid. One that isn't waits.
+    fn present(&self, body: &Body) -> bool {
+        let turned = body.cells.iter().map(|&c| body.at + body.turn * c);
+        let (least, most) = turned.fold((body.at, body.at), |(least, most), c| {
+            (least.min(c), most.max(c))
+        });
+        let corner = self.middle(0);
+        least.x >= corner.x
+            && least.y >= corner.y
+            && most.x < corner.x + cells(i32::try_from(self.width).unwrap_or_default())
+            && most.y < corner.y + cells(i32::try_from(self.height).unwrap_or_default())
+    }
+
+    /// Take the bodies out of the grid, to change what it covers.
+    pub fn take_bodies(&mut self) -> Vec<Body> {
+        let mut bodies = std::mem::take(&mut self.bodies);
+        for body in &mut bodies {
+            for &at in body.stamped.keys() {
+                self.set(at, Empty);
+                self.owned[at] = false;
+            }
+            body.stamped.clear();
+        }
+        bodies
+    }
+
+    /// Put back what `take_bodies` gave, for this grid or another.
+    pub fn put_bodies(&mut self, bodies: Vec<Body>) {
+        self.bodies = bodies;
+        for i in 0..self.bodies.len() {
+            if self.present(&self.bodies[i]) {
+                self.stamp(i);
+            }
+        }
+    }
+
+    /// How many bodies there are.
+    #[must_use]
+    pub fn bodies(&self) -> usize {
+        self.bodies.len()
+    }
+
+    /// Move every body on by a tick, and break what hits hard.
+    pub(super) fn step_bodies(&mut self) {
+        let loose = std::mem::take(&mut self.glass);
+        let hits = std::mem::take(&mut self.hits);
+        self.wear();
+        self.adopt(&loose);
+        let mut setting = Vec::new();
+        for body in &mut self.bodies {
+            body.setting = body.setting.saturating_sub(1);
+            if body.setting > 0 {
+                setting.extend(body.stamped.keys().next());
+            }
+        }
+        for at in setting {
+            self.wake(at);
+        }
+        let awake = |body: &Body| body.setting == 0 && (!body.asleep() || self.disturbed(body));
+        let moving = self.bodies.iter().any(|b| self.present(b) && awake(b));
+        let mut broken: BTreeMap<usize, (Vector, f32)> = BTreeMap::new();
+        for at in hits {
+            let owner = self.bodies.iter().position(|b| b.stamped.contains_key(&at));
+            if let Some(i) = owner {
+                broken.insert(i, (self.middle(at), BREAKS * 2.0));
+            }
+        }
+        if moving {
+            for (i, hit) in self.simulate() {
+                broken.entry(i).or_insert(hit);
+            }
+            for i in 0..self.bodies.len() {
+                if self.present(&self.bodies[i]) {
+                    self.stamp(i);
+                }
+            }
+        }
+        // From the last, so that the others keep their places.
+        for (i, (hit, force)) in broken.into_iter().rev() {
+            self.fracture(i, hit, force);
+        }
+    }
+
+    /// Whether anything is going on where a body is.
+    fn disturbed(&self, body: &Body) -> bool {
+        let across = self.across();
+        body.stamped.keys().any(|&at| {
+            let (x, y) = (at % self.width, at / self.width);
+            self.awake[y / super::CHUNK * across + x / super::CHUNK]
+        })
+    }
+
+    /// Take from each body what has gone from the grid, as to acid or erasing,
+    /// and part what no longer touches.
+    fn wear(&mut self) {
+        let mut bodies = Vec::new();
+        for mut body in std::mem::take(&mut self.bodies) {
+            let gone: BTreeSet<usize> = body
+                .stamped
+                .iter()
+                .filter(|&(&at, _)| self.cells[at].material != Glass)
+                .map(|(_, &i)| i)
+                .collect();
+            if gone.is_empty() {
+                bodies.push(body);
+                continue;
+            }
+            for (&at, i) in &body.stamped {
+                if gone.contains(i) {
+                    self.owned[at] = false;
+                }
+            }
+            body.stamped.retain(|_, i| !gone.contains(i));
+            let left: Vec<usize> = (0..body.cells.len())
+                .filter(|i| !gone.contains(i))
+                .collect();
+            if left.is_empty() {
+                continue;
+            }
+            let body = body.part(&left);
+            for piece in body.pieces(|_| 0) {
+                bodies.push(body.part(&piece));
+            }
+        }
+        self.bodies = bodies;
+    }
+
+    /// Make bodies of glass that is in none, along with any it touches that
+    /// are still setting.
+    fn adopt(&mut self, glass: &[usize]) {
+        for &start in glass {
+            if self.owned[start] || self.cells[start].material != Glass {
+                continue;
+            }
+            let mut piece = vec![start];
+            self.owned[start] = true;
+            let mut next = 0;
+            let mut beside = BTreeSet::new();
+            while let Some(&at) = piece.get(next) {
+                next += 1;
+                for other in self.neighbours(at) {
+                    if self.cells[other].material != Glass {
+                        continue;
+                    }
+                    if !self.owned[other] {
+                        self.owned[other] = true;
+                        piece.push(other);
+                    } else if let Some(i) = self
+                        .bodies
+                        .iter()
+                        .position(|b| b.setting > 0 && b.stamped.contains_key(&other))
+                    {
+                        beside.insert(i);
+                    }
+                }
+            }
+            let mut points: Vec<Vector> = Vec::new();
+            let mut places = Vec::new();
+            // From the last, so that the others keep their places.
+            for i in beside.into_iter().rev() {
+                let old = self.bodies.remove(i);
+                let first = points.len();
+                points.extend(old.cells.iter().map(|&c| old.at + old.turn * c));
+                places.extend(old.stamped.iter().map(|(&at, &n)| (at, first + n)));
+            }
+            for at in piece {
+                places.push((at, points.len()));
+                points.push(self.middle(at));
+            }
+            let mut body = Body::new(Kind::Glass, &points);
+            body.stamped = places.into_iter().collect();
+            body.setting = SETS;
+            self.grain(&body.stamped);
+            // Awake until it has set.
+            for &at in body.stamped.keys() {
+                self.wake(at);
+            }
+            self.bodies.push(body);
+        }
+    }
+
+    /// Run the physics for a tick. Returns where and how hard each body that
+    /// should break was hit.
+    fn simulate(&mut self) -> Vec<(usize, (Vector, f32))> {
+        let mut scene = PhysicsWorld::new();
+        scene.gravity = Vector::new(0.0, GRAVITY);
+        scene.integration_parameters.dt = TICK;
+        scene.integration_parameters.length_unit = 5.0;
+        let present: Vec<usize> = (0..self.bodies.len())
+            .filter(|&i| self.present(&self.bodies[i]) && self.bodies[i].setting == 0)
+            .collect();
+        let mut ground = BTreeSet::new();
+        let mut handles = Vec::new();
+        for &i in &present {
+            let body = &self.bodies[i];
+            let ploughs = body.velocity.length() > YIELDS;
+            self.ground_near(body, ploughs, &mut ground);
+            let grains = if ploughs {
+                self.grains_ahead(body)
+            } else {
+                0.0
+            };
+            // Liquid slows what is in it.
+            let wet = self.wetness(body);
+            let builder = RigidBodyBuilder::dynamic()
+                .translation(body.at)
+                .rotation(body.turn.angle())
+                .linvel(body.velocity)
+                .angvel(body.spin)
+                .linear_damping(wet * 6.0 + grains * PLOUGHING)
+                .angular_damping(0.1 + wet * 6.0)
+                .can_sleep(false);
+            let handle = scene.insert_body(builder);
+            for (middle, half) in body.boxes() {
+                let collider = ColliderBuilder::cuboid(half.x, half.y)
+                    .translation(middle)
+                    .friction(0.6)
+                    .restitution(0.1);
+                scene.insert_collider(collider, Some(handle));
+            }
+            handles.push(handle);
+        }
+        let ground: Vec<IVector> = ground
+            .into_iter()
+            .map(|(x, y)| IVector::new(x, y))
+            .collect();
+        if !ground.is_empty() {
+            let collider = ColliderBuilder::voxels(Vector::ONE, &ground).friction(0.8);
+            scene.insert_collider(collider, None);
+        }
+        scene.step();
+
+        let mut broken = Vec::new();
+        for (&i, handle) in present.iter().zip(handles) {
+            let moved = &scene.bodies[handle];
+            let body = &mut self.bodies[i];
+            let velocity = moved.linvel();
+            // What gravity and liquid don't account for.
+            let knock = velocity - (body.velocity + Vector::new(0.0, GRAVITY * TICK));
+            body.at = moved.translation();
+            body.turn = *moved.rotation();
+            body.velocity = velocity.clamp_length_max(FASTEST);
+            body.spin = moved.angvel();
+            if velocity.length() < STILL && body.spin.abs() < 0.2 {
+                body.still = body.still.saturating_add(1);
+                if body.asleep() {
+                    (body.velocity, body.spin) = (Vector::ZERO, 0.0);
+                }
+            } else {
+                body.still = 0;
+            }
+            if knock.length() > BREAKS && body.cells.len() >= CRUMBLES {
+                // The side that hit is the one the knock pushes away from.
+                let side = |c: Vector| (body.turn * c).dot(-knock);
+                let hit = body
+                    .cells
+                    .iter()
+                    .copied()
+                    .max_by(|&a, &b| side(a).total_cmp(&side(b)))
+                    .unwrap_or_default();
+                broken.push((i, (body.at + body.turn * hit, knock.length())));
+            }
+        }
+        broken
+    }
+
+    /// Add the cells that a body could run into this tick. One that `ploughs`
+    /// goes through grains.
+    fn ground_near(&self, body: &Body, ploughs: bool, ground: &mut BTreeSet<(i32, i32)>) {
+        let reach = body.reach() + FASTEST * TICK + 1.0;
+        for y in round(body.at.y - reach)..=round(body.at.y + reach) {
+            for x in round(body.at.x - reach)..=round(body.at.x + reach) {
+                let solid = self.place_of(x, y).is_none_or(|at| {
+                    let form = self.cells[at].material.kind();
+                    !self.owned[at] && (form == Form::Solid || (form == Form::Grain && !ploughs))
+                });
+                if solid {
+                    ground.insert((x, y));
+                }
+            }
+        }
+    }
+
+    /// The share of the places a body is heading into that hold grains.
+    fn grains_ahead(&self, body: &Body) -> f32 {
+        let v = body.velocity;
+        let (dx, dy) = if v.x.abs() > v.y.abs() {
+            (if v.x < 0.0 { -1 } else { 1 }, 0)
+        } else {
+            (0, if v.y < 0.0 { -1 } else { 1 })
+        };
+        let (mut grains, mut all) = (0, 0);
+        for &at in body.stamped.keys() {
+            if let Some(ahead) = self.offset(at, dx, dy)
+                && !self.owned[ahead]
+            {
+                all += 1;
+                grains += i32::from(self.cells[ahead].material.kind() == Form::Grain);
+            }
+        }
+        cells(grains) / cells(all.max(1))
+    }
+
+    /// The share of the places around a body that hold liquid.
+    fn wetness(&self, body: &Body) -> f32 {
+        let (mut wet, mut all) = (0, 0);
+        for &at in body.stamped.keys() {
+            for other in self.neighbours(at) {
+                if !self.owned[other] {
+                    all += 1;
+                    wet += i32::from(self.cells[other].material.kind() == Form::Liquid);
+                }
+            }
+        }
+        cells(wet) / cells(all.max(1))
+    }
+
+    /// Put a body's cells in the grid where it now is. What is loose there goes
+    /// to where the body was.
+    fn stamp(&mut self, i: usize) {
+        let body = &self.bodies[i];
+        let reach = body.reach();
+        let mut next = BTreeMap::new();
+        let places: BTreeMap<(i32, i32), usize> = body
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(n, &c)| {
+                let from = c - body.cells[0];
+                ((round(from.x), round(from.y)), n)
+            })
+            .collect();
+        for y in round(body.at.y - reach)..=round(body.at.y + reach) {
+            for x in round(body.at.x - reach)..=round(body.at.x + reach) {
+                let Some(at) = self.place_of(x, y) else {
+                    continue;
+                };
+                // Which of its cells is over the middle of this one, if any.
+                let local = body.turn.inverse() * (self.middle(at) - body.at) - body.cells[0];
+                let Some(&n) = places.get(&(round(local.x), round(local.y))) else {
+                    continue;
+                };
+                let taken = self.cells[at].material.kind() == Form::Solid
+                    && !body.stamped.contains_key(&at);
+                if !taken {
+                    next.insert(at, n);
+                }
+            }
+        }
+        let old = std::mem::take(&mut self.bodies[i].stamped);
+        if old.keys().eq(next.keys()) {
+            self.grain(&next);
+            self.bodies[i].stamped = next;
+            return;
+        }
+        let mut left: Vec<usize> = old
+            .keys()
+            .copied()
+            .filter(|at| !next.contains_key(at))
+            .collect();
+        for &at in &left {
+            self.draw_for(at, DRAWS);
+            self.set(at, Empty);
+            self.heat[at] = ROOM;
+            self.owned[at] = false;
+        }
+        for &at in next.keys() {
+            if old.contains_key(&at) {
+                continue;
+            }
+            if self.cells[at].material != Empty
+                && let Some(to) = left.pop().or_else(|| self.room_above(at))
+            {
+                self.swap(at, to);
+            }
+            self.draw_for(at, DRAWS);
+            self.set(at, Glass);
+            self.owned[at] = true;
+        }
+        self.grain(&next);
+        self.bodies[i].stamped = next;
+    }
+
+    /// Give each cell of a body its own shade, wherever it is.
+    fn grain(&mut self, stamped: &BTreeMap<usize, usize>) {
+        for (&at, &n) in stamped {
+            self.cells[at].shade = (n * 97).to_le_bytes()[0];
+        }
+    }
+
+    /// The nearest empty place above.
+    fn room_above(&self, mut at: usize) -> Option<usize> {
+        loop {
+            at = self.offset(at, 0, -1)?;
+            if self.cells[at].material == Empty {
+                return Some(at);
+            }
+        }
+    }
+
+    /// Crack a body from `hit` into a few pieces, more the harder it was. The
+    /// cracks, and pieces too small, become shards.
+    fn fracture(&mut self, i: usize, hit: Vector, force: f32) {
+        let body = self.bodies.remove(i);
+        let local = body.turn.inverse() * (hit - body.at);
+        let count = body.cells.len();
+        self.draw_for(body.stamped.keys().next().copied().unwrap_or(0), DRAWS);
+        let pick = |world: &mut World| body.cells[world.random() as usize % count];
+        // 2 to 5 pieces, though never so many that all crumble.
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let wanted = (2 + ((force - BREAKS) / 40.0) as usize)
+            .min(5)
+            .min(count / CRUMBLES);
+        let mut seeds = vec![local];
+        while seeds.len() < wanted {
+            // The nearer of two, so that it breaks more where it was hit.
+            let (a, b) = (pick(self), pick(self));
+            seeds.push(if a.distance(local) < b.distance(local) {
+                a
+            } else {
+                b
+            });
+        }
+        // A jagged edge between the parts nearest each seed.
+        let jitter: Vec<f32> = (0..count)
+            .map(|_| cells(i32::try_from(self.random() % 5).unwrap_or_default()) - 2.0)
+            .collect();
+        let nearest = |n: usize| {
+            let off = |s: &Vector| body.cells[n].distance(*s) + jitter[(n * 7 + 3) % count] * 0.6;
+            (0..seeds.len())
+                .min_by(|&a, &b| off(&seeds[a]).total_cmp(&off(&seeds[b])))
+                .unwrap_or(0)
+        };
+        let group: Vec<u32> = (0..count)
+            .map(|n| u32::try_from(nearest(n)).unwrap_or_default())
+            .collect();
+        // Cracks: the cells of one part that touch a later one.
+        let crack: BTreeSet<usize> = (0..count)
+            .filter(|&n| {
+                wanted >= 2
+                    && body
+                        .cells
+                        .iter()
+                        .enumerate()
+                        .any(|(m, c)| group[m] > group[n] && c.distance(body.cells[n]) < 1.1)
+            })
+            .collect();
+        let pieces = body.pieces(|n| {
+            if crack.contains(&n) {
+                u32::MAX
+            } else {
+                group[n]
+            }
+        });
+        for piece in pieces {
+            let part = body.part(&piece);
+            let crumbles = wanted < 2 || piece.len() < CRUMBLES || crack.contains(&piece[0]);
+            if crumbles {
+                for &at in part.stamped.keys() {
+                    self.shard(at);
+                }
+            } else {
+                self.bodies.push(part);
+            }
+        }
+    }
+
+    /// Turn a cell of a body into a flying shard.
+    fn shard(&mut self, at: usize) {
+        self.owned[at] = false;
+        self.draw_for(at, DRAWS);
+        self.set(at, Shards);
+        let across = self.spray(12);
+        self.cells[at].velocity = (across, -8);
+    }
+}

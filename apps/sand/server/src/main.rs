@@ -41,10 +41,10 @@ const FRESH: u32 = 60;
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
 const PAINTS: u32 = 90;
-/// With more chunks than this awake, the simulation may be near its tick's time,
-/// so only erasing is allowed until things settle. Eight lifts at work keep about
-/// 300 awake.
-const BUSY: usize = 512;
+/// With ticks taking longer than this to simulate, only erasing is allowed until
+/// things settle. Half a tick, to leave room for sending, and for the pages that
+/// run the same world on slower devices.
+const BUSY: Duration = TICK.checked_div(2).unwrap();
 /// How often the world is written to `SAND_WORLD`.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A page says where it looks at least this often, or is gone.
@@ -104,6 +104,8 @@ fn middle((x, y, width, height): View) -> (u16, u16) {
 /// The world, and the pours lately made in it for players to repeat.
 struct Game {
     world: World,
+    /// How long a tick has lately taken to simulate.
+    load: Duration,
     pours: VecDeque<Pour>,
     /// How many pours have been dropped from the front of `pours`.
     dropped: u64,
@@ -126,10 +128,23 @@ impl Game {
     fn new(world: World) -> Self {
         Self {
             world,
+            load: Duration::ZERO,
             pours: VecDeque::new(),
             dropped: 0,
             copy: Arc::default(),
         }
+    }
+
+    /// Simulate a tick, and keep an average of how long they take, so that one
+    /// slow one doesn't count for much.
+    fn step(&mut self) {
+        let started = Instant::now();
+        self.world.step();
+        self.took(started.elapsed());
+    }
+
+    fn took(&mut self, time: Duration) {
+        self.load = (self.load * 15 + time) / 16;
     }
 
     fn pour(&mut self, x: u16, y: u16, radius: u8, material: Material) {
@@ -374,10 +389,10 @@ impl Drop for Seat {
 }
 
 /// Whether to pour: only where the player is looking, and not while busy.
-fn allowed(world: &World, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
+fn allowed(game: &Game, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
     let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
     view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
-        && (matches!(material, Material::Empty | Material::Deconstruct) || world.awake() <= BUSY)
+        && (matches!(material, Material::Empty | Material::Deconstruct) || game.load <= BUSY)
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -424,7 +439,7 @@ fn simulate(world: Shared) {
         let mut next = Instant::now();
         let mut late = Late::new();
         loop {
-            lock(&world).world.step();
+            lock(&world).step();
             next += TICK;
             let now = Instant::now();
             if let Some(wait) = next.checked_duration_since(now) {
@@ -527,7 +542,7 @@ fn play(
                     }) => {
                         if another() {
                             let mut game = lock(world);
-                            if allowed(&game.world, view, x, y, material) {
+                            if allowed(&game, view, x, y, material) {
                                 game.pour(x, y, radius, material);
                             }
                         }
@@ -541,7 +556,7 @@ fn play(
                     }) => {
                         if another() {
                             let mut game = lock(world);
-                            let seen = |x, y| allowed(&game.world, view, x, y, material);
+                            let seen = |x, y| allowed(&game, view, x, y, material);
                             if seen(x, y) && seen(to_x, to_y) {
                                 game.build((x, y), (to_x, to_y), material);
                             }
@@ -611,7 +626,7 @@ mod tests {
 
     use sand_core::map::shared;
 
-    use super::{Game, Sent, allowed, lock, open, serve, write};
+    use super::{Game, Sent, TICK, allowed, lock, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -787,19 +802,19 @@ mod tests {
 
     #[test]
     fn pours_only_in_view_and_while_calm() {
-        let mut world = shared();
+        let mut game = Game::new(shared());
         let view = Some((100, 100, 200, 240));
-        assert!(allowed(&world, view, 100, 339, Material::Sand));
-        assert!(!allowed(&world, view, 300, 100, Material::Sand));
-        assert!(!allowed(&world, None, 100, 100, Material::Sand));
-        for x in (0..2048).step_by(32) {
-            for y in (0..320).step_by(32) {
-                world.paint(x + 16, y + 16, 4, Material::Water);
-            }
+        assert!(allowed(&game, view, 100, 339, Material::Sand));
+        assert!(!allowed(&game, view, 300, 100, Material::Sand));
+        assert!(!allowed(&game, None, 100, 100, Material::Sand));
+        // One slow tick is nothing, but many are.
+        game.took(TICK);
+        assert!(allowed(&game, view, 100, 100, Material::Sand));
+        for _ in 0..100 {
+            game.took(TICK);
         }
-        world.step();
-        assert!(!allowed(&world, view, 100, 100, Material::Sand));
-        assert!(allowed(&world, view, 100, 100, Material::Empty));
+        assert!(!allowed(&game, view, 100, 100, Material::Sand));
+        assert!(allowed(&game, view, 100, 100, Material::Empty));
     }
 
     #[test]

@@ -26,6 +26,8 @@ const SEED: u32 = 0x9e37_79b9;
 pub const BLOCK: i32 = 5;
 /// Added to a material's id where the cell is in a lift.
 pub const LIFTED: u8 = 0x80;
+/// Added where a liquid flows left, when it has nowhere to fall.
+pub const LEFTWARD: u8 = 0x40;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -413,16 +415,18 @@ impl Material {
     }
 }
 
-/// Whether a byte is a material's id, with or without `LIFTED`.
+/// Whether a byte is a material's id, with or without `LIFTED`, or for a liquid
+/// `LEFTWARD`.
 #[must_use]
 pub fn is_code(code: u8) -> bool {
-    Material::from_id(code & !LIFTED).is_some()
+    Material::from_id(code & !(LIFTED | LEFTWARD))
+        .is_some_and(|material| code & LEFTWARD == 0 || material.kind() == Kind::Liquid)
 }
 
-/// The material in a code, and whether it is in a lift.
-fn unpack(code: u8) -> (Material, bool) {
-    let material = Material::from_id(code & !LIFTED).unwrap_or(Empty);
-    (material, code & LIFTED != 0)
+/// The material in a code, whether it is in a lift, and whether it flows left.
+fn unpack(code: u8) -> (Material, bool, bool) {
+    let material = Material::from_id(code & !(LIFTED | LEFTWARD)).unwrap_or(Empty);
+    (material, code & LIFTED != 0, code & LEFTWARD != 0)
 }
 
 #[derive(Clone, Copy)]
@@ -439,11 +443,19 @@ struct Cell {
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
+    /// Which way a liquid flows along, until it is stopped. False for all else.
+    leftward: bool,
 }
 
 impl Cell {
-    fn code(self) -> u8 {
+    /// The material, and whether in a lift: what there is to see.
+    fn shown(self) -> u8 {
         self.material as u8 | if self.lift { LIFTED } else { 0 }
+    }
+
+    /// `shown`, and which way it flows: what there is to keep.
+    fn code(self) -> u8 {
+        self.shown() | if self.leftward { LEFTWARD } else { 0 }
     }
 }
 
@@ -454,12 +466,14 @@ const NOTHING: Cell = Cell {
     moved: 0,
     lift: false,
     velocity: (0, 0),
+    leftward: false,
 };
 
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` added in a lift.
+    /// The material's id, with `LIFTED` added in a lift, and `LEFTWARD` for a
+    /// liquid that flows left.
     pub code: u8,
     /// Ticks left, for fire and smoke.
     pub life: u8,
@@ -501,6 +515,7 @@ impl Chunk {
                 Cell {
                     material,
                     shade,
+                    leftward: material.kind() == Kind::Liquid && shade & 1 != 0,
                     ..NOTHING
                 }
             })
@@ -696,7 +711,7 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.lift) = unpack(exact.code);
+            (cell.material, cell.lift, cell.leftward) = unpack(exact.code);
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
         }
@@ -721,9 +736,10 @@ impl World {
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, lift) = unpack(saved.code);
+            let (material, lift, leftward) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
             self.cells[at].lift = lift;
+            self.cells[at].leftward = leftward;
             self.cells[at].velocity = saved.velocity;
             self.heat[at] = saved.heat;
         }
@@ -801,7 +817,7 @@ impl World {
 
     /// A new cell of `material`, with its own grain and lifetime.
     fn fresh(&mut self, material: Material) -> Cell {
-        let [shade, life, ..] = self.random().to_le_bytes();
+        let [shade, life, way, _] = self.random().to_le_bytes();
         Cell {
             material,
             shade,
@@ -813,6 +829,7 @@ impl World {
             moved: self.tick,
             lift: false,
             velocity: (0, 0),
+            leftward: material.kind() == Kind::Liquid && way & 1 != 0,
         }
     }
 
@@ -1226,7 +1243,7 @@ impl World {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let at = (top + i / width) * self.width + left + i % width;
             let cell = self.cells[at];
-            *pixel = self::pixel(cell.code(), cell.shade, self.heat[at]);
+            *pixel = self::pixel(cell.shown(), cell.shade, self.heat[at]);
         }
     }
 }
@@ -1325,6 +1342,26 @@ mod tests {
         let depths: Vec<_> = (0..96).map(depth).collect();
         let (least, most) = (depths.iter().min(), depths.iter().max());
         assert!(most.unwrap() - least.unwrap() <= 2, "{depths:?}");
+    }
+
+    #[test]
+    fn a_liquid_keeps_its_way_until_stopped() {
+        let mut world = World::new(20, 1);
+        world.set(5, Water);
+        world.cells[5].leftward = false;
+        let mut seen = Vec::new();
+        for _ in 0..30 {
+            world.step();
+            seen.push(
+                world
+                    .cells
+                    .iter()
+                    .position(|c| c.material == Water)
+                    .unwrap(),
+            );
+        }
+        let there_and_back: Vec<_> = (6..20).chain((3..19).rev()).collect();
+        assert_eq!(seen, there_and_back);
     }
 
     #[test]

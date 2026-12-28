@@ -30,6 +30,9 @@ const PORT: u16 = 8081;
 const PLAYERS: usize = 16;
 const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
+/// How many ticks apart players are told how far the world has got, with a
+/// digest of some of it: `SEND_EVERY`'s worth.
+const CHECK_EVERY: u32 = 3;
 /// The ticks' worth of pours kept for players who haven't been sent them: more
 /// than it takes to send the world over a slow connection.
 const LOG_TICKS: u32 = 3600;
@@ -106,6 +109,8 @@ struct Game {
     world: World,
     /// How long a tick has lately taken to simulate.
     load: Duration,
+    /// The last digest taken, for all the players to be sent.
+    check: Option<Check>,
     pours: VecDeque<Pour>,
     /// How many pours have been dropped from the front of `pours`.
     dropped: u64,
@@ -113,6 +118,17 @@ struct Game {
     /// together. It has a lock of its own, taken before the game's, so that only
     /// one is made at a time, and ticks don't wait for it to be compressed.
     copy: Arc<Mutex<Option<Snapshot>>>,
+}
+
+/// A digest of some of the chunks, taken once for all the players.
+#[derive(Clone, Copy)]
+struct Check {
+    tick: u32,
+    /// How many pours had been made by then.
+    pours: u64,
+    /// The first chunk in it.
+    first: u16,
+    digest: u32,
 }
 
 /// The world at one tick, as the message that sends it.
@@ -129,6 +145,7 @@ impl Game {
         Self {
             world,
             load: Duration::ZERO,
+            check: None,
             pours: VecDeque::new(),
             dropped: 0,
             copy: Arc::default(),
@@ -140,7 +157,23 @@ impl Game {
     fn step(&mut self) {
         let started = Instant::now();
         self.world.step();
+        if self.world.tick().is_multiple_of(CHECK_EVERY) {
+            self.check();
+        }
         self.took(started.elapsed());
+    }
+
+    /// Take the digest of the next chunks, for the players to check.
+    fn check(&mut self) {
+        let first = self
+            .check
+            .map_or(0, |last| (last.first + CHECKED) % (SHARED.0 * SHARED.1));
+        self.check = Some(Check {
+            tick: self.world.tick(),
+            pours: self.all_pours(),
+            first,
+            digest: digest(&self.world, first),
+        });
     }
 
     fn took(&mut self, time: Duration) {
@@ -221,16 +254,16 @@ fn copy_of(game: &Shared) -> Result<Snapshot> {
 struct Sent {
     /// How many pours, once they have the world.
     pours: Option<u64>,
-    /// The first chunk of the next digest.
-    next: u16,
+    /// The tick they have been told of.
+    tick: u32,
     /// When they were last sent the world.
     world_at: Option<Instant>,
 }
 
 impl Sent {
     /// The next message for a player: the world if they haven't got it, and
-    /// otherwise what happened since the last one. Nothing while they have to
-    /// wait for the world.
+    /// otherwise what happened up to the last digest. Nothing while they have to
+    /// wait for the world, or for a new digest.
     fn message(&mut self, game: &Shared) -> Result<Option<Bytes>> {
         let dropped = lock(game).dropped;
         let Some(seen) = self.pours.filter(|&seen| seen >= dropped) else {
@@ -239,17 +272,25 @@ impl Sent {
             }
             let copy = copy_of(game)?;
             (self.pours, self.world_at) = (Some(copy.pours), Some(Instant::now()));
+            self.tick = copy.tick;
             return Ok(Some(copy.message));
         };
         let game = lock(game);
-        let mut message = update(game.world.tick());
-        let skip = usize::try_from(seen.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
-        for pour in game.pours.iter().skip(skip) {
+        // Not one from before what they have.
+        let Some(check) = game
+            .check
+            .filter(|check| check.tick > self.tick && check.pours >= seen)
+        else {
+            return Ok(None);
+        };
+        let mut message = update(check.tick);
+        let at =
+            |pours: u64| usize::try_from(pours.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
+        for pour in game.pours.range(at(seen)..at(check.pours)) {
             push_pour(&mut message, pour);
         }
-        self.pours = Some(game.all_pours());
-        push_digest(&mut message, self.next, digest(&game.world, self.next));
-        self.next = (self.next + CHECKED) % (SHARED.0 * SHARED.1);
+        push_digest(&mut message, check.first, check.digest);
+        (self.pours, self.tick) = (Some(check.pours), check.tick);
         Ok(Some(message.into()))
     }
 }
@@ -597,12 +638,16 @@ fn play(
                 socket.send(Message::binary(players(&others)))?;
                 told = others;
             }
-            // Sent even with no pours: it says how far the world has got.
-            if let Some(message) = sent.message(world)? {
-                socket.send(Message::binary(message))?;
-                // Sending the world can take a while, with nothing read.
-                heard = heard.max(Instant::now());
-            }
+        }
+
+        // Looked for every time round, so as to send each digest as it is taken.
+        // Sent even with no pours: it says how far the world has got.
+        if view.is_some()
+            && let Some(message) = sent.message(world)?
+        {
+            socket.send(Message::binary(message))?;
+            // Sending the world can take a while, with nothing read.
+            heard = heard.max(Instant::now());
         }
     }
     Ok(())
@@ -780,9 +825,12 @@ mod tests {
                 .chunk(3, 3)
                 .any(|c| c.code == Material::Wall as u8)
         );
+        // Nothing more until there is another digest.
+        assert_eq!(sent.message(&game).unwrap(), None);
         // Only pours made since are told of, wherever they are.
         lock(&game).world.step();
         lock(&game).pour(1900, 900, 3, Material::Wall);
+        lock(&game).check();
         let next = sent.message(&game).unwrap().unwrap();
         let (tick, records) = decode_update(&next).unwrap();
         assert_eq!(tick, 1);

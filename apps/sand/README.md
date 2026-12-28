@@ -10,9 +10,11 @@ it is TypeScript:
   each made of 5 by 5 blocks on one grid over the whole world. A drag lays a
   line of them, or takes down a rectangle. Erasing leaves them be.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
-  One at rest falls, piles and flows a cell at a time. A liquid with nowhere
-  lower to go keeps stepping to one side, and turns round when stopped, so open
-  water never comes to rest. One with a velocity
+  One at rest falls, piles and flows a cell at a time. It and every gas is
+  headed left or right, at random at first, then the way it last went, and takes
+  that side when it can. A liquid or gas with nowhere else to go keeps going
+  along, and turns round when stopped, so open water never comes to rest. One
+  with a velocity
   speeds up under gravity, flies, and splashes, scatters or bounces where it
   comes down, each material in its own way, as its row in `world.rs` says. A
   lift throws what reaches its top. A belt carries the whole pile on it, but of
@@ -98,6 +100,8 @@ is looked at, so the cheap way past one that nothing can happen to matters as
 much as the work on the rest. Heat is only spread in chunks that aren't at
 exactly the room's temperature in and around them. While ticks take longer than
 `BUSY` in [the server](server/src/main.rs), by its own clock, it refuses pouring.
+Heat close to the room's temperature is rounded off to it, as a chunk left a
+fraction of a degree off would never be skipped again.
 
 `just apps/sand/perf/test` runs [busy scenes](core/tests/scenes/mod.rs) and fails
 if they take more [work](core/tests/perf.rs) than their limits: chunks awake,

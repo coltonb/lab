@@ -16,6 +16,11 @@ const STILL: f32 = 0.05;
 /// The share of its difference from the room that everything loses in a tick, as
 /// if to the ground behind, so that heat doesn't stay forever.
 const SEEPS: f32 = 0.001;
+/// Within `NEAR` degrees of the room's temperature it loses at least `LEAST` a
+/// tick, to get back to exactly that, which costs nothing to keep. Not further
+/// out, or ice would warm too evenly to melt.
+const NEAR: f32 = 1.0;
+const LEAST: f32 = 0.01;
 /// Hotter or colder than this, a chunk stays awake until it has lost the heat.
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
 /// Where the random numbers start. The same everywhere, so that the server and a
@@ -26,7 +31,7 @@ const SEED: u32 = 0x9e37_79b9;
 pub const BLOCK: i32 = 5;
 /// Added to a material's id where the cell is in a lift.
 pub const LIFTED: u8 = 0x80;
-/// Added where a liquid flows left, when it has nowhere to fall.
+/// Added where what is loose, or a gas, is headed left.
 pub const LEFTWARD: u8 = 0x40;
 
 /// What a cell is made of. The number is its id in the network protocol, in
@@ -383,6 +388,11 @@ impl Material {
         self.properties().kind
     }
 
+    /// Whether it falls, flows or rises.
+    fn moves(self) -> bool {
+        self != Empty && self.kind() != Kind::Solid
+    }
+
     fn density(self) -> i8 {
         self.properties().density
     }
@@ -415,15 +425,15 @@ impl Material {
     }
 }
 
-/// Whether a byte is a material's id, with or without `LIFTED`, or for a liquid
-/// `LEFTWARD`.
+/// Whether a byte is a material's id, with or without `LIFTED`, or for what
+/// moves `LEFTWARD`.
 #[must_use]
 pub fn is_code(code: u8) -> bool {
     Material::from_id(code & !(LIFTED | LEFTWARD))
-        .is_some_and(|material| code & LEFTWARD == 0 || material.kind() == Kind::Liquid)
+        .is_some_and(|material| code & LEFTWARD == 0 || material.moves())
 }
 
-/// The material in a code, whether it is in a lift, and whether it flows left.
+/// The material in a code, whether it is in a lift, and whether headed left.
 fn unpack(code: u8) -> (Material, bool, bool) {
     let material = Material::from_id(code & !(LIFTED | LEFTWARD)).unwrap_or(Empty);
     (material, code & LIFTED != 0, code & LEFTWARD != 0)
@@ -443,7 +453,8 @@ struct Cell {
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
-    /// Which way a liquid flows along, until it is stopped. False for all else.
+    /// Which way it is headed, across, and goes when it can. False for what
+    /// never moves.
     leftward: bool,
 }
 
@@ -453,7 +464,7 @@ impl Cell {
         self.material as u8 | if self.lift { LIFTED } else { 0 }
     }
 
-    /// `shown`, and which way it flows: what there is to keep.
+    /// `shown`, and which way it is headed: what there is to keep.
     fn code(self) -> u8 {
         self.shown() | if self.leftward { LEFTWARD } else { 0 }
     }
@@ -472,8 +483,8 @@ const NOTHING: Cell = Cell {
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` added in a lift, and `LEFTWARD` for a
-    /// liquid that flows left.
+    /// The material's id, with `LIFTED` added in a lift, and `LEFTWARD` for
+    /// what is headed left.
     pub code: u8,
     /// Ticks left, for fire and smoke.
     pub life: u8,
@@ -515,7 +526,7 @@ impl Chunk {
                 Cell {
                     material,
                     shade,
-                    leftward: material.kind() == Kind::Liquid && shade & 1 != 0,
+                    leftward: material.moves() && shade & 1 != 0,
                     ..NOTHING
                 }
             })
@@ -804,9 +815,13 @@ impl World {
 
     fn set(&mut self, at: usize, material: Material) {
         self.wake(at);
-        let lift = self.cells[at].lift;
+        let old = self.cells[at];
         self.cells[at] = self.fresh(material);
-        self.cells[at].lift = lift;
+        self.cells[at].lift = old.lift;
+        // What turns into something else goes on the way it was headed.
+        if old.material.moves() && material.moves() {
+            self.cells[at].leftward = old.leftward;
+        }
     }
 
     /// `fresh`, for a cell that nothing else is being drawn for.
@@ -829,7 +844,7 @@ impl World {
             moved: self.tick,
             lift: false,
             velocity: (0, 0),
-            leftward: material.kind() == Kind::Liquid && way & 1 != 0,
+            leftward: material.moves() && way & 1 != 0,
         }
     }
 
@@ -1105,7 +1120,18 @@ impl World {
             _ => SEEPS,
         };
         change += (ROOM - temperature) * loses;
-        temperature + change
+        let next = temperature + change;
+        if material == Lava {
+            return next;
+        }
+        let off = next - ROOM;
+        if off.abs() <= LEAST {
+            ROOM
+        } else if off.abs() < NEAR {
+            next - LEAST.copysign(off)
+        } else {
+            next
+        }
     }
 
     /// Change the cell if its heat or neighbours call for it. Returns whether it
@@ -1362,6 +1388,69 @@ mod tests {
         }
         let there_and_back: Vec<_> = (6..20).chain((3..19).rev()).collect();
         assert_eq!(seen, there_and_back);
+    }
+
+    #[test]
+    fn sand_and_gas_go_the_way_they_are_headed() {
+        for leftward in [true, false] {
+            let way = if leftward { 4 } else { 6 };
+            // Sand on a single grain, with room to slide either way.
+            let mut world = World::new(11, 2);
+            world.set(11 + 5, Sand);
+            world.set(5, Sand);
+            world.cells[5].leftward = leftward;
+            world.step();
+            assert_eq!(at(&world, way, 1), Sand);
+            // Smoke under a lid.
+            let mut world = World::new(11, 1);
+            world.set(5, Material::Smoke);
+            world.cells[5].leftward = leftward;
+            world.step();
+            assert_eq!(at(&world, way, 0), Material::Smoke);
+        }
+    }
+
+    #[test]
+    fn what_lands_scatters_the_way_it_is_headed() {
+        for x in 0..20 {
+            let mut world = World::new(200, 60);
+            world.set(10 * 200 + 90 + x, Water);
+            world.cells[10 * 200 + 90 + x].leftward = true;
+            for _ in 0..60 {
+                world.step();
+                assert!(world.cells.iter().all(|c| c.velocity.0 <= 0));
+            }
+        }
+    }
+
+    #[test]
+    fn heat_gets_back_to_exactly_room_temperature() {
+        let mut world = World::new(32, 32);
+        world.paint(16, 16, 6, Stone);
+        world.heat[16 * 32 + 16] = 80.0;
+        for _ in 0..10_000 {
+            world.wake(16 * 32 + 16);
+            world.step();
+        }
+        assert!(
+            world
+                .heat
+                .iter()
+                .all(|&t| t.to_bits() == 20.0_f32.to_bits())
+        );
+    }
+
+    #[test]
+    fn ice_in_the_air_melts() {
+        let mut world = World::new(320, 192);
+        world.build((0, 188), (319, 188), Wall);
+        for x in (110..210).step_by(12) {
+            for y in (80..130).step_by(12) {
+                world.paint(x, y, 9, Material::Ice);
+            }
+        }
+        run(&mut world, 2000);
+        assert!(count(&world, Water) > 0);
     }
 
     #[test]

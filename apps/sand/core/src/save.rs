@@ -2,7 +2,7 @@
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
 //! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
-//! lift, and `LEFTWARD` for a liquid that flows left. Temperatures are in steps
+//! lift, and `LEFTWARD` for what is headed left. Temperatures are in steps
 //! of 8 degrees from -100.
 //!
 //! `sand3` is the same without `LEFTWARD`, `sand2` without velocities either, and

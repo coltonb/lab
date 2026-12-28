@@ -107,6 +107,7 @@ impl World {
             On::Ground => (approach(vx, 0, material.motion().friction), 0),
         };
         self.cells[at].velocity = velocity;
+        self.head(at, velocity.0.into());
         // Awake as long as it has a velocity, even in a tick where it goes
         // nowhere, and in the one where it comes to rest.
         if (vx, vy) != (0, 0) || velocity != (0, 0) {
@@ -146,31 +147,26 @@ impl World {
         self.cells[at].velocity == (0, 0) && self.under(at) != On::Air
     }
 
-    /// Go down, or else aslant, or a liquid sideways. A liquid keeps to one side
-    /// until that is stopped, and then turns round. It goes on for as long as
-    /// there is room, so that pools level out.
+    /// Go down, or else aslant, or a liquid sideways, to the side it is headed
+    /// if that is open. A liquid goes on for as long as there is room, so that
+    /// pools level out.
     fn flow(&mut self, at: usize) {
         let material = self.cells[at].material;
-        let liquid = material.kind() == Kind::Liquid;
-        // A grain picks a side afresh each time.
-        let left = if liquid {
-            self.cells[at].leftward
-        } else {
-            !self.chance(2)
-        };
-        let side = if left { -1 } else { 1 };
+        let side = self.heading(at);
         // An array, not a `Vec`: this runs for every loose cell, every tick.
         let ways = [(0, 1), (side, 1), (-side, 1), (side, 0), (-side, 0)];
         // Grains don't flow sideways.
-        let ways = if liquid { &ways[..] } else { &ways[..3] };
+        let ways = if material.kind() == Kind::Grain {
+            &ways[..3]
+        } else {
+            &ways[..]
+        };
         let way = ways.iter().find_map(|&(dx, dy)| {
             let to = self.offset(at, dx, dy)?;
             self.gives_way(to, material).then_some((to, dx))
         });
         if let Some((to, dx)) = way {
-            if liquid && dx != 0 {
-                self.cells[at].leftward = dx < 0;
-            }
+            self.head(at, dx);
             // A grain that slides forward off a pile on a belt was moving with
             // it, so it leaves as fast.
             if material.kind() == Kind::Grain && dx != 0 && self.belt_below(at) == Some(dx) {
@@ -178,6 +174,18 @@ impl World {
                 self.cells[at].velocity = (speed, 0);
             }
             self.shift(at, to);
+        }
+    }
+
+    /// The side the cell at `at` is headed, -1 or 1.
+    fn heading(&self, at: usize) -> isize {
+        if self.cells[at].leftward { -1 } else { 1 }
+    }
+
+    /// Head the cell at `at` the way of `across`, unless that is nowhere.
+    fn head(&mut self, at: usize, across: isize) {
+        if across != 0 {
+            self.cells[at].leftward = across < 0;
         }
     }
 
@@ -200,19 +208,20 @@ impl World {
         if material == Material::Empty {
             return;
         }
-        let side = if self.chance(2) { 1 } else { -1 };
+        let side = self.heading(at);
         let ways = [(0, -1), (side, -1), (-side, -1), (side, 0), (-side, 0)];
         let way = ways.iter().find_map(|&(dx, dy)| {
-            self.offset(at, dx, dy)
-                .filter(|&to| self.gives_way(to, material))
+            let to = self.offset(at, dx, dy)?;
+            self.gives_way(to, material).then_some((to, dx))
         });
-        if let Some(to) = way {
+        if let Some((to, dx)) = way {
+            self.head(at, dx);
             self.shift(at, to);
         }
     }
 
-    /// The velocity a lift throws the cell just above it with: up and to one
-    /// side, or nothing if there is no room.
+    /// The velocity a lift throws the cell just above it with: up and to the
+    /// side it is headed, or nothing if there is no room.
     fn launch(&mut self, at: usize) -> (i8, i8) {
         let material = self.cells[at].material;
         let room = self
@@ -225,19 +234,24 @@ impl World {
         // The range is a few, so the remainder fits.
         let range = u32::from((most - least + 1).unsigned_abs());
         let across = least + i8::try_from(self.random() % range).unwrap_or_default();
-        let across = if self.chance(2) { across } else { -across };
+        let across = if self.cells[at].leftward {
+            -across
+        } else {
+            across
+        };
         (across, -material.motion().throw)
     }
 
     /// Step sideways off a lift that can't throw.
     fn walk_off(&mut self, at: usize) {
         let material = self.cells[at].material;
-        let side = if self.chance(2) { 1 } else { -1 };
+        let side = self.heading(at);
         let way = [side, -side].into_iter().find_map(|dx| {
-            self.offset(at, dx, 0)
-                .filter(|&to| self.gives_way(to, material))
+            let to = self.offset(at, dx, 0)?;
+            self.gives_way(to, material).then_some((to, dx))
         });
-        if let Some(to) = way {
+        if let Some((to, dx)) = way {
+            self.head(at, dx);
             self.shift(at, to);
         }
     }
@@ -300,6 +314,7 @@ impl World {
             }
             next = self.offset(at, 0, -1);
             self.cells[at].velocity = (0, 0);
+            self.head(at, way);
             let ahead = self
                 .offset(at, way, 0)
                 .filter(|&to| !against && self.gives_way(to, cell.material));
@@ -387,10 +402,16 @@ impl World {
         i8::try_from(at - most).unwrap_or_default()
     }
 
-    /// The velocity after coming down hard on something that stays put.
-    fn land(&mut self, material: Material, vx: i8, vy: i8) -> (i8, i8) {
-        let motion = material.motion();
-        let spray = self.spray(share(vy, motion.scatter));
+    /// The velocity after the cell at `at` comes down hard on something that
+    /// stays put. What it scatters by goes the way it is headed.
+    fn land(&mut self, at: usize, vx: i8, vy: i8) -> (i8, i8) {
+        let motion = self.cells[at].material.motion();
+        let spray = self.spray(share(vy, motion.scatter)).saturating_abs();
+        let spray = if self.cells[at].leftward {
+            -spray
+        } else {
+            spray
+        };
         let vx = vx.saturating_add(spray).clamp(-FASTEST, FASTEST);
         let back = share(vy, motion.bounce);
         (vx, if back >= BOUNCE { -back } else { 0 })
@@ -425,7 +446,7 @@ impl World {
                 self.wake(other);
             } else {
                 self.cells[at].velocity = if sy > 0 && vy >= HARD {
-                    self.land(material, vx, vy)
+                    self.land(at, vx, vy)
                 } else {
                     (vx, 0)
                 };

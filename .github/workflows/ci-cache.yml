@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# Runs wait their turn, so that each commit on main gets its checks in full.
 concurrency:
   group: ci-cache
-  cancel-in-progress: true
+  queue: max
 
 jobs:
   check:

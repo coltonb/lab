@@ -1,6 +1,6 @@
 //! A world that the page can show: its own, or the shared one.
 
-use sand_core::world::Material;
+use sand_core::world::{Drills, Material, Upgrade};
 
 /// Cells are counted from the view's top left. Anything returned as bytes is to
 /// be sent to the server.
@@ -23,6 +23,11 @@ pub trait Place {
     /// Work every block from one cell of the view to another.
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>>;
 
+    /// Drop a drill at a cell of the view.
+    fn drop_drill(&mut self, at: (i32, i32)) -> Option<Vec<u8>>;
+
+    fn upgrade_drills(&mut self, upgrade: Upgrade) -> Option<Vec<u8>>;
+
     /// Tell the server this too, after what the last call returned.
     fn later(&mut self, _message: Vec<u8>) {}
 
@@ -43,6 +48,9 @@ pub trait Place {
     fn too_slow(&self) -> bool {
         false
     }
+
+    /// How good the drills in this world are.
+    fn drills(&self) -> Drills;
 
     /// Where the view's top left cell is in the world.
     fn corner(&self) -> (i32, i32);

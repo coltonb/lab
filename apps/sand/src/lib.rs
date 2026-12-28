@@ -15,7 +15,7 @@ use web_sys::HtmlCanvasElement;
 use place::Place;
 use remote::Remote;
 use sand_core::protocol::MAX_VIEW;
-use sand_core::world::Material;
+use sand_core::world::{Material, Upgrade};
 use screen::Screen;
 use solo::Solo;
 
@@ -56,6 +56,14 @@ fn view_size(width: u16, height: u16) -> (u16, u16) {
 
 fn named(material: &str) -> Result<Material, JsError> {
     Material::named(material).ok_or_else(|| JsError::new("no such material"))
+}
+
+fn upgrade(what: &str) -> Option<Upgrade> {
+    match what {
+        "depth" => Some(Upgrade::Depth),
+        "strength" => Some(Upgrade::Strength),
+        _ => None,
+    }
 }
 
 fn cells_for((width, height): (u16, u16)) -> Vec<u8> {
@@ -254,6 +262,25 @@ impl Sandbox {
             }
         }
         Ok(message)
+    }
+
+    /// Drop a drill at a cell of the view, if there is room. When joined,
+    /// returns the message asking the server to.
+    pub fn drop_drill(&mut self, x: i32, y: i32) -> Option<Vec<u8>> {
+        self.place_mut().drop_drill((x, y))
+    }
+
+    /// Make all drills one level better at what is named, `depth` or `strength`.
+    /// When joined, returns the message asking the server to.
+    pub fn upgrade_drills(&mut self, what: &str) -> Option<Vec<u8>> {
+        let what = upgrade(what)?;
+        self.place_mut().upgrade_drills(what)
+    }
+
+    /// The drills' level of what is named, from 1.
+    #[must_use]
+    pub fn drill_level(&self, what: &str) -> u8 {
+        upgrade(what).map_or(0, |what| self.place().drills().level(what).0)
     }
 
     /// Move the view by that many cells. Returns what to tell the server, when

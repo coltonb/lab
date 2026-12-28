@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use crate::map::SHARED;
 use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
-const SAND5: &[u8] = b"sand5";
+const SAND6: &[u8] = b"sand6";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
     (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
@@ -49,7 +49,7 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND5.to_vec();
+    let mut bytes = SAND6.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
@@ -67,7 +67,7 @@ pub fn save(world: &Frozen) -> Vec<u8> {
 /// The world in a saved file, or nothing if it isn't all of one.
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
-    let mut rest = bytes.strip_prefix(SAND5)?;
+    let mut rest = bytes.strip_prefix(SAND6)?;
     let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;

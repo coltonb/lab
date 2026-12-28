@@ -263,6 +263,12 @@ dialog :is(h1, h2, p) {
   grid-template-columns: repeat(auto-fill, minmax(3.8rem, 1fr));
 }
 
+.upgrades {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
 .brush {
   display: flex;
   flex: none;

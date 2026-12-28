@@ -7,10 +7,10 @@ use std::collections::VecDeque;
 
 use sand_core::map::SHARED;
 use sand_core::protocol::{
-    MAX_RADIUS, Player, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_players,
+    MAX_RADIUS, Player, Record, Request, START, VERSION, VIEW, WORLD, decode_players,
     decode_update, digest, load_snapshot, version_of,
 };
-use sand_core::world::{CHUNK, Chunk, Material, World, pixel};
+use sand_core::world::{CHUNK, Chunk, DrillAction, Drills, Material, Upgrade, World, pixel};
 
 use crate::place::Place;
 
@@ -29,7 +29,8 @@ const TOO_SLOW: u32 = 600;
 /// What the server said of one tick.
 struct Update {
     tick: u32,
-    pours: VecDeque<Pour>,
+    /// Pours, and what was done with drills.
+    done: VecDeque<Record>,
     /// The digest of some of the chunks, and the first of them.
     digest: Option<(u16, u32)>,
 }
@@ -136,14 +137,22 @@ impl Remote {
     fn apply(&mut self) {
         while let Some(update) = self.queue.front_mut() {
             let now = self.world.tick();
-            while let Some(pour) = update.pours.pop_front_if(|pour| pour.tick <= now) {
-                self.world.pour_as(
-                    pour.nth,
-                    (pour.x.into(), pour.y.into()),
-                    (pour.to.0.into(), pour.to.1.into()),
-                    pour.radius.into(),
-                    pour.material,
-                );
+            while let Some(record) = update.done.pop_front_if(|record| match record {
+                Record::Pour(pour) => pour.tick <= now,
+                Record::Drill { tick, .. } => *tick <= now,
+                Record::Digest { .. } => true,
+            }) {
+                match record {
+                    Record::Pour(pour) => self.world.pour_as(
+                        pour.nth,
+                        (pour.x.into(), pour.y.into()),
+                        (pour.to.0.into(), pour.to.1.into()),
+                        pour.radius.into(),
+                        pour.material,
+                    ),
+                    Record::Drill { action, .. } => self.world.act_on_drills(action),
+                    Record::Digest { .. } => {}
+                }
             }
             if update.tick > now {
                 return;
@@ -228,6 +237,16 @@ impl Place for Remote {
         )
     }
 
+    fn drop_drill(&mut self, (x, y): (i32, i32)) -> Option<Vec<u8>> {
+        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
+        let (x, y) = at(self.camera.0, x).zip(at(self.camera.1, y))?;
+        Some(Request::Drill(DrillAction::Place { x, y }).encode())
+    }
+
+    fn upgrade_drills(&mut self, upgrade: Upgrade) -> Option<Vec<u8>> {
+        Some(Request::Drill(DrillAction::Upgrade(upgrade)).encode())
+    }
+
     fn later(&mut self, message: Vec<u8>) {
         self.outbox.push_back(message);
     }
@@ -306,12 +325,12 @@ impl Place for Remote {
         {
             let mut update = Update {
                 tick,
-                pours: VecDeque::new(),
+                done: VecDeque::new(),
                 digest: None,
             };
             for record in records {
                 match record {
-                    Record::Pour(pour) => update.pours.push_back(pour),
+                    Record::Pour(_) | Record::Drill { .. } => update.done.push_back(record),
                     Record::Digest { first, digest } => update.digest = Some((first, digest)),
                 }
             }
@@ -322,6 +341,10 @@ impl Place for Remote {
 
     fn too_slow(&self) -> bool {
         self.gave_up
+    }
+
+    fn drills(&self) -> Drills {
+        self.world.drills()
     }
 
     fn corner(&self) -> (i32, i32) {

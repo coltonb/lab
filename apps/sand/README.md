@@ -27,12 +27,17 @@ it is TypeScript:
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
 - [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
-  only glass is so far, and moves them with [Rapier](https://rapier.rs). Glass
+  glass and drills are so far, and moves them with [Rapier](https://rapier.rs). Glass
   drawn or melted sets for a moment, then falls, turns and tips over. A hard
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
   of glass and grains. Belts don't carry bodies and lifts don't hold them.
+- [`core/src/world/body/drill.rs`](core/src/world/body/drill.rs) is the drill: a
+  body that, at rest and pointing down, bores along its own axis, which can be
+  slanted. What it bores out is gone. Its depth and strength are upgraded for all
+  drills in a world at once, free for now. It doesn't shatter, and erasing any of
+  it removes it.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.

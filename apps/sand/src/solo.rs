@@ -1,7 +1,7 @@
 //! This page's own world, which is endless.
 
 use sand_core::map::Map;
-use sand_core::world::{CHUNK, Material};
+use sand_core::world::{CHUNK, DrillAction, Drills, Material, Upgrade};
 
 use crate::place::Place;
 
@@ -57,6 +57,19 @@ impl Place for Solo {
         None
     }
 
+    fn drop_drill(&mut self, (x, y): (i32, i32)) -> Option<Vec<u8>> {
+        let (left, top) = self.map.corner();
+        if let (Ok(x), Ok(y)) = (u16::try_from(left + x), u16::try_from(top + y)) {
+            self.map.world.act_on_drills(DrillAction::Place { x, y });
+        }
+        None
+    }
+
+    fn upgrade_drills(&mut self, upgrade: Upgrade) -> Option<Vec<u8>> {
+        self.map.world.act_on_drills(DrillAction::Upgrade(upgrade));
+        None
+    }
+
     fn step(&mut self) {
         self.map.world.step();
     }
@@ -71,6 +84,10 @@ impl Place for Solo {
 
     fn receive(&mut self, _message: &[u8]) -> bool {
         false
+    }
+
+    fn drills(&self) -> Drills {
+        self.map.world.drills()
     }
 
     fn corner(&self) -> (i32, i32) {

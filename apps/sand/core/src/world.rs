@@ -6,7 +6,7 @@ mod motion;
 
 use std::ops::Range;
 
-pub use body::Body;
+pub use body::{Body, DrillAction, Drills, Upgrade};
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -92,12 +92,14 @@ pub enum Material {
     SandSpout = 27,
     /// What breaks off glass.
     Shards = 28,
+    /// A rigid body that bores down once it has settled.
+    Drill = 29,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Cooler, Deconstruct, Drain, Empty, Fire, Glass, Heater, HopperLeft,
-    HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Shards, Smoke, Steam,
-    Stone, Wall, Water, WaterSpout, Wood,
+    Acid, BeltLeft, BeltRight, Cooler, Deconstruct, Drain, Drill, Empty, Fire, Glass, Heater,
+    HopperLeft, HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Shards,
+    Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -126,7 +128,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 29;
+const COUNT: usize = 30;
 // A code has no room for more.
 const _: () = assert!(COUNT <= LEFTWARD as usize);
 
@@ -462,6 +464,16 @@ const TABLE: [Properties; COUNT] = [
             friction: 2,
         },
     },
+    Properties {
+        material: Drill,
+        name: Some("drill"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: ROOM,
+        colour: [240, 140, 20],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -681,6 +693,7 @@ pub struct Frozen {
     heat: Vec<f32>,
     awake: Vec<bool>,
     bodies: Vec<Body>,
+    drills: Drills,
 }
 
 impl Frozen {
@@ -695,7 +708,7 @@ impl Frozen {
 
     /// The rigid bodies, as `World::encode_bodies` gives them.
     pub(crate) fn encode_bodies(&self, out: &mut Vec<u8>) {
-        Body::encode_all(&self.bodies, out);
+        Body::encode_all(&self.bodies, self.drills, out);
     }
 
     /// Whether a chunk was to be simulated in the next tick.
@@ -731,6 +744,8 @@ pub struct World {
     pours: u16,
     /// The rigid bodies, which glass is in.
     bodies: Vec<Body>,
+    /// How good all the drills are.
+    drills: Drills,
     /// Which cells are part of a body.
     owned: Vec<bool>,
     /// Scratch for a step: the glass to look at, and what hit glass.
@@ -776,6 +791,7 @@ impl World {
             draw: 0,
             pours: 0,
             bodies: Vec::new(),
+            drills: Drills::default(),
             owned: vec![false; width * height],
             glass: Vec::new(),
             hits: Vec::new(),
@@ -850,6 +866,7 @@ impl World {
         frozen.heat.clone_from(&self.heat);
         frozen.awake.clone_from(&self.woken);
         frozen.bodies.clone_from(&self.bodies);
+        frozen.drills = self.drills;
     }
 
     /// Whether a chunk is to be simulated next tick.
@@ -1731,6 +1748,7 @@ mod tests {
             Material::WaterSpout,
             Material::SandSpout,
             Material::Shards,
+            Material::Drill,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);

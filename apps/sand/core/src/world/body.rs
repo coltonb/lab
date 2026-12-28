@@ -38,6 +38,12 @@ const SETS: u8 = 20;
 const YIELDS: f32 = 30.0;
 /// How much grains ahead of a body slow it.
 const PLOUGHING: f32 = 14.0;
+/// A body crushes under this many times its own size, of glass and grains.
+const BEARS: usize = 6;
+/// How often, in ticks, bodies are weighed, and the most that are crushed then,
+/// so that a pile gives way bit by bit.
+const WEIGHS: u32 = 20;
+const CRUSHES: usize = 3;
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x4000_0000;
 
@@ -221,10 +227,10 @@ fn round(x: f32) -> i32 {
     x.round() as i32
 }
 
-/// A number of cells as a length.
+/// A number of cells as a length or a weight.
 #[expect(clippy::cast_precision_loss, reason = "far fewer than that")]
-fn cells(n: i32) -> f32 {
-    n as f32
+fn cells<T: TryInto<i32>>(n: T) -> f32 {
+    n.try_into().unwrap_or(i32::MAX) as f32
 }
 
 impl World {
@@ -332,6 +338,84 @@ impl World {
         for (i, (hit, force)) in broken.into_iter().rev() {
             self.fracture(i, hit, force);
         }
+        if self.tick.is_multiple_of(WEIGHS) {
+            self.crush();
+        }
+    }
+
+    /// Break to shards the lowest few bodies that carry too much.
+    fn crush(&mut self) {
+        let loads = self.loads();
+        let mut crushed: Vec<usize> = (0..self.bodies.len())
+            .filter(|&i| loads[i] > cells(BEARS * self.bodies[i].cells.len()))
+            .collect();
+        crushed.sort_by(|&a, &b| self.bodies[b].at.y.total_cmp(&self.bodies[a].at.y));
+        crushed.truncate(CRUSHES);
+        // From the last, so that the others keep their places.
+        crushed.sort_unstable_by(|a, b| b.cmp(a));
+        for i in crushed {
+            let body = self.bodies.remove(i);
+            for &at in body.stamped.keys() {
+                self.shard(at);
+                self.cells[at].velocity = (0, 0);
+            }
+        }
+    }
+
+    /// What rests on each body, in cells: the grains piled on it, and its share
+    /// of the bodies above, which pass theirs down.
+    fn loads(&self) -> Vec<f32> {
+        let mut owners = BTreeMap::new();
+        for (i, body) in self.bodies.iter().enumerate() {
+            if body.setting == 0 && self.present(body) {
+                owners.extend(body.stamped.keys().map(|&at| (at, i)));
+            }
+        }
+        let mut loads = vec![0.0; self.bodies.len()];
+        // From the top down, so that each has all of its load before passing it
+        // on.
+        let mut order: Vec<usize> = (0..self.bodies.len()).collect();
+        order.sort_by(|&a, &b| self.bodies[a].at.y.total_cmp(&self.bodies[b].at.y));
+        for i in order {
+            let body = &self.bodies[i];
+            if body.setting > 0 || !self.present(body) {
+                continue;
+            }
+            // How much of what it rests on is each body, or the ground.
+            let mut under: BTreeMap<Option<usize>, usize> = BTreeMap::new();
+            for &at in body.stamped.keys() {
+                let mut up = self.offset(at, 0, -1);
+                while let Some(above) = up
+                    && self.cells[above].material.kind() == Form::Grain
+                {
+                    loads[i] += 1.0;
+                    up = self.offset(above, 0, -1);
+                }
+                let mut down = self.offset(at, 0, 1);
+                while let Some(below) = down
+                    && self.cells[below].material.kind() == Form::Grain
+                {
+                    down = self.offset(below, 0, 1);
+                }
+                let holder = down.and_then(|below| owners.get(&below).copied());
+                let solid = down.is_none_or(|below| self.holds(below));
+                if holder != Some(i) && solid {
+                    *under.entry(holder).or_default() += 1;
+                }
+            }
+            let total = loads[i] + cells(body.cells.len());
+            let contacts: usize = under.values().sum();
+            for (holder, share) in under {
+                // Only downwards, so that two that hook into each other don't
+                // pass their weight back and forth.
+                if let Some(j) = holder
+                    && self.bodies[j].at.y > body.at.y
+                {
+                    loads[j] += total * cells(share) / cells(contacts);
+                }
+            }
+        }
+        loads
     }
 
     /// Whether what is at a place can hold a body up.

@@ -2405,6 +2405,38 @@ mod tests {
     }
 
     #[test]
+    fn a_small_piece_is_crushed_under_a_heavy_one() {
+        // A little block on the floor, and a far bigger one just above it.
+        let mut world = with_glass(block(46, 86, 4, 4).chain(block(36, 58, 24, 24)));
+        run(&mut world, 300);
+        assert_eq!(world.bodies(), 1);
+        assert!(count(&world, Material::Shards) >= 12);
+    }
+
+    #[test]
+    fn sand_piled_high_crushes_glass() {
+        let mut world = with_glass(block(44, 86, 8, 4));
+        world.build((40, 40), (40, 90), Material::Wall);
+        world.build((55, 40), (55, 90), Material::Wall);
+        for _ in 0..600 {
+            world.paint(48, 30, 4, Sand);
+            run(&mut world, 1);
+        }
+        assert_eq!(world.bodies(), 0);
+    }
+
+    #[test]
+    fn a_modest_stack_holds() {
+        let pieces = block(40, 84, 12, 4)
+            .chain(block(40, 78, 12, 4))
+            .chain(block(40, 72, 12, 4));
+        let mut world = with_glass(pieces);
+        run(&mut world, 400);
+        assert_eq!(world.bodies(), 3);
+        assert_eq!(count(&world, Material::Shards), 0);
+    }
+
+    #[test]
     fn glass_stays_put_without_physics() {
         let mut world = World::new(32, 32);
         world.set(5 * 32 + 5, Material::Glass);

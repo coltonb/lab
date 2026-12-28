@@ -1,7 +1,7 @@
 //! The little worlds that the build menu's icons show: each machine with sand,
 //! in the middle of three blocks by three.
 
-use sand_core::world::{BLOCK, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, Material, pixel};
+use sand_core::world::{BLOCK, LIFTED, Material, pixel};
 
 /// An icon's cells, across and down.
 pub const SIDE: i32 = 3 * BLOCK;
@@ -12,28 +12,22 @@ const HEAP: [(i32, i32); 6] = [(5, 4), (6, 4), (7, 4), (8, 4), (6, 3), (7, 3)];
 /// Sand's places on the way up a lift.
 const RISING: [(i32, i32); 5] = [(7, 13), (6, 12), (8, 9), (7, 5), (6, 2)];
 
-/// Sand's places up a hopper and away to the right. To the left is its mirror.
-const THROWN: [(i32, i32); 5] = [(7, 13), (6, 9), (8, 4), (10, 2), (13, 1)];
-
 /// Where what a spout pours falls.
 const DRIPS: [(i32, i32); 5] = [(6, 11), (8, 10), (7, 12), (6, 14), (8, 14)];
 
-/// The cells of a machine's icon, as the shader takes them. None for what isn't
-/// a machine.
+/// The cells of a machine's icon, as the shader takes them. None for what the
+/// build menu doesn't have: what isn't a machine, and a hopper, which comes with
+/// a lift.
 pub fn scene(machine: Material) -> Option<Vec<u8>> {
-    if !crate::art::MACHINES.contains(&machine) {
+    if !crate::art::MACHINES.contains(&machine)
+        || matches!(machine, Material::HopperLeft | Material::HopperRight)
+    {
         return None;
     }
-    // What sand goes up, rather than lies on.
-    let within = match machine {
-        Material::Lift => Some(LIFTED),
-        Material::HopperLeft => Some(HOPPER_LEFT),
-        Material::HopperRight => Some(HOPPER_RIGHT),
-        _ => None,
-    };
+    // Sand goes up a lift, rather than lies on it.
+    let lift = machine == Material::Lift;
     let grains: &[(i32, i32)] = match machine {
         Material::Lift => &RISING,
-        Material::HopperLeft | Material::HopperRight => &THROWN,
         Material::WaterSpout | Material::SandSpout => &DRIPS,
         _ => &HEAP,
     };
@@ -47,31 +41,21 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
     let mut cells = Vec::new();
     for y in 0..SIDE {
         for x in 0..SIDE {
-            let along = if machine == Material::HopperLeft {
-                SIDE - 1 - x
-            } else {
-                x
-            };
-            let grain = grains.contains(&(along, y));
-            let inside = if within.is_some() {
+            let grain = grains.contains(&(x, y));
+            let inside = if lift {
                 (BLOCK..2 * BLOCK).contains(&x)
             } else {
                 (BLOCK..2 * BLOCK).contains(&y)
             };
             let mut code = if grain {
                 shown
-            } else if inside && within.is_none() {
+            } else if inside && !lift {
                 machine
             } else {
                 Material::Empty
             } as u8;
-            if inside {
-                // A hopper is shown on top of a lift.
-                code |= match within {
-                    Some(hopper) if y < BLOCK => hopper,
-                    Some(_) => LIFTED,
-                    None => 0,
-                };
+            if inside && lift {
+                code |= LIFTED;
             }
             // A grain's own shade.
             let shade = (x * 7 + y * 11).rem_euclid(25);
@@ -91,7 +75,9 @@ mod tests {
     fn every_machine_has_an_icon() {
         let side = usize::try_from(SIDE).unwrap();
         for machine in crate::art::MACHINES {
-            assert_eq!(scene(machine).unwrap().len(), side * side * 4);
+            if !matches!(machine, Material::HopperLeft | Material::HopperRight) {
+                assert_eq!(scene(machine).unwrap().len(), side * side * 4);
+            }
         }
         assert!(scene(Material::Sand).is_none());
     }

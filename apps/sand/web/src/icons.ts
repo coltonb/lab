@@ -7,8 +7,6 @@ const MACHINES = [
   "lift",
   "belt-left",
   "belt-right",
-  "hopper-left",
-  "hopper-right",
   "heater",
   "cooler",
   "drain",

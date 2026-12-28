@@ -48,11 +48,11 @@ const LIFT: Tile = Tile {
     right: "RRbRR",
 };
 
-/// A hollow triangle of the lift's timber, square at the bottom left, the side it
-/// throws to.
+/// A hollow triangle of the lift's timber, a ramp that runs down to the left, the
+/// side it throws to.
 const HOPPER_LEFT: Tile = Tile {
     colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
+    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
@@ -61,7 +61,7 @@ const HOPPER_LEFT: Tile = Tile {
 /// The same, to the right.
 const HOPPER_RIGHT: Tile = Tile {
     colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
+    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

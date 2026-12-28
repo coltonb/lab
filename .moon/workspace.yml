@@ -1,0 +1,17 @@
+# moon only picks which modules a change can affect: see `just affected`. just
+# still runs everything.
+projects:
+  adonis: apps/adonis
+  deploy: deploy
+  github: .github
+  github-pages: apps/github-pages
+  sand: apps/sand
+  sand-core: apps/sand/core
+  sand-perf: apps/sand/perf
+  terraform: terraform
+
+vcs:
+  defaultBranch: main
+
+# It would report usage, and ask for newer releases.
+telemetry: false

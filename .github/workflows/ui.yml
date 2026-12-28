@@ -2,8 +2,8 @@ name: ui
 
 # The browser tests, each in a job of its own, so that a new test brings its own
 # time limit: as many shards as tests. They are the tests in every module with a
-# test/ui.ts, which needs the recipes ui-build and ui-files. No secrets: this
-# runs on pull requests.
+# test/ui.ts, which needs the recipes ui-build and ui-files. A pull request runs
+# those of the modules it affects. No secrets: this runs on pull requests.
 on:
   workflow_call:
   workflow_dispatch:
@@ -18,16 +18,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Builds what every test drives, once, and counts the tests.
+  # Builds what the tests drive, once, and counts them.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
       shards: ${{ steps.build.outputs.shards }}
+      projects: ${{ steps.build.outputs.projects }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request's commit is a merge, so this has what it changes.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:
@@ -36,24 +39,33 @@ jobs:
       - id: build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         # For pipefail, so that a list that fails can't pass as a short one.
         shell: bash
         run: |
           files=()
-          modules=$(just modules)
+          projects=()
+          modules=$(just affected "$BASE")
           for module in $modules; do
             [ -f "$module/test/ui.ts" ] || continue
             just "$module/ui-build"
             read -ra built <<<"$(just "$module/ui-files")"
             files+=("${built[@]}")
+            projects+=("--project=${module##*/}")
           done
-          count=$(pnpm --filter ui-test exec playwright test --list --reporter=json |
-            jq '[.. | .tests? // empty | .[]] | length')
-          shards=$(jq -nc --argjson n "$count" '[range($n) | "\(. + 1)/\($n)"]')
+          shards='[]'
+          # Without a project, Playwright would take them all.
+          if [ ${#projects[@]} -gt 0 ]; then
+            count=$(pnpm --filter ui-test exec playwright test --list --reporter=json "${projects[@]}" |
+              jq '[.. | .tests? // empty | .[]] | length')
+            shards=$(jq -nc --argjson n "$count" '[range($n) | "\(. + 1)/\($n)"]')
+            # tar keeps the server executable, which an artifact would not.
+            tar -cf ui.tar "${files[@]}"
+          fi
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
-          # tar keeps the server executable, which an artifact would not.
-          tar -cf ui.tar "${files[@]}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          echo "projects=${projects[*]}" >> "$GITHUB_OUTPUT"
+      - if: steps.build.outputs.shards != '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ui-build
           path: ui.tar
@@ -62,6 +74,8 @@ jobs:
 
   test:
     needs: build
+    # An empty matrix is an error.
+    if: needs.build.outputs.shards != '[]'
     name: test (${{ matrix.shard }})
     strategy:
       fail-fast: false
@@ -83,10 +97,12 @@ jobs:
       - name: Run
         env:
           SHARD: ${{ matrix.shard }}
+          PROJECTS: ${{ needs.build.outputs.projects }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
         run: |
           tar -xf ui.tar
-          just ui-run --shard="$SHARD"
+          read -ra projects <<<"$PROJECTS"
+          just ui-run --shard="$SHARD" "${projects[@]}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

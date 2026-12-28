@@ -14,6 +14,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  # A pull request tests the modules it affects. Main tests them all.
   modules:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -23,12 +24,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A pull request's commit is a merge, so this has what it changes.
+          fetch-depth: 2
       - uses: ./.github/actions/setup-tools
+      - uses: ./.github/actions/check-cache
+        with:
+          name: modules
       - id: list
         run: |
-          modules=$(just modules)
-          echo "modules=$(jq -Rnc '[inputs]' <<<"$modules")" >> "$GITHUB_OUTPUT"
+          modules=$(just affected "$BASE")
+          echo "modules=$(jq -Rnc '[inputs | select(. != "")]' <<<"$modules")" >> "$GITHUB_OUTPUT"
         env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
 
   lint:
@@ -49,6 +56,8 @@ jobs:
 
   test:
     needs: modules
+    # An empty matrix is an error.
+    if: needs.modules.outputs.modules != '[]'
     strategy:
       fail-fast: false
       matrix:

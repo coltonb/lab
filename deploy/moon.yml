@@ -1,0 +1,7 @@
+tasks:
+  test:
+    inputs:
+      - "!/apps/**/*"
+      - "!/packages/**/*"
+      - "!/terraform/**/*"
+      - "!/tools/**/*"

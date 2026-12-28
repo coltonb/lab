@@ -80,6 +80,30 @@ ui-run *args:
 @modules:
     git ls-files --cached --others --exclude-standard -- '*/justfile' | sed 's|/justfile$||'
 
+# The modules whose tests the changes since `base` can affect, or all of them
+# without one. moon reads each module's moon.yml. Only a module that moon knows
+# and rules out is left out.
+affected base="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    modules=$(just modules)
+    base={{ quote(base) }}
+    if [ -z "$base" ]; then
+      echo "$modules"
+      exit
+    fi
+    {{ deps }}
+    # Without renames, a moved file counts where it was too.
+    changed=$({
+      git diff --name-only --no-renames -z --merge-base "$base"
+      git ls-files -z --others --exclude-standard
+    } | jq -Rs '{files: split("\u0000")[:-1]}')
+    known=$(pnpm exec moon query projects)
+    hit=$(pnpm exec moon query affected <<<"$changed")
+    skipped=$(jq -r --argjson hit "$hit" \
+      '.projects[] | select(.id + ":test" | in($hit.tasks // {}) | not) | .source' <<<"$known")
+    grep -vxF -f <(echo "$skipped") <<<"$modules" || true
+
 # Run every module's tests, builds and whole-project checks. A module needs a
 # `test` recipe. `just <dir>/test` is built into just and runs one; finding them
 # all is our rule.

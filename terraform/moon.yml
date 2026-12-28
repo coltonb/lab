@@ -1,0 +1,9 @@
+tasks:
+  test:
+    inputs:
+      - "!/apps/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/tools/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

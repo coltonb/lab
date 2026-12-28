@@ -41,6 +41,10 @@ The app starts without a missing value, so it must exit when one is missing.
 
 ## Apps with source here
 
+A module with its own `justfile` has its tests run for every change, until it
+is in `.moon/workspace.yml` with a `moon.yml` that says which files can't affect
+it. Add the new module to the exclusions of the others that don't read it.
+
 A Python app with dependencies is a member of the `uv` workspace: add it to
 `members` in the root `pyproject.toml`, run `uv lock`, and run `ty check` in the
 `test` recipe of its `justfile`. There is one lock file, at the root, so its
@@ -58,7 +62,8 @@ also builds from the root.
 For an app whose source is in this repo, as `adonis` and `sand-server` are, also:
 
 - Allow what its Dockerfile copies in `.dockerignore`.
-- Add a build job to `ci.yml`, and to the `needs` of its `required` job.
+- Add a build job to `ci.yml`, and to the `needs` of its `required` job. Give it
+  `needs: affected`, and put the `if` of the other builds on its build step.
 - Add a workflow that publishes and pins the image, like `adonis.yml`. `just
   lint` says if its `paths` miss something that the Dockerfile copies. It pins
   only an image that a compose file already names, so copy the first

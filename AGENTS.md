@@ -35,7 +35,9 @@ hook with `--no-verify`. If `just` isn't installed, install the tools first.
 `justfile`, then `test`, as does the git hook. CI runs the same recipes, as
 parallel jobs: don't add checks to the workflows.
 Tests, builds and whole-project checks go in the `test` recipe of the module's own
-`justfile`.
+`justfile`. A pull request runs only the modules it affects, so when a test reads
+something new outside its module, check that the module's `moon.yml` doesn't
+rule it out.
 Rules of our own are conftest policies in `policy/`, each with a test.
 
 Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`

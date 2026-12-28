@@ -1,0 +1,9 @@
+tasks:
+  test:
+    inputs:
+      - "!/apps/adonis/**/*"
+      - "!/apps/github-pages/**/*"
+      - "!/deploy/**/*"
+      - "!/terraform/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

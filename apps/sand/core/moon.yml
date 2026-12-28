@@ -1,0 +1,17 @@
+# Also picks CI's build of the server's image. The crate's tests read two of
+# the page's files.
+tasks:
+  test:
+    inputs:
+      - "!/apps/adonis/**/*"
+      - "!/apps/github-pages/**/*"
+      - "!/apps/sand/test/**/*"
+      - "!/apps/sand/web/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/terraform/**/*"
+      - "!/tools/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json
+      - /apps/sand/web/index.html
+      - /apps/sand/web/theme.css

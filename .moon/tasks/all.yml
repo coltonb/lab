@@ -1,0 +1,12 @@
+# A module's tests are affected by any file but those its moon.yml rules out, so
+# that a new file or folder runs them until someone says otherwise. A wrong
+# exclusion only shows on main, which runs everything. A `!` glob beats every
+# other glob, so name a file in an excluded folder in full to take it back.
+tasks:
+  test:
+    command: just $projectSource/test
+    inputs:
+      - /**/*
+      - "!/docs/**/*"
+      - "!/.claude/**/*"
+      - "!/**/*.md"

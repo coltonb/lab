@@ -1,0 +1,11 @@
+# The build puts deploy/age.recipient in the page.
+tasks:
+  test:
+    inputs:
+      - "!/apps/adonis/**/*"
+      - "!/apps/sand/**/*"
+      - "!/deploy/**/*"
+      - "!/terraform/**/*"
+      - /deploy/age.recipient
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

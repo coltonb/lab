@@ -1,0 +1,12 @@
+# aqua.yaml imports the tools in deploy/agent/.
+tasks:
+  test:
+    inputs:
+      - "!/apps/github-pages/**/*"
+      - "!/apps/sand/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/terraform/**/*"
+      - "!/tools/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

@@ -219,6 +219,10 @@ impl Place for Remote {
         )
     }
 
+    fn later(&mut self, message: Vec<u8>) {
+        self.outbox.push_back(message);
+    }
+
     /// Run a tick, if the server is known to have got that far.
     fn step(&mut self) {
         if !self.synced {

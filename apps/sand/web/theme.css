@@ -82,6 +82,14 @@
   --colour: rgb(175 85 140);
 }
 
+:is([data-pick="hopper-left"], [data-material="hopper-left"]) {
+  --colour: rgb(80 125 165);
+}
+
+:is([data-pick="hopper-right"], [data-material="hopper-right"]) {
+  --colour: rgb(105 145 85);
+}
+
 :is([data-pick="deconstruct"], [data-material="deconstruct"]) {
   --colour: rgb(220 60 60);
 }

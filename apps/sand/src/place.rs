@@ -17,6 +17,9 @@ pub trait Place {
     /// Work every block from one cell of the view to another.
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>>;
 
+    /// Tell the server this too, after what the last call returned.
+    fn later(&mut self, _message: Vec<u8>) {}
+
     /// Move everything on by one tick.
     fn step(&mut self);
 

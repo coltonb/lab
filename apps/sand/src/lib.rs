@@ -223,8 +223,9 @@ impl Sandbox {
     }
 
     /// Build along a drag from one cell of the view to another, or take down
-    /// what is in the rectangle between them. When joined, returns the message
-    /// asking the server to.
+    /// what is in the rectangle between them. A lift gets a hopper on top. When
+    /// joined, returns the message asking the server to, and `outbox` has any
+    /// more.
     ///
     /// # Errors
     ///
@@ -239,7 +240,15 @@ impl Sandbox {
     ) -> Result<Option<Vec<u8>>, JsError> {
         let material = named(material)?;
         let to = plan::end((x, y), (to_x, to_y), material);
-        Ok(self.place_mut().build((x, y), to, material))
+        let place = self.place_mut();
+        let message = place.build((x, y), to, material);
+        if material == Material::Lift {
+            let (from, to, hopper) = plan::hopper((x, y), (to_x, to_y), place.corner());
+            if let Some(more) = place.build(from, to, hopper) {
+                place.later(more);
+            }
+        }
+        Ok(message)
     }
 
     /// Move the view by that many cells. Returns what to tell the server, when

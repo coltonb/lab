@@ -67,7 +67,7 @@ repo-policy:
     {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' |
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
-# Each app's `just <module>/ui-build` comes first. The arguments are `playwright
+# Each app's `moon run <module>:ui-build` comes first. The arguments are `playwright
 # test`'s.
 # Run the browser tests.
 ui-run *args:
@@ -76,42 +76,20 @@ ui-run *args:
     pnpm --filter ui-test exec playwright install --only-shell chromium
     pnpm --filter ui-test exec playwright test {{ args }}
 
-# List the modules: the directories with their own justfile.
-@modules:
-    git ls-files --cached --others --exclude-standard -- '*/justfile' | sed 's|/justfile$||'
-
 # The modules whose tests the changes since `base` can affect, or all of them
-# without one. moon reads each module's moon.yml. Only a module that moon knows
-# and rules out is left out.
+# without one, as JSON. moon reads each module's moon.yml.
 affected base="":
     #!/usr/bin/env bash
     set -euo pipefail
-    modules=$(just modules)
     base={{ quote(base) }}
     if [ -z "$base" ]; then
-      echo "$modules"
-      exit
+      moon query tasks | jq -c '[.tasks | to_entries[] | select(.value.test) | .key]'
+    else
+      moon query changed-files --base "$base" --head HEAD | moon query affected |
+        jq -c '[.tasks // {} | keys[] | select(endswith(":test")) | rtrimstr(":test")]'
     fi
-    {{ deps }}
-    # Without renames, a moved file counts where it was too.
-    changed=$({
-      git diff --name-only --no-renames -z --merge-base "$base"
-      git ls-files -z --others --exclude-standard
-    } | jq -Rs '{files: split("\u0000")[:-1]}')
-    known=$(pnpm exec moon query projects)
-    hit=$(pnpm exec moon query affected <<<"$changed")
-    skipped=$(jq -r --argjson hit "$hit" \
-      '.projects[] | select(.id + ":test" | in($hit.tasks // {}) | not) | .source' <<<"$known")
-    grep -vxF -f <(echo "$skipped") <<<"$modules" || true
 
-# Run every module's tests, builds and whole-project checks. A module needs a
-# `test` recipe. `just <dir>/test` is built into just and runs one; finding them
-# all is our rule.
+# Run every module's tests, builds and whole-project checks: the `test` task in
+# its moon.yml.
 test:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    mapfile -t modules < <(just modules)
-    for module in "${modules[@]}"; do
-      echo "+ just $module/test"
-      just "$module/test"
-    done
+    moon run :test

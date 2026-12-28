@@ -31,18 +31,18 @@ so that `Cargo.lock` pins it.
 Before every commit, run `just check` and fix what it reports. Don't skip the git
 hook with `--no-verify`. If `just` isn't installed, install the tools first.
 
-`just fmt` applies the formatters. `just check` runs `lint`, in the root
-`justfile`, then `test`, as does the git hook. CI runs the same recipes, as
-parallel jobs: don't add checks to the workflows.
-Tests, builds and whole-project checks go in the `test` recipe of the module's own
-`justfile`. A pull request runs only the modules it affects, so when a test reads
-something new outside its module, check that the module's `moon.yml` doesn't
-rule it out.
+`just fmt` applies the formatters. `just check` runs `lint`, in the `justfile`,
+then every module's `test` task with moon, as does the git hook. CI runs the
+same, as parallel jobs: don't add checks to the workflows.
+A module is a directory with a `moon.yml`. Its tests, builds and whole-project
+checks go in its `test` task. A pull request runs only the modules it affects, so
+when a test reads something new outside its module, check that the module's
+`moon.yml` doesn't rule it out.
 Rules of our own are conftest policies in `policy/`, each with a test.
 
 Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`
 doesn't run it; CI runs each test as a job of its own on pull requests. After
-changing a UI or what it talks to, run `just <module>/ui`, look at the screenshots, show the owner, and say what
+changing a UI or what it talks to, run `moon run <module>:ui`, look at the screenshots, show the owner, and say what
 wasn't tried.
 
 ## Principles

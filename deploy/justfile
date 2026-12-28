@@ -1,3 +1,0 @@
-test:
-    uv run --quiet --locked ty check --python-version 3.12 .
-    uv run --quiet --script tests/test_deploy.py

@@ -1,6 +1,11 @@
 # aqua.yaml imports the tools in deploy/agent/.
 tasks:
   test:
+    script: >-
+      grep -q "pnpm@$(pnpm --version)\$" Dockerfile &&
+      pnpm run check &&
+      pnpm test
+    deps: [root:deps]
     inputs:
       - "!/apps/github-pages/**/*"
       - "!/apps/sand/**/*"

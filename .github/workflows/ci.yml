@@ -34,15 +34,12 @@ jobs:
           # A pull request's commit is a merge, so this has what it changes.
           fetch-depth: 2
       - uses: ./.github/actions/setup-tools
-      - uses: ./.github/actions/check-cache
-        with:
-          name: modules
       - id: list
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
         run: |
           modules=$(just affected HEAD^1)
-          echo "modules=$(jq -Rnc '[inputs | select(. != "")]' <<<"$modules")" >> "$GITHUB_OUTPUT"
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
 
   build-adonis:
     needs: affected
@@ -53,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: contains(fromJSON(needs.affected.outputs.modules), 'apps/adonis')
+      - if: contains(fromJSON(needs.affected.outputs.modules), 'adonis')
         run: docker build -f apps/adonis/Dockerfile .
 
   build-sand-server:
@@ -65,7 +62,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: contains(fromJSON(needs.affected.outputs.modules), 'apps/sand/core')
+      - if: contains(fromJSON(needs.affected.outputs.modules), 'sand-core')
         uses: ./.github/actions/build-sand-server
 
   # Everything `just check` covers: see check.yml.

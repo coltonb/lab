@@ -4,9 +4,13 @@
 # other glob, so name a file in an excluded folder in full to take it back.
 tasks:
   test:
-    command: just test
     inputs:
       - /**/*
       - "!/docs/**/*"
       - "!/.claude/**/*"
       - "!/**/*.md"
+
+# A missing input would replay an old pass or an old build, and CI keeps no
+# cache of moon's to gain from.
+taskOptions:
+  cache: false

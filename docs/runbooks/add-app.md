@@ -41,20 +41,21 @@ The app starts without a missing value, so it must exit when one is missing.
 
 ## Apps with source here
 
-A module with its own `justfile` has its tests run for every change, until it
-is in `.moon/workspace.yml` with a `moon.yml` that says which files can't affect
-it. Add the new module to the exclusions of the others that don't read it.
+An app's tests, builds and checks are tasks in its `moon.yml`, of which `test`
+is the one that `just check` and CI run. It runs for every change until its
+`inputs` rule files out. Add the new app to the exclusions of the modules that
+don't read it.
 
 A Python app with dependencies is a member of the `uv` workspace: add it to
 `members` in the root `pyproject.toml`, run `uv lock`, and run `ty check` in the
-`test` recipe of its `justfile`. There is one lock file, at the root, so its
+`test` task of its `moon.yml`. There is one lock file, at the root, so its
 Dockerfile has to build from there.
 
 A Rust app is a member of the Cargo workspace: add it to `members` in the root
 `Cargo.toml`, give its `Cargo.toml` `edition.workspace = true`,
 `publish.workspace = true` and `[lints] workspace = true`, run
-`cargo update --workspace` (which leaves other versions alone), and run `cargo test --locked` in the `test` recipe of
-its `justfile`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
+`cargo update --workspace` (which leaves other versions alone), and run
+`cargo test --locked` in the `test` task of its `moon.yml`. `just lint` already runs `rustfmt` and Clippy. Its Dockerfile
 also builds from the root.
 
 ### Images built here

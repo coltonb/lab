@@ -121,6 +121,21 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/moonrepo/moon/v2.6.10/moon_cli-aarch64-apple-darwin.tar.xz",
+      "checksum": "15E61AB837D9D8CFC7CABF6815ED5E25C5BB7E88505990A34CC075EC0AE5E026",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/moonrepo/moon/v2.6.10/moon_cli-aarch64-unknown-linux-musl.tar.xz",
+      "checksum": "89A2074CBE283CFF8B058844566362F54596492F21FDF3425E1EE4F401635851",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/moonrepo/moon/v2.6.10/moon_cli-x86_64-unknown-linux-musl.tar.xz",
+      "checksum": "01B24B69058E3B703F25F95F3FBDE39133B74E1EF31610E2336C1F1957628ECA",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/open-policy-agent/conftest/v0.71.1/conftest_0.71.1_Darwin_arm64.tar.gz",
       "checksum": "E1CC50D2590B6C5E3DA6912666A71264BAE82D60BDD62D7AE2B99971CCC8EEDD",
       "algorithm": "sha256"

@@ -42,7 +42,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts --filter sand
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
-      - run: just apps/sand/build
+      - run: moon run sand:build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

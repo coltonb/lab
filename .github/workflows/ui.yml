@@ -2,8 +2,8 @@ name: ui
 
 # The browser tests, each in a job of its own, so that a new test brings its own
 # time limit: as many shards as tests. They are the tests in every module with a
-# test/ui.ts, which needs the recipes ui-build and ui-files. A pull request runs
-# those of the modules it affects. No secrets: this runs on pull requests.
+# test/ui.ts, which needs a ui-build task whose outputs are what the tests need.
+# A pull request runs those of the modules it affects. No secrets: this runs on pull requests.
 on:
   workflow_call:
   workflow_dispatch:
@@ -43,16 +43,23 @@ jobs:
         # For pipefail, so that a list that fails can't pass as a short one.
         shell: bash
         run: |
-          files=()
+          tasks=$(moon query tasks)
+          affected=$(just affected "$BASE")
+          list=$(jq -r --argjson tasks "$tasks" '.[] | select($tasks.tasks[.]["ui-build"])' <<<"$affected")
+          read -ra modules <<<"${list//$'\n'/ }"
+          targets=()
           projects=()
-          modules=$(just affected "$BASE")
-          for module in $modules; do
-            [ -f "$module/test/ui.ts" ] || continue
-            just "$module/ui-build"
-            read -ra built <<<"$(just "$module/ui-files")"
-            files+=("${built[@]}")
-            projects+=("--project=${module##*/}")
+          for module in "${modules[@]}"; do
+            targets+=("$module:ui-build")
+            projects+=("--project=$module")
           done
+          files=()
+          if [ ${#targets[@]} -gt 0 ]; then
+            moon run "${targets[@]}"
+            outputs=$(jq -r --args '.tasks[$ARGS.positional[]]["ui-build"].outputFiles | keys[]' \
+              "${modules[@]}" <<<"$tasks")
+            mapfile -t files <<<"$outputs"
+          fi
           shards='[]'
           # Without a project, Playwright would take them all.
           if [ ${#projects[@]} -gt 0 ]; then

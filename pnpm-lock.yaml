@@ -20,9 +20,6 @@ importers:
 
   .:
     devDependencies:
-      '@moonrepo/cli':
-        specifier: 2.6.10
-        version: 2.6.10
       node:
         specifier: runtime:^26.0.0
         version: runtime:26.15.1
@@ -304,49 +301,6 @@ packages:
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
     engines: {node: '>=12'}
-
-  '@moonrepo/cli@2.6.10':
-    resolution: {integrity: sha512-KOZQM/5oqb9Uu6URdQvcqdwlpJEnebouuLlGFDgJoQe+mLSsBXu69X6Ps9KLBZA9AVm8WtHH7H9l3s1ekWLB+Q==}
-    hasBin: true
-
-  '@moonrepo/core-linux-arm64-gnu@2.6.10':
-    resolution: {integrity: sha512-ZB6z+XJYD9+Jl1FCvcXGUBleJuPEUyKtlWndNuF5k5QJo4E7ViRvc0kVqlGLdC6Ovm9aVmuh8dOMYx43HNNmlg==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@moonrepo/core-linux-arm64-musl@2.6.10':
-    resolution: {integrity: sha512-gSx+LfBF8sXRUWrHIuouCfSuNoLGzbWDyj7vKn9PVFTZN6sA+4E4E8JMzkLvI7+tZdWrxZZg41JzPrgsUuGvtg==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@moonrepo/core-linux-x64-gnu@2.6.10':
-    resolution: {integrity: sha512-Ljf9JBCsIg/YaS/jVlVhlPzkEL1pFngvfF2dER1K3S1d5xmmqE8UucdSkcDashjtWfKXzUUlHWGu5L+CUaqrqw==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@moonrepo/core-linux-x64-musl@2.6.10':
-    resolution: {integrity: sha512-h4I0/AMR7brF5y/UhUZ7adzzAW9qs7hux+U8S5LsUZQTvMEYO77oJgMPkIUUNLdCqxViI0/73svz9Kn54hOo4g==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@moonrepo/core-macos-arm64@2.6.10':
-    resolution: {integrity: sha512-nZVC6vrfh4DzEtTn2Leczo3V0ZwMaDY6TBYuID8INm2Sr83+vxgfrgOMOIVJetw9NtLMZsJq4n+jdRLNub0IVA==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@moonrepo/core-macos-x64@2.6.10':
-    resolution: {integrity: sha512-9qz1lEU6HF9dPd7HC0t70NgynjDQ+0cLH6SFug/P44CwvAuzjOVjMD61dIGH/ZtOIwH4rQDvfqD5MLveiderxg==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@moonrepo/core-windows-x64-msvc@2.6.10':
-    resolution: {integrity: sha512-OoiCFWHJb9jycjZBO3TQG/b2AhW1fZyAFMmIUAfZYfFwx7wdTPV3t/U0b55uOwdjy8QMCmuaM/wS+ahh+Eqp6A==}
-    cpu: [x64]
-    os: [win32]
 
   '@noble/ciphers@2.5.0':
     resolution: {integrity: sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww==}
@@ -925,10 +879,6 @@ packages:
   dequal@2.0.3:
     resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
     engines: {node: '>=6'}
-
-  detect-libc@2.1.2:
-    resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
-    engines: {node: '>=8'}
 
   devlop@1.1.0:
     resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
@@ -1746,39 +1696,6 @@ snapshots:
       wrap-ansi: 8.1.0
       wrap-ansi-cjs: wrap-ansi@7.0.0
 
-  '@moonrepo/cli@2.6.10':
-    dependencies:
-      detect-libc: 2.1.2
-    optionalDependencies:
-      '@moonrepo/core-linux-arm64-gnu': 2.6.10
-      '@moonrepo/core-linux-arm64-musl': 2.6.10
-      '@moonrepo/core-linux-x64-gnu': 2.6.10
-      '@moonrepo/core-linux-x64-musl': 2.6.10
-      '@moonrepo/core-macos-arm64': 2.6.10
-      '@moonrepo/core-macos-x64': 2.6.10
-      '@moonrepo/core-windows-x64-msvc': 2.6.10
-
-  '@moonrepo/core-linux-arm64-gnu@2.6.10':
-    optional: true
-
-  '@moonrepo/core-linux-arm64-musl@2.6.10':
-    optional: true
-
-  '@moonrepo/core-linux-x64-gnu@2.6.10':
-    optional: true
-
-  '@moonrepo/core-linux-x64-musl@2.6.10':
-    optional: true
-
-  '@moonrepo/core-macos-arm64@2.6.10':
-    optional: true
-
-  '@moonrepo/core-macos-x64@2.6.10':
-    optional: true
-
-  '@moonrepo/core-windows-x64-msvc@2.6.10':
-    optional: true
-
   '@noble/ciphers@2.5.0': {}
 
   '@noble/curves@2.5.2':
@@ -2154,8 +2071,6 @@ snapshots:
       character-entities: 2.0.2
 
   dequal@2.0.3: {}
-
-  detect-libc@2.1.2: {}
 
   devlop@1.1.0:
     dependencies:

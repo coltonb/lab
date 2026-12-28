@@ -1,14 +1,13 @@
-# moon only picks which modules a change can affect: see `just affected`. just
-# still runs everything.
+# A module is a directory with a moon.yml. moon runs its tasks, and picks the
+# modules that a change can affect: see `just affected`.
 projects:
-  adonis: apps/adonis
-  deploy: deploy
-  github: .github
-  github-pages: apps/github-pages
-  sand: apps/sand
-  sand-core: apps/sand/core
-  sand-perf: apps/sand/perf
-  terraform: terraform
+  globs:
+    - "*/moon.yml"
+    - apps/**/moon.yml
+  # A glob skips hidden folders.
+  sources:
+    root: .
+    github: .github
 
 vcs:
   defaultBranch: main

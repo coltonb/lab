@@ -1,6 +1,11 @@
 # The build puts deploy/age.recipient in the page.
 tasks:
   test:
+    script: >-
+      pnpm run check &&
+      pnpm test &&
+      pnpm run build
+    deps: [root:deps]
     inputs:
       - "!/apps/adonis/**/*"
       - "!/apps/sand/**/*"
@@ -9,3 +14,13 @@ tasks:
       - /deploy/age.recipient
       - /deploy/agent/aqua.yaml
       - /deploy/agent/aqua-checksums.json
+  # What the browser tests drive, and what CI passes on to them.
+  ui-build:
+    command: pnpm run build
+    deps: [root:deps]
+    outputs: [dist]
+  # The browser tests, which leave screenshots in screenshots/. Too slow for
+  # `just check`: CI runs them on pull requests.
+  ui:
+    command: just ui-run --project=github-pages
+    deps: [~:ui-build]

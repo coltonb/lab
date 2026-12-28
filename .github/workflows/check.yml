@@ -1,7 +1,7 @@
 name: check
 
 # What `just check` covers, split into jobs that run side by side. Add new checks
-# to a justfile rather than here. No secrets: this runs on pull requests.
+# to the justfile or a moon.yml rather than here. No secrets: this runs on pull requests.
 on:
   workflow_call:
 
@@ -27,16 +27,13 @@ jobs:
           # A pull request's commit is a merge, so this has what it changes.
           fetch-depth: 2
       - uses: ./.github/actions/setup-tools
-      - uses: ./.github/actions/check-cache
-        with:
-          name: modules
       - id: list
         run: |
           modules=$(just affected "$BASE")
-          echo "modules=$(jq -Rnc '[inputs | select(. != "")]' <<<"$modules")" >> "$GITHUB_OUTPUT"
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
   lint:
     runs-on: ubuntu-latest
@@ -72,8 +69,8 @@ jobs:
       - uses: ./.github/actions/check-cache
         with:
           name: ${{ matrix.module }}
-          rust: ${{ startsWith(matrix.module, 'apps/sand') }}
-      - run: just "$MODULE/test"
+          rust: ${{ startsWith(matrix.module, 'sand') }}
+      - run: moon run "$MODULE:test"
         env:
           MODULE: ${{ matrix.module }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}

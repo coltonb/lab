@@ -32,7 +32,7 @@ it is TypeScript:
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
-  of glass and grains. Bodies aren't sent or saved yet, so in the shared world glass
+  of glass and grains. Belts don't carry bodies and lifts don't hold them. Bodies aren't sent or saved yet, so in the shared world glass
   stays where it is.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is

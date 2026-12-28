@@ -2436,6 +2436,53 @@ mod tests {
         assert_eq!(count(&world, Material::Shards), 0);
     }
 
+    /// An L of glass, which tips over as it lands, so that it lies turned.
+    fn tipped() -> World {
+        let mut world = with_glass(block(40, 76, 4, 16).chain(block(44, 76, 14, 4)));
+        run(&mut world, 400);
+        world
+    }
+
+    #[test]
+    fn erasing_a_turned_body_leaves_nothing_behind() {
+        let mut world = tipped();
+        for at in 0..world.cells.len() {
+            if world.cells[at].material == Material::Glass {
+                world.set(at, Empty);
+            }
+        }
+        run(&mut world, 60);
+        assert_eq!(world.bodies(), 0);
+        assert_eq!(count(&world, Material::Glass), 0);
+    }
+
+    #[test]
+    fn hot_glass_stays_hot_as_it_falls() {
+        let mut world = with_glass(block(40, 20, 8, 8));
+        for (x, y) in block(40, 20, 8, 8) {
+            world.heat[y * 96 + x] = 500.0;
+        }
+        run(&mut world, 50);
+        let glass =
+            (0..world.cells.len()).filter(|&at| world.cells[at].material == Material::Glass);
+        assert!(bounds_of_glass(&world)[1] > 40);
+        for at in glass {
+            assert!(world.heat[at] > 300.0);
+        }
+    }
+
+    #[test]
+    fn a_body_losing_its_floor_out_of_sight_wakes_on_return() {
+        let mut world = with_glass(block(40, 76, 8, 8));
+        world.build((36, 84), (51, 84), Material::Wall);
+        run(&mut world, 200);
+        world.build((36, 84), (51, 84), Empty);
+        let bodies = world.take_bodies();
+        world.put_bodies(bodies);
+        run(&mut world, 100);
+        assert_eq!(bounds_of_glass(&world)[3], 89);
+    }
+
     #[test]
     fn glass_stays_put_without_physics() {
         let mut world = World::new(32, 32);

@@ -87,9 +87,10 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: .github/scripts/check-conventional-commits.sh "$PR_TITLE"
 
-  # The goal is CI in under a minute. Jobs run side by side, so each gets 50s,
-  # which leaves time to get a runner and for `required`. A job over that blocks
-  # the merge. Re-running only failed jobs keeps the slow time, so re-run all.
+  # The goal is CI in under five minutes. Some jobs wait for another, so each
+  # gets 150s, which leaves time to get runners and for `required`. A job over
+  # that blocks the merge. Re-running only failed jobs keeps the slow time, so
+  # re-run all.
   # Only what we control counts, so not GitHub's own "Set up job" step.
   # Each job's timeout-minutes is only for hangs: it can't go under a minute.
   time-budget:
@@ -103,7 +104,7 @@ jobs:
       - name: Check job durations
         env:
           GH_TOKEN: ${{ github.token }}
-          BUDGET: 50
+          BUDGET: 150
         run: |
           jobs="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs"
           gh api "$jobs?per_page=100" --jq 'def secs: (.completed_at | fromdate) - (.started_at | fromdate);

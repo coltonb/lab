@@ -19,6 +19,7 @@ test: deps build
     pnpm test
     # The page calls init() with no path, so sand.js needs its default one.
     grep -q sand_bg.wasm dist/sand.js
+    cargo test --quiet --locked --package sand --package sand-core --package sand-server
 
 # Drive the built site in a browser, and leave screenshots in screenshots/. Too
 # slow for `just check`: CI runs it on pull requests, a job to each test.

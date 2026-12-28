@@ -58,6 +58,10 @@
   --colour: rgb(170 215 250);
 }
 
+:is([data-pick="glass"], [data-material="glass"]) {
+  --colour: rgb(180 225 225);
+}
+
 :is([data-pick="metal"], [data-material="metal"]) {
   --colour: rgb(170 185 200);
 }

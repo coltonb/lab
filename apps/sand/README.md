@@ -26,6 +26,14 @@ it is TypeScript:
   it aslant instead, to the left or the right. A belt carries the whole pile on it, but of
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
+- [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
+  only glass is so far, and moves them with [Rapier](https://rapier.rs). Glass
+  drawn or melted sets for a moment, then falls, turns and tips over. A hard
+  landing or a blast cracks it into smaller bodies and shards. To the rest of
+  the world a body is ordinary cells. A fast body ploughs through grains, and a
+  slow one rests on them. A piece crushes to shards under six times its own size
+  of glass and grains. Belts don't carry bodies and lifts don't hold them. Bodies aren't sent or saved yet, so in the shared world glass
+  stays where it is.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain, and remembers the chunks you change until the page is
   closed.

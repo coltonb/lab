@@ -444,7 +444,7 @@ impl World {
     }
 
     /// A speed to either side, of no more than `most`.
-    fn spray(&mut self, most: i8) -> i8 {
+    pub(super) fn spray(&mut self, most: i8) -> i8 {
         let most = i32::from(most.unsigned_abs());
         // From -most to most, so it fits.
         let range = u32::try_from(2 * most + 1).unwrap_or(1);

@@ -83,6 +83,7 @@ impl Map {
 
     /// Show `width` by `height` cells, around the same place.
     pub fn resize(&mut self, width: i32, height: i32) {
+        let bodies = self.world.take_bodies();
         self.keep();
         self.camera.0 += (self.view.0 - width) / 2;
         self.camera.1 += (self.view.1 - height) / 2;
@@ -91,6 +92,7 @@ impl Map {
         self.world = empty(self.grid);
         self.origin = self.centred();
         self.load();
+        self.world.put_bodies(bodies);
     }
 
     /// Move the view, bringing the grid along when it gets near an edge.
@@ -99,9 +101,11 @@ impl Map {
         self.camera.1 = self.camera.1.saturating_add(dy);
         let centred = self.centred();
         if (centred.0 - self.origin.0).abs() > 1 || (centred.1 - self.origin.1).abs() > 1 {
+            let bodies = self.world.take_bodies();
             self.keep();
             self.origin = centred;
             self.load();
+            self.world.put_bodies(bodies);
         }
     }
 
@@ -129,7 +133,9 @@ fn grid_for((width, height): (i32, i32)) -> (i32, i32) {
 
 fn empty((across, down): (i32, i32)) -> World {
     let cells = |chunks: i32| usize::try_from(chunks * SIDE).unwrap_or_default();
-    World::new(cells(across), cells(down))
+    let mut world = World::new(cells(across), cells(down));
+    world.enable_physics();
+    world
 }
 
 /// The world that players share: all of it at once, with the surface near the
@@ -234,6 +240,22 @@ mod tests {
         map.pan(5000, -3000);
         assert!(view(&map) != before);
         map.pan(-5000, 3000);
+        assert!(view(&map) == before);
+    }
+
+    #[test]
+    fn bodies_wait_out_of_sight() {
+        let mut map = Map::new(100, 100);
+        let (x, y) = map.corner();
+        map.world.paint(x + 50, y + 10, 4, Material::Glass);
+        map.world.step();
+        let before = view(&map);
+        map.pan(5000, -3000);
+        for _ in 0..30 {
+            map.world.step();
+        }
+        map.pan(-5000, 3000);
+        assert_eq!(map.world.bodies(), 1);
         assert!(view(&map) == before);
     }
 

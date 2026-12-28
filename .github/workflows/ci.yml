@@ -31,8 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # A pull request's commit is a merge, so this has what it changes.
-          fetch-depth: 2
+          # All of it, for moon to compare a pull request with its base.
+          fetch-depth: 0
       - uses: ./.github/actions/setup-tools
       - id: list
         env:

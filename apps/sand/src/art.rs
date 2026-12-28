@@ -48,19 +48,27 @@ const LIFT: Tile = Tile {
     right: "RRbRR",
 };
 
-/// An arrow up and to the left.
+/// A timber wedge in the lift's wood, pointing up and to the left.
 const HOPPER_LEFT: Tile = Tile {
-    colours: &[(b'b', [34, 26, 24]), (b'a', [130, 190, 240])],
-    face: ["aaaab", "aabbb", "ababb", "abbab", "bbbba"],
+    colours: &[
+        (b'r', [190, 140, 82]),
+        (b'R', [130, 90, 54]),
+        (b'b', [34, 26, 24]),
+    ],
+    face: ["rrrrr", "rRRrb", "rRrbb", "rrbbb", "rbbbb"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
 };
 
-/// The same, to the right, in its own colour.
+/// The same, to the right.
 const HOPPER_RIGHT: Tile = Tile {
-    colours: &[(b'b', [34, 26, 24]), (b'a', [170, 220, 120])],
-    face: ["baaaa", "bbbaa", "bbaba", "babba", "abbbb"],
+    colours: &[
+        (b'r', [190, 140, 82]),
+        (b'R', [130, 90, 54]),
+        (b'b', [34, 26, 24]),
+    ],
+    face: ["rrrrr", "brRRr", "bbrRr", "bbbrr", "bbbbr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

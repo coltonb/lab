@@ -10,6 +10,8 @@ multi-ecosystem-groups:
       include: scope
 updates:
   - package-ecosystem: github-actions
+    cooldown:
+      default-days: 7
     directory: /
     schedule:
       interval: weekly
@@ -17,6 +19,8 @@ updates:
       prefix: chore
       include: scope
   - package-ecosystem: terraform
+    cooldown:
+      default-days: 7
     directory: /terraform
     schedule:
       interval: weekly
@@ -25,6 +29,8 @@ updates:
       include: scope
   # The OCI CLI and its dependencies, locked with hashes.
   - package-ecosystem: pip
+    cooldown:
+      default-days: 7
     directory: /deploy/agent/oci-cli
     schedule:
       interval: weekly
@@ -33,6 +39,8 @@ updates:
       include: scope
   # Python tools and workspace members.
   - package-ecosystem: uv
+    cooldown:
+      default-days: 7
     directory: /
     schedule:
       interval: weekly
@@ -41,6 +49,8 @@ updates:
       include: scope
   # The Cargo workspace.
   - package-ecosystem: cargo
+    cooldown:
+      default-days: 7
     directory: /
     # Released together.
     groups:
@@ -53,19 +63,39 @@ updates:
       include: scope
   # The Rust version in rust-toolchain.toml.
   - package-ecosystem: rust-toolchain
+    cooldown:
+      default-days: 7
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: rust
   # The pnpm workspace, apps included. Review closely what ends up in the page
   # that encrypts secrets.
   - package-ecosystem: npm
+    cooldown:
+      default-days: 7
     directory: /
     schedule:
       interval: weekly
     commit-message:
       prefix: chore
       include: scope
+  # The images that the VMs run. Ours are pinned by hand, from the publish run:
+  # see docs/adrs/2026-12-27-pin-our-images.md.
+  - package-ecosystem: docker-compose
+    cooldown:
+      default-days: 7
+    directories: [/deploy/hosts/*, /deploy/tunnel]
+    ignore:
+      - dependency-name: "*adonis"
+      - dependency-name: "*sand-server"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
   - package-ecosystem: docker
+    cooldown:
+      default-days: 7
     directory: /apps/adonis
     schedule:
       interval: weekly
@@ -73,6 +103,8 @@ updates:
       prefix: chore
       include: scope
   - package-ecosystem: docker
+    cooldown:
+      default-days: 7
     directory: /apps/sand/server
     patterns: ["*"]
     multi-ecosystem-group: rust

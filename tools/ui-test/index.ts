@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 import { test, type TestContext } from "node:test";
 import { chromium, devices, type Page } from "playwright";
@@ -57,7 +56,8 @@ export function uiTest(name: string, site: Site, drive: (ui: Ui) => Promise<void
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     t.after(() => server.close());
-    const address = server.address() as AddressInfo;
+    const address = server.address();
+    assert.ok(address && typeof address === "object", "the server has no port");
 
     // WebGL without a GPU.
     const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });

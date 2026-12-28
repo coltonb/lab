@@ -29,6 +29,7 @@ hook with `--no-verify`. If `just` isn't installed, install the tools first.
 parallel jobs: don't add checks to the workflows.
 Tests, builds and whole-project checks go in the `test` recipe of the module's own
 `justfile`.
+Rules of our own are conftest policies in `policy/`, each with a test.
 
 Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`
 doesn't run it; CI does nightly. After changing a UI or what it talks to, run `just <module>/ui`,

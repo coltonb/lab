@@ -27,9 +27,9 @@ export class Players {
     const screen = { width: window.innerWidth, height: window.innerHeight };
     for (const [at, other] of others.entries()) {
       const element = this.#element(at);
-      const label = element.lastElementChild as HTMLElement;
+      const label = element.lastElementChild;
       // Only ever as text: anyone can pick any name.
-      if (label.textContent !== other.name) label.textContent = other.name;
+      if (label && label.textContent !== other.name) label.textContent = other.name;
       element.style.color = colour(other.id);
       const { x, y, away } = mark(view, other, screen, EDGES);
       element.style.translate = `${x}px ${y}px`;
@@ -44,7 +44,7 @@ export class Players {
 
   #element(at: number): HTMLElement {
     const existing = this.#layer.children[at];
-    if (existing) return existing as HTMLElement;
+    if (existing instanceof HTMLElement) return existing;
     const element = document.createElement("div");
     element.className = "player";
     const label = document.createElement("span");

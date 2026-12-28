@@ -2,6 +2,9 @@
 //! takes their requests, sends them the world, and then what was poured in it
 //! and where the others are looking.
 
+// A panic takes the shared world away from everyone, so handle the error.
+#![warn(clippy::unwrap_used, clippy::indexing_slicing)]
+
 use std::collections::{BTreeMap, VecDeque};
 use std::env;
 use std::fs::{self, File};

@@ -1,0 +1,3 @@
+# A test that panics has only failed.
+allow-unwrap-in-tests = true
+allow-indexing-slicing-in-tests = true

@@ -21,7 +21,7 @@ function cell(svg: SVGSVGElement, x: number, y: number): SVGRectElement {
 export function speckle(name: string): SVGSVGElement {
   const size = 6;
   const svg = drawing(size);
-  let seed = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7);
+  let seed = Array.from(name).reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
@@ -69,7 +69,7 @@ export function hammer(): SVGSVGElement {
   const svg = drawing(rows.length);
   svg.classList.add("tool");
   rows.forEach((row, y) => {
-    [...row].forEach((letter, x) => {
+    Array.from(row).forEach((letter, x) => {
       const fill = colours[letter];
       if (fill) cell(svg, x, y).setAttribute("fill", fill);
     });

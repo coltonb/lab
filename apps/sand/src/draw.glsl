@@ -5,7 +5,7 @@ precision highp float;
 precision highp int;
 precision highp usampler2D;
 
-// One texel a cell: material (plus 128 in a lift), shade, and temperature plus 1000 in two bytes.
+// One texel a cell: material (plus 128 in a lift, 64 or 192 in a hopper), shade, and temperature plus 1000 in two bytes.
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
 // The machines' tiles, as art.rs lays them out.
@@ -37,14 +37,22 @@ int tile(uint material) {
         : material == LIFT ? 1
         : material == BELT_LEFT ? 2
         : material == BELT_RIGHT ? 3
+        : material == HOPPER_LEFT ? 4
+        : material == HOPPER_RIGHT ? 5
         : -1;
+}
+
+// What a cell that is in a lift or a hopper is in, or none.
+uint within(uint r) {
+    uint bits = r >> 6u;
+    return bits == 2u ? LIFT : bits == 1u ? HOPPER_LEFT : bits == 3u ? HOPPER_RIGHT : 0u;
 }
 
 // What machine a cell is part of, or none.
 uint machine(ivec2 at) {
     uint r = cell(at).r;
-    uint material = r & 127u;
-    return r >= 128u ? LIFT : tile(material) >= 0 ? material : 0u;
+    uint material = r & 63u;
+    return within(r) != 0u ? within(r) : tile(material) >= 0 ? material : 0u;
 }
 
 // A machine's colour at a place in its block. `ends` is set where the cell ends a
@@ -73,7 +81,7 @@ void main() {
         colour = vec4(vec3(20.0 + hot, hot - 235.0, 30.0 + cold + max(hot - 510.0, 0.0)) / 255.0, 1.0);
         return;
     }
-    uint material = here.r & 127u;
+    uint material = here.r & 63u;
     // Where in its block the cell is.
     ivec2 in_block = (at + corner) % BLOCK;
     bool edge = in_block.x == 0 || in_block.y == 0;
@@ -84,10 +92,12 @@ void main() {
     } else if (material != 0u) {
         base += (float(here.g % 25u) - 12.0) / 255.0;
     }
-    if (here.r >= 128u) {
-        // The lift shows behind whatever is in it, its rails more than the rest.
-        vec3 lift = tiled(LIFT, at, in_block, ends);
-        base = material == 0u ? lift : mix(base, lift, ends ? 0.6 : 0.25);
+    uint inside = within(here.r);
+    if (inside != 0u) {
+        // The lift shows behind whatever is in it, its rails more than the rest,
+        // and all of a hopper's arrow, so that its way can be told when it is full.
+        vec3 lift = tiled(inside, at, in_block, ends);
+        base = material == 0u ? lift : mix(base, lift, ends || inside != LIFT ? 0.6 : 0.25);
     }
     if (grid && edge) {
         base += 0.05;
@@ -96,7 +106,7 @@ void main() {
     float light = 0.0;
     for (int dy = -6; dy <= 6; dy += 2) {
         for (int dx = -6; dx <= 6; dx += 2) {
-            uint other = cell(at + ivec2(dx, dy)).r & 127u;
+            uint other = cell(at + ivec2(dx, dy)).r & 63u;
             if (other == FIRE || other == LAVA) {
                 light += 1.0 / (6.0 + float(dx * dx + dy * dy));
             }

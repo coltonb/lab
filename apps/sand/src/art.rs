@@ -48,6 +48,24 @@ const LIFT: Tile = Tile {
     right: "RRbRR",
 };
 
+/// An arrow up and to the left.
+const HOPPER_LEFT: Tile = Tile {
+    colours: &[(b'b', [34, 26, 24]), (b'a', [130, 190, 240])],
+    face: ["aaaab", "aabbb", "ababb", "abbab", "bbbba"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// The same, to the right, in its own colour.
+const HOPPER_RIGHT: Tile = Tile {
+    colours: &[(b'b', [34, 26, 24]), (b'a', [170, 220, 120])],
+    face: ["baaaa", "bbbaa", "bbaba", "babba", "abbbb"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
 /// Wooden slats with arrows that travel right, on brass rollers.
 const BELT_RIGHT: Tile = Tile {
     colours: &[
@@ -81,14 +99,23 @@ const BELT_LEFT: Tile = Tile {
 };
 
 /// The machines in the atlas, a row of tiles each, in the shader's order.
-pub const MACHINES: [Material; 4] = [
+pub const MACHINES: [Material; 6] = [
     Material::Wall,
     Material::Lift,
     Material::BeltLeft,
     Material::BeltRight,
+    Material::HopperLeft,
+    Material::HopperRight,
 ];
 
-const TILES: [&Tile; 4] = [&WALL, &LIFT, &BELT_LEFT, &BELT_RIGHT];
+const TILES: [&Tile; 6] = [
+    &WALL,
+    &LIFT,
+    &BELT_LEFT,
+    &BELT_RIGHT,
+    &HOPPER_LEFT,
+    &HOPPER_RIGHT,
+];
 
 impl Tile {
     fn colour(&self, letter: u8) -> [u8; 4] {

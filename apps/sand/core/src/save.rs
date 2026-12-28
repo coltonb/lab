@@ -2,7 +2,7 @@
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
 //! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
-//! lift. Temperatures are in steps of 8 degrees from -100.
+//! lift, or a hopper's bits in one of those. Temperatures are in steps of 8 degrees from -100.
 //!
 //! `sand2` is the same without velocities, and `sand1` without lifts either.
 //!
@@ -13,7 +13,7 @@
 use std::collections::HashSet;
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Frozen, LIFTED, Saved, World, is_code};
+use crate::world::{CHUNK, Frozen, Saved, World, is_bare, is_code};
 
 const SAND1: &[u8] = b"sand1";
 const SAND2: &[u8] = b"sand2";
@@ -76,7 +76,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
     } else if let Some(bytes) = bytes.strip_prefix(SAND2) {
         load_chunks(bytes, still, is_code)
     } else {
-        let unlifted = |code| is_code(code) && code & LIFTED == 0;
+        let unlifted = |code| is_code(code) && is_bare(code);
         load_chunks(bytes.strip_prefix(SAND1)?, still, unlifted)
     }
 }

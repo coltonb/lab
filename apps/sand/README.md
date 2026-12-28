@@ -6,14 +6,17 @@ it is TypeScript:
 
 - [`core/src/world.rs`](core/src/world.rs) simulates a grid. Each tick it
   spreads heat, then lets cells react and move, but only in chunks where
-  something is happening. It also works the machines: walls, lifts and belts,
-  each made of 5 by 5 blocks on one grid over the whole world. A drag lays a
-  line of them, or takes down a rectangle. Erasing leaves them be.
+  something is happening. It also works the machines: walls, lifts, hoppers and
+  belts, each made of 5 by 5 blocks on one grid over the whole world. A drag
+  lays a line of them, or takes down a rectangle. Erasing leaves them be. A new
+  lift gets a hopper on top, facing the side of its block that the finger left
+  the screen on.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
   One at rest falls, piles and flows a cell at a time. One with a velocity
   speeds up under gravity, flies, and splashes, scatters or bounces where it
   comes down, each material in its own way, as its row in `world.rs` says. A
-  lift throws what reaches its top. A belt carries the whole pile on it, but of
+  lift tosses what reaches its top a little way. A hopper is a lift that throws
+  it aslant instead, to the left or the right. A belt carries the whole pile on it, but of
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,

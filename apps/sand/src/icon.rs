@@ -1,7 +1,7 @@
 //! The little worlds that the build menu's icons show: each machine with sand,
 //! in the middle of three blocks by three.
 
-use sand_core::world::{BLOCK, LIFTED, Material, pixel};
+use sand_core::world::{BLOCK, HOPPER_LEFT, HOPPER_RIGHT, LIFTED, Material, pixel};
 
 /// An icon's cells, across and down.
 pub const SIDE: i32 = 3 * BLOCK;
@@ -12,32 +12,55 @@ const HEAP: [(i32, i32); 6] = [(5, 4), (6, 4), (7, 4), (8, 4), (6, 3), (7, 3)];
 /// Sand's places on the way up a lift.
 const RISING: [(i32, i32); 5] = [(7, 13), (6, 12), (8, 9), (7, 5), (6, 2)];
 
+/// Sand's places up a hopper and away to the right. To the left is its mirror.
+const THROWN: [(i32, i32); 5] = [(7, 13), (6, 9), (8, 4), (10, 2), (13, 1)];
+
 /// The cells of a machine's icon, as the shader takes them. None for what isn't
 /// a machine.
 pub fn scene(machine: Material) -> Option<Vec<u8>> {
     if !crate::art::MACHINES.contains(&machine) {
         return None;
     }
-    let lift = machine == Material::Lift;
-    let grains: &[(i32, i32)] = if lift { &RISING } else { &HEAP };
+    // What sand goes up, rather than lies on.
+    let within = match machine {
+        Material::Lift => Some(LIFTED),
+        Material::HopperLeft => Some(HOPPER_LEFT),
+        Material::HopperRight => Some(HOPPER_RIGHT),
+        _ => None,
+    };
+    let grains: &[(i32, i32)] = match machine {
+        Material::Lift => &RISING,
+        Material::HopperLeft | Material::HopperRight => &THROWN,
+        _ => &HEAP,
+    };
     let mut cells = Vec::new();
     for y in 0..SIDE {
         for x in 0..SIDE {
-            let sand = grains.contains(&(x, y));
-            let inside = if lift {
+            let along = if machine == Material::HopperLeft {
+                SIDE - 1 - x
+            } else {
+                x
+            };
+            let sand = grains.contains(&(along, y));
+            let inside = if within.is_some() {
                 (BLOCK..2 * BLOCK).contains(&x)
             } else {
                 (BLOCK..2 * BLOCK).contains(&y)
             };
             let mut code = if sand {
                 Material::Sand
-            } else if inside && !lift {
+            } else if inside && within.is_none() {
                 machine
             } else {
                 Material::Empty
             } as u8;
-            if inside && lift {
-                code |= LIFTED;
+            if inside {
+                // A hopper is shown on top of a lift.
+                code |= match within {
+                    Some(hopper) if y < BLOCK => hopper,
+                    Some(_) => LIFTED,
+                    None => 0,
+                };
             }
             // A grain's own shade.
             let shade = (x * 7 + y * 11).rem_euclid(25);

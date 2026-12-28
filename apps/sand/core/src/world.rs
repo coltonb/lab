@@ -1,6 +1,7 @@
 //! A grid of cells, each a material with a temperature. It is divided into
 //! chunks, and only those where something is going on are simulated.
 
+mod glass;
 mod motion;
 
 use std::ops::Range;
@@ -88,12 +89,14 @@ pub enum Material {
     /// Pours from below itself, for ever.
     WaterSpout = 26,
     SandSpout = 27,
+    /// What breaks off glass.
+    Shards = 28,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Cooler, Deconstruct, Drain, Empty, Fire, Glass, Heater, HopperLeft,
-    HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Smoke, Steam, Stone,
-    Wall, Water, WaterSpout, Wood,
+    HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Shards, Smoke, Steam,
+    Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,7 +125,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 28;
+const COUNT: usize = 29;
 // A code has no room for more.
 const _: () = assert!(COUNT <= LEFTWARD as usize);
 
@@ -170,7 +173,7 @@ const TABLE: [Properties; COUNT] = [
     },
     Properties {
         material: Glass,
-        name: None,
+        name: Some("glass"),
         kind: Kind::Solid,
         density: 7,
         conducts: 0.3,
@@ -442,6 +445,22 @@ const TABLE: [Properties; COUNT] = [
         colour: [190, 150, 90],
         motion: UNMOVING,
     },
+    Properties {
+        material: Shards,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [210, 245, 245],
+        // Sharp bits, that skitter.
+        motion: Motion {
+            throw: 20,
+            scatter: 8,
+            bounce: 3,
+            friction: 2,
+        },
+    },
 ];
 
 impl Material {
@@ -567,7 +586,7 @@ struct Cell {
     /// moves.
     within: Within,
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
-    /// cell at rest, and for all but grains and liquids.
+    /// cell at rest, and for all but grains, liquids and falling glass.
     velocity: (i8, i8),
     /// Which way it is headed, across, and goes when it can. False for what
     /// never moves.
@@ -708,6 +727,10 @@ pub struct World {
     draw: u32,
     /// How many times `paint` was called since the last tick.
     pours: u16,
+    /// Scratch for a step: the glass to look at, and the cells already in a
+    /// piece of it.
+    glass: Vec<usize>,
+    seen: Vec<bool>,
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),
     work: Work,
@@ -730,6 +753,8 @@ impl World {
             stream: 0,
             draw: 0,
             pours: 0,
+            glass: Vec::new(),
+            seen: vec![false; width * height],
             anchor: (0, 0),
             work: Work::default(),
         }
@@ -1176,6 +1201,7 @@ impl World {
         }
         // After the rest, so that what is carried has also had its turn.
         self.convey();
+        self.drop_glass();
     }
 
     /// The columns and rows of a chunk.
@@ -1291,7 +1317,7 @@ impl World {
             Water if heat < 0.0 => Some(Ice),
             Ice if heat > 2.0 => Some(Water),
             Steam if heat < 95.0 && self.chance(60) => Some(Water),
-            Sand if heat > 600.0 => Some(Glass),
+            Sand | Shards if heat > 600.0 => Some(Glass),
             // Not in flight, or thrown lava would leave stone hanging in the air.
             Lava if heat < 700.0 && self.rests(at) => Some(Stone),
             Stone if heat > 1100.0 => Some(Lava),
@@ -1320,6 +1346,7 @@ impl World {
 
         match material {
             Fire | Smoke => return self.burn(at),
+            Glass => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
             WaterSpout => self.pour_from(at, Water),
@@ -1338,7 +1365,7 @@ impl World {
                 for other in self.neighbours(at) {
                     let eats = matches!(
                         self.cells[other].material,
-                        Stone | Metal | Wood | Plant | Sand | Powder | Ice
+                        Stone | Metal | Wood | Plant | Sand | Powder | Ice | Shards
                     );
                     if eats {
                         self.wake(at);
@@ -1396,7 +1423,11 @@ impl World {
     }
 
     /// Add to a loose cell's velocity, away from a blast `dx` and `dy` from it.
+    /// Glass breaks instead.
     fn throw(&mut self, at: usize, dx: isize, dy: isize) {
+        if self.cells[at].material == Glass {
+            self.shatter(at);
+        }
         let cell = self.cells[at];
         let loose = matches!(cell.material.kind(), Kind::Grain | Kind::Liquid);
         if !loose || cell.material == Powder || cell.within != Within::Nothing {
@@ -1565,6 +1596,7 @@ mod tests {
             Material::Drain,
             Material::WaterSpout,
             Material::SandSpout,
+            Material::Shards,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -2093,6 +2125,31 @@ mod tests {
         world.heat[20 * 32 + 10] = 1000.0;
         run(&mut world, 1);
         assert!(world.cells.iter().any(|c| c.velocity.1 < 0));
+    }
+
+    #[test]
+    fn glass_falls_as_one_piece() {
+        let mut world = World::new(32, 32);
+        // An L, hung out over nothing on one side.
+        for (x, y) in [(5, 20), (5, 21), (6, 21), (7, 21)] {
+            world.set(y * 32 + x, Material::Glass);
+        }
+        run(&mut world, 200);
+        let glass: Vec<_> = [(5, 30), (5, 31), (6, 31), (7, 31)]
+            .map(|(x, y)| at(&world, x, y))
+            .into();
+        assert_eq!(glass, [Material::Glass; 4]);
+        assert_eq!(world.awake(), 0);
+    }
+
+    #[test]
+    fn glass_breaks_from_high_up() {
+        let mut world = World::new(32, 96);
+        world.paint(16, 8, 3, Material::Glass);
+        let glass = count(&world, Material::Glass);
+        run(&mut world, 200);
+        assert_eq!(count(&world, Material::Glass), 0);
+        assert_eq!(count(&world, Material::Shards), glass);
     }
 
     #[test]

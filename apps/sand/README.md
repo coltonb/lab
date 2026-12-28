@@ -14,6 +14,9 @@ it is TypeScript:
   swallows what moves next to it, and a spout pours water or sand from below
   itself for as long as there is room. Powder that goes off throws the loose
   cells around it.
+- [`core/src/world/glass.rs`](core/src/world/glass.rs) keeps glass rigid. Cells
+  of it that touch fall as one piece, without turning. A piece that lands hard
+  breaks into shards, and a blast or a fast grain breaks some off.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.
   One at rest falls, piles and flows a cell at a time. It and every gas is
   headed left or right, at random at first, then the way it last went, and takes

@@ -121,10 +121,14 @@ const COOLER: Tile = Tile {
     right: ".....",
 };
 
-/// A dark grate.
+/// A round plughole in an iron plate.
 const DRAIN: Tile = Tile {
-    colours: &[(b'i', [110, 100, 130]), (b'k', [14, 10, 20])],
-    face: ["ikkik", "ikkik", "ikkik", "ikkik", "iiiii"],
+    colours: &[
+        (b'i', [150, 145, 165]),
+        (b'd', [70, 60, 90]),
+        (b'k', [6, 4, 10]),
+    ],
+    face: ["iiiii", "idddi", "idkdi", "idddi", "iiiii"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

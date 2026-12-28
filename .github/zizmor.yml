@@ -3,7 +3,3 @@ rules:
   # Wants `$/...` for local actions, which actionlint doesn't know yet.
   self-repository:
     disable: true
-  # setup-tools puts directories that it has just made itself on PATH.
-  github-env:
-    ignore:
-      - action.yml

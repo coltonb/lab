@@ -8,7 +8,8 @@ runs:
     - shell: bash
       env:
         AQUA_GITHUB_TOKEN: ${{ github.token }}
-      run: |
+      # Only directories that this step has just made go on PATH.
+      run: | # zizmor: ignore[github-env]
         bash deploy/agent/install-aqua.sh "$RUNNER_TEMP/aqua"
         bash deploy/agent/retry.sh "$RUNNER_TEMP/aqua/aqua" install --only-link
         echo "$RUNNER_TEMP/aqua" >> "$GITHUB_PATH"
@@ -18,6 +19,7 @@ runs:
     - shell: bash
       env:
         AQUA_GITHUB_TOKEN: ${{ github.token }}
-      run: |
+      # Only directories that this step has just made go on PATH.
+      run: | # zizmor: ignore[github-env]
         rustup-init -y --no-modify-path --default-toolchain none
         echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"

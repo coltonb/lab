@@ -14,6 +14,7 @@ pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
         material,
         Material::Deconstruct
             | Material::DeconstructLogistics
+            | Material::DeconstructPipes
             | Material::Drill
             | Material::DrillMk2
     ) {
@@ -44,6 +45,25 @@ pub fn hopper(
     ((from.0, top), (end.0, top), way)
 }
 
+/// The pump that faces the way a finger went from the middle of the block it
+/// started on, `from`, to where it left the screen, `to`.
+pub fn pump(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Material {
+    let [left, top, ..] = area(from, from, corner);
+    let (x, y) = (to.0 - left - BLOCK / 2, to.1 - top - BLOCK / 2);
+    // A tap in the middle faces up, as pumps mostly lift.
+    if x.abs() > y.abs() {
+        if x < 0 {
+            Material::PumpLeft
+        } else {
+            Material::PumpRight
+        }
+    } else if y > 0 {
+        Material::PumpDown
+    } else {
+        Material::PumpUp
+    }
+}
+
 /// The whole blocks from one cell to another, in a view whose top left cell is
 /// at `corner` in the world.
 pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
@@ -60,7 +80,7 @@ pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
 mod tests {
     use sand_core::world::Material;
 
-    use super::{area, end, hopper};
+    use super::{area, end, hopper, pump};
 
     #[test]
     fn a_lift_s_hopper_faces_the_side_the_finger_left() {
@@ -70,6 +90,15 @@ mod tests {
         assert_eq!(at((7, 22)).2, Material::HopperRight);
         // A row of lifts, dragged to the left.
         assert_eq!(at((-20, 20)), ((7, 22), (-20, 22), Material::HopperLeft));
+    }
+
+    #[test]
+    fn a_pump_faces_the_way_the_finger_went() {
+        let at = |to| pump((7, 22), to, (0, 0));
+        assert_eq!(at((30, 25)), Material::PumpRight);
+        assert_eq!(at((-9, 22)), Material::PumpLeft);
+        assert_eq!(at((8, 40)), Material::PumpDown);
+        assert_eq!(at((7, 22)), Material::PumpUp);
     }
 
     #[test]

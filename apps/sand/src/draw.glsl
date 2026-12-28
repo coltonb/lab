@@ -46,6 +46,11 @@ int tile(uint material) {
         : material == DRAIN ? 8
         : material == WATER_SPOUT ? 9
         : material == SAND_SPOUT ? 10
+        : material == PIPE ? 11
+        : material == PUMP_UP ? 12
+        : material == PUMP_DOWN ? 13
+        : material == PUMP_LEFT ? 14
+        : material == PUMP_RIGHT ? 15
         : -1;
 }
 
@@ -76,6 +81,36 @@ vec3 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
     return ends ? end.rgb : texelFetch(art, ivec2(ticks * BLOCK + in_block.x, row + in_block.y), 0).rgb;
 }
 
+// Whether liquid can pass between a pipe and the block `way` from it.
+bool joins(ivec2 at, ivec2 way) {
+    uint other = cell(at).r & 63u;
+    return other == PIPE
+        || (way.x != 0 ? other == PUMP_LEFT || other == PUMP_RIGHT : other == PUMP_UP || other == PUMP_DOWN);
+}
+
+// A pipe's colour: a tube towards what it joins, with a brass collar round a
+// mouth.
+vec3 piped(ivec2 at, ivec2 in_block) {
+    ivec2 first = at - in_block;
+    bool left = joins(first + ivec2(-1, in_block.y), ivec2(-1, 0));
+    bool right = joins(first + ivec2(BLOCK, in_block.y), ivec2(1, 0));
+    bool up = joins(first + ivec2(in_block.x, -1), ivec2(0, -1));
+    bool down = joins(first + ivec2(in_block.x, BLOCK), ivec2(0, 1));
+    ivec2 far = ivec2(BLOCK - 1);
+    bool wall = (in_block.x == 0 && !left) || (in_block.x == far.x && !right)
+        || (in_block.y == 0 && !up) || (in_block.y == far.y && !down);
+    // The inside of a bend, or where pipes branch.
+    bool notch = (in_block.x == 0 || in_block.x == far.x) && (in_block.y == 0 || in_block.y == far.y);
+    bool mouth = int(left) + int(right) + int(up) + int(down) <= 1;
+    if (mouth && (wall || notch)) {
+        return vec3(214.0, 166.0, 100.0) / 255.0;
+    }
+    if (wall || notch) {
+        return vec3(78.0, 84.0, 96.0) / 255.0;
+    }
+    return palette[PIPE] / 1.0 + (in_block == ivec2(BLOCK / 2) ? 0.12 : 0.0);
+}
+
 void main() {
     ivec2 size = textureSize(cells, 0);
     // The first row of the texture is the top of the view.
@@ -94,7 +129,9 @@ void main() {
     bool edge = in_block.x == 0 || in_block.y == 0;
     vec3 base = palette[material];
     bool ends;
-    if (tile(material) >= 0) {
+    if (material == PIPE) {
+        base = piped(at, in_block);
+    } else if (tile(material) >= 0) {
         base = tiled(material, at, in_block, ends);
     } else if (material == DRILL || material == DRILL_MK2) {
         // The shade byte says which part. The string's thread winds down it.

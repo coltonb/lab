@@ -253,7 +253,9 @@ async function main() {
   let last = performance.now();
   let owed = 0;
   const building = () =>
-    ["open-builder", "open-logistics"].some((id) => pressed(element(id, HTMLButtonElement)));
+    ["open-builder", "open-logistics", "open-pipes"].some((id) =>
+      pressed(element(id, HTMLButtonElement)),
+    );
   /** Show what a drag would build, and build it once the finger lifts. */
   function drag() {
     // Taken even when pouring, so that an old one isn't built later.

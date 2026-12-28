@@ -79,7 +79,7 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
     let shown = match machine {
         Material::Heater => Material::Steam,
         Material::Cooler => Material::Ice,
-        Material::WaterSpout => Material::Water,
+        Material::WaterSpout | Material::Pipe | Material::PumpRight => Material::Water,
         _ => Material::Sand,
     };
     // A cell's material, and the part of a drill that it is.

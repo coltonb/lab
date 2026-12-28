@@ -162,6 +162,51 @@ const SAND_SPOUT: Tile = Tile {
     right: ".....",
 };
 
+/// A plain casing. The shader draws it round what it joins.
+const PIPE: Tile = Tile {
+    colours: &[(b'i', [78, 84, 96]), (b's', [150, 160, 175])],
+    face: ["iiiii", "isssi", "isssi", "isssi", "iiiii"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// A brass housing with an arrow that travels the way it pumps.
+const PUMP_UP: Tile = Tile {
+    colours: &[(b's', [214, 166, 100]), (b'w', [45, 32, 24])],
+    face: ["sswss", "swsws", "wsssw", "sssss", "sssss"],
+    moves: (0, -1),
+    left: ".....",
+    right: ".....",
+};
+
+/// The same, down.
+const PUMP_DOWN: Tile = Tile {
+    colours: &[(b's', [214, 166, 100]), (b'w', [45, 32, 24])],
+    face: ["sssss", "sssss", "wsssw", "swsws", "sswss"],
+    moves: (0, 1),
+    left: ".....",
+    right: ".....",
+};
+
+/// And to the left.
+const PUMP_LEFT: Tile = Tile {
+    colours: &[(b's', [214, 166, 100]), (b'w', [45, 32, 24])],
+    face: ["sswss", "swsss", "wssss", "swsss", "sswss"],
+    moves: (-1, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// And to the right.
+const PUMP_RIGHT: Tile = Tile {
+    colours: &[(b's', [214, 166, 100]), (b'w', [45, 32, 24])],
+    face: ["sswss", "sssws", "ssssw", "sssws", "sswss"],
+    moves: (1, 0),
+    left: ".....",
+    right: ".....",
+};
+
 /// The drills aren't tiles, being one shape each: the colours of mk I's parts
 /// and then mk II's, timber and iron with brass, in the parts' order.
 pub const DRILLS: [[u8; 3]; 8] = [
@@ -177,7 +222,7 @@ pub const DRILLS: [[u8; 3]; 8] = [
 ];
 
 /// The machines in the atlas, a row of tiles each, in the shader's order.
-pub const MACHINES: [Material; 11] = [
+pub const MACHINES: [Material; 16] = [
     Material::Wall,
     Material::Lift,
     Material::BeltLeft,
@@ -189,9 +234,14 @@ pub const MACHINES: [Material; 11] = [
     Material::Drain,
     Material::WaterSpout,
     Material::SandSpout,
+    Material::Pipe,
+    Material::PumpUp,
+    Material::PumpDown,
+    Material::PumpLeft,
+    Material::PumpRight,
 ];
 
-const TILES: [&Tile; 11] = [
+const TILES: [&Tile; 16] = [
     &WALL,
     &LIFT,
     &BELT_LEFT,
@@ -203,6 +253,11 @@ const TILES: [&Tile; 11] = [
     &DRAIN,
     &WATER_SPOUT,
     &SAND_SPOUT,
+    &PIPE,
+    &PUMP_UP,
+    &PUMP_DOWN,
+    &PUMP_LEFT,
+    &PUMP_RIGHT,
 ];
 
 impl Tile {

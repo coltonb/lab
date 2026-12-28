@@ -23,7 +23,8 @@ fn fragment() -> String {
          #define COOLER {}u\n#define DRAIN {}u\n#define WATER_SPOUT {}u\n\
          #define SAND_SPOUT {}u\n#define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
          #define LAST_DEPOSIT {}u\n#define DRILL {}u\n\
-         #define DRILL_MK2 {}u\n#define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
+         #define DRILL_MK2 {}u\n#define PIPE {}u\n#define PUMP_UP {}u\n#define PUMP_DOWN {}u\n\
+         #define PUMP_LEFT {}u\n#define PUMP_RIGHT {}u\n#define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -43,6 +44,11 @@ fn fragment() -> String {
         Material::CoalDeposit as u8,
         Material::Drill as u8,
         Material::DrillMk2 as u8,
+        Material::Pipe as u8,
+        Material::PumpUp as u8,
+        Material::PumpDown as u8,
+        Material::PumpLeft as u8,
+        Material::PumpRight as u8,
         include_str!("draw.glsl"),
     )
 }

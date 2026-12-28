@@ -88,7 +88,6 @@ struct Properties {
     motion: Motion,
 }
 
-/// How many materials there are.
 const COUNT: usize = 21;
 
 /// Each material at the index of its id.
@@ -352,7 +351,6 @@ impl Material {
         all
     };
 
-    /// The one with that id.
     #[must_use]
     pub fn from_id(id: u8) -> Option<Self> {
         Self::ALL.get(usize::from(id)).copied()

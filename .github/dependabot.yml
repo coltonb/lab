@@ -39,7 +39,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-  # The Cargo workspace.
   - package-ecosystem: cargo
     directory: /
     # Released together.

@@ -19,7 +19,6 @@ impl Solo {
         }
     }
 
-    /// Start the world again.
     pub fn reset(&mut self) {
         *self = Self::new(self.size);
     }

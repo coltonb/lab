@@ -12,7 +12,7 @@ pub const CELL: i8 = 16;
 /// What a falling cell gains every tick.
 const GRAVITY: i8 = 1;
 /// The fastest anything goes, each way.
-const FASTEST: i8 = 3 * CELL;
+pub(super) const FASTEST: i8 = 3 * CELL;
 /// A cell this fast splashes, bounces or scatters where it lands. A slower one
 /// only stops.
 const HARD: i8 = 24;

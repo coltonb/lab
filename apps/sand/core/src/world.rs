@@ -26,6 +26,13 @@ const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
+/// A spout pours from each cell along its bottom once in this many ticks, on
+/// average.
+const SPOUTS: u32 = 10;
+/// How far from itself powder that goes off throws things, each way, and the
+/// speed it adds, in `motion::CELL`ths of a cell a tick.
+const BLAST: isize = 3;
+const KICK: i8 = 20;
 /// The side of the squares that machines are built in, in a grid that is the
 /// same all over the world.
 pub const BLOCK: i32 = 5;
@@ -73,11 +80,20 @@ pub enum Material {
     /// Never in a cell, like `Lift`: a lift that throws what leaves its top.
     HopperLeft = 21,
     HopperRight = 22,
+    /// Holds itself at its temperature, as `Cooler` does.
+    Heater = 23,
+    Cooler = 24,
+    /// Swallows what moves next to it.
+    Drain = 25,
+    /// Pours from below itself, for ever.
+    WaterSpout = 26,
+    SandSpout = 27,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Deconstruct, Empty, Fire, Glass, HopperLeft, HopperRight, Ice, Lava,
-    Lift, Metal, Oil, Plant, Powder, Sand, Smoke, Steam, Stone, Wall, Water, Wood,
+    Acid, BeltLeft, BeltRight, Cooler, Deconstruct, Drain, Empty, Fire, Glass, Heater, HopperLeft,
+    HopperRight, Ice, Lava, Lift, Metal, Oil, Plant, Powder, Sand, SandSpout, Smoke, Steam, Stone,
+    Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,7 +122,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 23;
+const COUNT: usize = 28;
 // A code has no room for more.
 const _: () = assert!(COUNT <= LEFTWARD as usize);
 
@@ -376,6 +392,56 @@ const TABLE: [Properties; COUNT] = [
         colour: [105, 145, 85],
         motion: UNMOVING,
     },
+    Properties {
+        material: Heater,
+        name: Some("heater"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: 800.0,
+        colour: [200, 70, 40],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: Cooler,
+        name: Some("cooler"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: -50.0,
+        colour: [90, 160, 210],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: Drain,
+        name: Some("drain"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [70, 60, 90],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: WaterSpout,
+        name: Some("water-spout"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [60, 130, 190],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: SandSpout,
+        name: Some("sand-spout"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [190, 150, 90],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -455,7 +521,16 @@ impl Material {
     fn is_machine(self) -> bool {
         matches!(
             self,
-            Wall | Lift | BeltLeft | BeltRight | HopperLeft | HopperRight
+            Wall | Lift
+                | BeltLeft
+                | BeltRight
+                | HopperLeft
+                | HopperRight
+                | Heater
+                | Cooler
+                | Drain
+                | WaterSpout
+                | SandSpout
         )
     }
 }
@@ -1224,6 +1299,7 @@ impl World {
             Wood if heat > 300.0 && self.chance(20) => Some(Fire),
             Plant if heat > 200.0 => Some(Fire),
             Powder if heat > 180.0 => {
+                self.blast(at);
                 self.heat[at] = 1500.0;
                 Some(Fire)
             }
@@ -1244,6 +1320,10 @@ impl World {
 
         match material {
             Fire | Smoke => return self.burn(at),
+            Heater | Cooler => self.heat[at] = material.starts_at(),
+            Drain => self.swallow(at),
+            WaterSpout => self.pour_from(at, Water),
+            SandSpout => self.pour_from(at, Sand),
             Plant => {
                 for other in self.neighbours(at) {
                     if self.cells[other].material == Water {
@@ -1275,6 +1355,62 @@ impl World {
             _ => {}
         }
         true
+    }
+
+    /// Empty the places next to a drain of whatever moves.
+    fn swallow(&mut self, at: usize) {
+        for other in self.neighbours(at) {
+            if self.cells[other].material.moves() {
+                self.set(other, Empty);
+                self.heat[other] = ROOM;
+            }
+        }
+    }
+
+    /// Now and then, put `what` in the empty place below a spout. It stays awake
+    /// only while there is one.
+    fn pour_from(&mut self, at: usize, what: Material) {
+        let Some(below) = self.offset(at, 0, 1) else {
+            return;
+        };
+        if self.cells[below].material != Empty {
+            return;
+        }
+        self.wake(at);
+        if self.chance(SPOUTS) {
+            self.set(below, what);
+            self.heat[below] = what.starts_at();
+        }
+    }
+
+    /// Throw the loose cells around powder that goes off away from it. Other
+    /// powder stays, to burn where it is.
+    fn blast(&mut self, at: usize) {
+        for dy in -BLAST..=BLAST {
+            for dx in -BLAST..=BLAST {
+                if let Some(other) = self.offset(at, dx, dy) {
+                    self.throw(other, dx, dy);
+                }
+            }
+        }
+    }
+
+    /// Add to a loose cell's velocity, away from a blast `dx` and `dy` from it.
+    fn throw(&mut self, at: usize, dx: isize, dy: isize) {
+        let cell = self.cells[at];
+        let loose = matches!(cell.material.kind(), Kind::Grain | Kind::Liquid);
+        if !loose || cell.material == Powder || cell.within != Within::Nothing {
+            return;
+        }
+        let kick = |speed: i8, way: isize| {
+            // -1, 0 or 1, so it fits.
+            let way = i8::try_from(way.signum()).unwrap_or_default();
+            speed
+                .saturating_add(way * KICK)
+                .clamp(-motion::FASTEST, motion::FASTEST)
+        };
+        self.cells[at].velocity = (kick(cell.velocity.0, dx), kick(cell.velocity.1, dy));
+        self.wake(at);
     }
 
     /// Age fire and smoke.
@@ -1424,6 +1560,11 @@ mod tests {
             Material::Deconstruct,
             Material::HopperLeft,
             Material::HopperRight,
+            Material::Heater,
+            Material::Cooler,
+            Material::Drain,
+            Material::WaterSpout,
+            Material::SandSpout,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1902,6 +2043,56 @@ mod tests {
         run(&mut world, 1);
         run(&mut world, 1);
         assert_eq!(count(&world, Material::Lava), 1);
+    }
+
+    #[test]
+    fn a_heater_boils_and_a_cooler_freezes() {
+        for (machine, becomes) in [
+            (Material::Heater, Material::Steam),
+            (Material::Cooler, Material::Ice),
+        ] {
+            let mut world = World::new(32, 32);
+            world.build((10, 20), (10, 20), machine);
+            world.set(19 * 32 + 12, Water);
+            let mut seen = false;
+            for _ in 0..600 {
+                world.step();
+                seen |= count(&world, becomes) > 0;
+            }
+            assert!(seen, "{machine:?}");
+        }
+    }
+
+    #[test]
+    fn a_drain_swallows_and_a_spout_pours() {
+        let mut world = World::new(32, 64);
+        world.build((10, 10), (10, 10), Material::SandSpout);
+        world.build((10, 40), (10, 40), Material::Drain);
+        run(&mut world, 20);
+        assert!(count(&world, Sand) > 0);
+        world.build((10, 10), (10, 10), Material::Deconstruct);
+        run(&mut world, 300);
+        assert_eq!(count(&world, Sand), 0);
+        assert_eq!(world.awake(), 0);
+    }
+
+    #[test]
+    fn a_blocked_spout_sleeps() {
+        let mut world = World::new(32, 32);
+        world.build((10, 10), (10, 10), Material::WaterSpout);
+        world.build((10, 15), (10, 15), Material::Wall);
+        run(&mut world, 10);
+        assert_eq!(world.awake(), 0);
+    }
+
+    #[test]
+    fn powder_throws_what_is_around_it() {
+        let mut world = World::new(32, 32);
+        world.set(20 * 32 + 10, Material::Powder);
+        world.set(19 * 32 + 10, Sand);
+        world.heat[20 * 32 + 10] = 1000.0;
+        run(&mut world, 1);
+        assert!(world.cells.iter().any(|c| c.velocity.1 < 0));
     }
 
     #[test]

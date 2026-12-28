@@ -19,7 +19,9 @@ fn fragment() -> String {
     format!(
         "#version 300 es\n#define MATERIALS {}\n#define LAVA {}u\n#define FIRE {}u\n\
          #define WALL {}u\n#define LIFT {}u\n#define BELT_LEFT {}u\n#define BELT_RIGHT {}u\n\
-         #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n#define BLOCK {BLOCK}\n{}",
+         #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n#define HEATER {}u\n\
+         #define COOLER {}u\n#define DRAIN {}u\n#define WATER_SPOUT {}u\n\
+         #define SAND_SPOUT {}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -29,6 +31,11 @@ fn fragment() -> String {
         Material::BeltRight as u8,
         Material::HopperLeft as u8,
         Material::HopperRight as u8,
+        Material::Heater as u8,
+        Material::Cooler as u8,
+        Material::Drain as u8,
+        Material::WaterSpout as u8,
+        Material::SandSpout as u8,
         include_str!("draw.glsl"),
     )
 }

@@ -242,6 +242,10 @@ dialog :is(h1, h2, p) {
     [data-material="lift"],
     [data-material^="belt"],
     [data-material^="hopper"],
+    [data-material="heater"],
+    [data-material="cooler"],
+    [data-material="drain"],
+    [data-material$="spout"],
     [data-material="deconstruct"]
   ) {
   width: 15px;

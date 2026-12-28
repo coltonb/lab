@@ -99,23 +99,92 @@ const BELT_LEFT: Tile = Tile {
     right: "hyuyu",
 };
 
+/// Bars that glow, in an iron frame.
+const HEATER: Tile = Tile {
+    colours: &[
+        (b'i', [66, 48, 48]),
+        (b'o', [240, 110, 40]),
+        (b'y', [255, 200, 90]),
+    ],
+    face: ["iiiii", "ooyoo", "iiiii", "yoooy", "iiiii"],
+    moves: (1, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// Frost on a pale plate.
+const COOLER: Tile = Tile {
+    colours: &[(b'p', [90, 160, 210]), (b'w', [225, 245, 255])],
+    face: ["wpppw", "pwpwp", "ppwpp", "pwpwp", "wpppw"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// A dark grate.
+const DRAIN: Tile = Tile {
+    colours: &[(b'i', [110, 100, 130]), (b'k', [14, 10, 20])],
+    face: ["ikkik", "ikkik", "ikkik", "ikkik", "iiiii"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// A brass pipe with water running down it.
+const WATER_SPOUT: Tile = Tile {
+    colours: &[
+        (b'y', [236, 200, 110]),
+        (b'u', [90, 66, 30]),
+        (b'b', [50, 110, 220]),
+        (b'w', [150, 200, 255]),
+    ],
+    face: ["uybyu", "uywyu", "uybyu", "uybyu", "uywyu"],
+    moves: (0, 1),
+    left: ".....",
+    right: ".....",
+};
+
+/// The same, with sand.
+const SAND_SPOUT: Tile = Tile {
+    colours: &[
+        (b'y', [236, 200, 110]),
+        (b'u', [90, 66, 30]),
+        (b's', [220, 190, 110]),
+        (b'd', [150, 120, 70]),
+    ],
+    face: ["uysyu", "uydyu", "uysyu", "uysyu", "uydyu"],
+    moves: (0, 1),
+    left: ".....",
+    right: ".....",
+};
+
 /// The machines in the atlas, a row of tiles each, in the shader's order.
-pub const MACHINES: [Material; 6] = [
+pub const MACHINES: [Material; 11] = [
     Material::Wall,
     Material::Lift,
     Material::BeltLeft,
     Material::BeltRight,
     Material::HopperLeft,
     Material::HopperRight,
+    Material::Heater,
+    Material::Cooler,
+    Material::Drain,
+    Material::WaterSpout,
+    Material::SandSpout,
 ];
 
-const TILES: [&Tile; 6] = [
+const TILES: [&Tile; 11] = [
     &WALL,
     &LIFT,
     &BELT_LEFT,
     &BELT_RIGHT,
     &HOPPER_LEFT,
     &HOPPER_RIGHT,
+    &HEATER,
+    &COOLER,
+    &DRAIN,
+    &WATER_SPOUT,
+    &SAND_SPOUT,
 ];
 
 impl Tile {

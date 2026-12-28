@@ -90,6 +90,26 @@
   --colour: rgb(105 145 85);
 }
 
+:is([data-pick="heater"], [data-material="heater"]) {
+  --colour: rgb(200 70 40);
+}
+
+:is([data-pick="cooler"], [data-material="cooler"]) {
+  --colour: rgb(90 160 210);
+}
+
+:is([data-pick="drain"], [data-material="drain"]) {
+  --colour: rgb(70 60 90);
+}
+
+:is([data-pick="water-spout"], [data-material="water-spout"]) {
+  --colour: rgb(60 130 190);
+}
+
+:is([data-pick="sand-spout"], [data-material="sand-spout"]) {
+  --colour: rgb(190 150 90);
+}
+
 :is([data-pick="deconstruct"], [data-material="deconstruct"]) {
   --colour: rgb(220 60 60);
 }

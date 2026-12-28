@@ -30,6 +30,9 @@ const PORT: u16 = 8081;
 const PLAYERS: usize = 16;
 const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
+/// How many ticks apart players are told how far the world has got, with a
+/// digest of some of it: `SEND_EVERY`'s worth.
+const CHECK_EVERY: u32 = 3;
 /// The ticks' worth of pours kept for players who haven't been sent them: more
 /// than it takes to send the world over a slow connection.
 const LOG_TICKS: u32 = 3600;
@@ -41,9 +44,10 @@ const FRESH: u32 = 60;
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
 const PAINTS: u32 = 90;
-/// With more chunks than this awake, the simulation is near its tick's time, so
-/// only erasing is allowed until things settle.
-const BUSY: usize = 256;
+/// With ticks taking longer than this to simulate, only erasing is allowed until
+/// things settle. Half a tick, to leave room for sending, and for the pages that
+/// run the same world on slower devices.
+const BUSY: Duration = TICK.checked_div(2).unwrap();
 /// How often the world is written to `SAND_WORLD`.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
 /// A page says where it looks at least this often, or is gone.
@@ -103,6 +107,10 @@ fn middle((x, y, width, height): View) -> (u16, u16) {
 /// The world, and the pours lately made in it for players to repeat.
 struct Game {
     world: World,
+    /// How long a tick has lately taken to simulate.
+    load: Duration,
+    /// The last digest taken, for all the players to be sent.
+    check: Option<Check>,
     pours: VecDeque<Pour>,
     /// How many pours have been dropped from the front of `pours`.
     dropped: u64,
@@ -110,6 +118,17 @@ struct Game {
     /// together. It has a lock of its own, taken before the game's, so that only
     /// one is made at a time, and ticks don't wait for it to be compressed.
     copy: Arc<Mutex<Option<Snapshot>>>,
+}
+
+/// A digest of some of the chunks, taken once for all the players.
+#[derive(Clone, Copy)]
+struct Check {
+    tick: u32,
+    /// How many pours had been made by then.
+    pours: u64,
+    /// The first chunk in it.
+    first: u16,
+    digest: u32,
 }
 
 /// The world at one tick, as the message that sends it.
@@ -125,10 +144,40 @@ impl Game {
     fn new(world: World) -> Self {
         Self {
             world,
+            load: Duration::ZERO,
+            check: None,
             pours: VecDeque::new(),
             dropped: 0,
             copy: Arc::default(),
         }
+    }
+
+    /// Simulate a tick, and keep an average of how long they take, so that one
+    /// slow one doesn't count for much.
+    fn step(&mut self) {
+        let started = Instant::now();
+        self.world.step();
+        if self.world.tick().is_multiple_of(CHECK_EVERY) {
+            self.check();
+        }
+        self.took(started.elapsed());
+    }
+
+    /// Take the digest of the next chunks, for the players to check.
+    fn check(&mut self) {
+        let first = self
+            .check
+            .map_or(0, |last| (last.first + CHECKED) % (SHARED.0 * SHARED.1));
+        self.check = Some(Check {
+            tick: self.world.tick(),
+            pours: self.all_pours(),
+            first,
+            digest: digest(&self.world, first),
+        });
+    }
+
+    fn took(&mut self, time: Duration) {
+        self.load = (self.load * 15 + time) / 16;
     }
 
     fn pour(&mut self, x: u16, y: u16, radius: u8, material: Material) {
@@ -205,16 +254,16 @@ fn copy_of(game: &Shared) -> Result<Snapshot> {
 struct Sent {
     /// How many pours, once they have the world.
     pours: Option<u64>,
-    /// The first chunk of the next digest.
-    next: u16,
+    /// The tick they have been told of.
+    tick: u32,
     /// When they were last sent the world.
     world_at: Option<Instant>,
 }
 
 impl Sent {
     /// The next message for a player: the world if they haven't got it, and
-    /// otherwise what happened since the last one. Nothing while they have to
-    /// wait for the world.
+    /// otherwise what happened up to the last digest. Nothing while they have to
+    /// wait for the world, or for a new digest.
     fn message(&mut self, game: &Shared) -> Result<Option<Bytes>> {
         let dropped = lock(game).dropped;
         let Some(seen) = self.pours.filter(|&seen| seen >= dropped) else {
@@ -223,17 +272,25 @@ impl Sent {
             }
             let copy = copy_of(game)?;
             (self.pours, self.world_at) = (Some(copy.pours), Some(Instant::now()));
+            self.tick = copy.tick;
             return Ok(Some(copy.message));
         };
         let game = lock(game);
-        let mut message = update(game.world.tick());
-        let skip = usize::try_from(seen.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
-        for pour in game.pours.iter().skip(skip) {
+        // Not one from before what they have.
+        let Some(check) = game
+            .check
+            .filter(|check| check.tick > self.tick && check.pours >= seen)
+        else {
+            return Ok(None);
+        };
+        let mut message = update(check.tick);
+        let at =
+            |pours: u64| usize::try_from(pours.saturating_sub(game.dropped)).unwrap_or(usize::MAX);
+        for pour in game.pours.range(at(seen)..at(check.pours)) {
             push_pour(&mut message, pour);
         }
-        self.pours = Some(game.all_pours());
-        push_digest(&mut message, self.next, digest(&game.world, self.next));
-        self.next = (self.next + CHECKED) % (SHARED.0 * SHARED.1);
+        push_digest(&mut message, check.first, check.digest);
+        (self.pours, self.tick) = (Some(check.pours), check.tick);
         Ok(Some(message.into()))
     }
 }
@@ -373,10 +430,10 @@ impl Drop for Seat {
 }
 
 /// Whether to pour: only where the player is looking, and not while busy.
-fn allowed(world: &World, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
+fn allowed(game: &Game, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
     let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
     view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
-        && (matches!(material, Material::Empty | Material::Deconstruct) || world.awake() <= BUSY)
+        && (matches!(material, Material::Empty | Material::Deconstruct) || game.load <= BUSY)
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -423,7 +480,7 @@ fn simulate(world: Shared) {
         let mut next = Instant::now();
         let mut late = Late::new();
         loop {
-            lock(&world).world.step();
+            lock(&world).step();
             next += TICK;
             let now = Instant::now();
             if let Some(wait) = next.checked_duration_since(now) {
@@ -526,7 +583,7 @@ fn play(
                     }) => {
                         if another() {
                             let mut game = lock(world);
-                            if allowed(&game.world, view, x, y, material) {
+                            if allowed(&game, view, x, y, material) {
                                 game.pour(x, y, radius, material);
                             }
                         }
@@ -540,7 +597,7 @@ fn play(
                     }) => {
                         if another() {
                             let mut game = lock(world);
-                            let seen = |x, y| allowed(&game.world, view, x, y, material);
+                            let seen = |x, y| allowed(&game, view, x, y, material);
                             if seen(x, y) && seen(to_x, to_y) {
                                 game.build((x, y), (to_x, to_y), material);
                             }
@@ -581,12 +638,16 @@ fn play(
                 socket.send(Message::binary(players(&others)))?;
                 told = others;
             }
-            // Sent even with no pours: it says how far the world has got.
-            if let Some(message) = sent.message(world)? {
-                socket.send(Message::binary(message))?;
-                // Sending the world can take a while, with nothing read.
-                heard = heard.max(Instant::now());
-            }
+        }
+
+        // Looked for every time round, so as to send each digest as it is taken.
+        // Sent even with no pours: it says how far the world has got.
+        if view.is_some()
+            && let Some(message) = sent.message(world)?
+        {
+            socket.send(Message::binary(message))?;
+            // Sending the world can take a while, with nothing read.
+            heard = heard.max(Instant::now());
         }
     }
     Ok(())
@@ -610,7 +671,7 @@ mod tests {
 
     use sand_core::map::shared;
 
-    use super::{Game, Sent, allowed, lock, open, serve, write};
+    use super::{Game, Sent, TICK, allowed, lock, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -764,9 +825,12 @@ mod tests {
                 .chunk(3, 3)
                 .any(|c| c.code == Material::Wall as u8)
         );
+        // Nothing more until there is another digest.
+        assert_eq!(sent.message(&game).unwrap(), None);
         // Only pours made since are told of, wherever they are.
         lock(&game).world.step();
         lock(&game).pour(1900, 900, 3, Material::Wall);
+        lock(&game).check();
         let next = sent.message(&game).unwrap().unwrap();
         let (tick, records) = decode_update(&next).unwrap();
         assert_eq!(tick, 1);
@@ -786,19 +850,19 @@ mod tests {
 
     #[test]
     fn pours_only_in_view_and_while_calm() {
-        let mut world = shared();
+        let mut game = Game::new(shared());
         let view = Some((100, 100, 200, 240));
-        assert!(allowed(&world, view, 100, 339, Material::Sand));
-        assert!(!allowed(&world, view, 300, 100, Material::Sand));
-        assert!(!allowed(&world, None, 100, 100, Material::Sand));
-        for x in (0..2048).step_by(32) {
-            for y in (0..192).step_by(32) {
-                world.paint(x + 16, y + 16, 4, Material::Water);
-            }
+        assert!(allowed(&game, view, 100, 339, Material::Sand));
+        assert!(!allowed(&game, view, 300, 100, Material::Sand));
+        assert!(!allowed(&game, None, 100, 100, Material::Sand));
+        // One slow tick is nothing, but many are.
+        game.took(TICK);
+        assert!(allowed(&game, view, 100, 100, Material::Sand));
+        for _ in 0..100 {
+            game.took(TICK);
         }
-        world.step();
-        assert!(!allowed(&world, view, 100, 100, Material::Sand));
-        assert!(allowed(&world, view, 100, 100, Material::Empty));
+        assert!(!allowed(&game, view, 100, 100, Material::Sand));
+        assert!(allowed(&game, view, 100, 100, Material::Empty));
     }
 
     #[test]

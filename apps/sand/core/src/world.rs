@@ -3,6 +3,8 @@
 
 mod motion;
 
+use std::ops::Range;
+
 use motion::{Motion, UNMOVING, Within};
 
 /// Degrees Celsius.
@@ -14,10 +16,13 @@ const STILL: f32 = 0.05;
 /// The share of its difference from the room that everything loses in a tick, as
 /// if to the ground behind, so that heat doesn't stay forever.
 const SEEPS: f32 = 0.001;
+/// Within `NEAR` degrees of the room's temperature it loses at least `LEAST` a
+/// tick, to get back to exactly that, which costs nothing to keep. Not further
+/// out, or ice would warm too evenly to melt.
+const NEAR: f32 = 1.0;
+const LEAST: f32 = 0.01;
 /// Hotter or colder than this, a chunk stays awake until it has lost the heat.
 const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
-/// How far a liquid looks, to each side, for somewhere lower.
-const REACH: isize = 32;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
@@ -32,6 +37,9 @@ pub const HOPPER_LEFT: u8 = 0x40;
 pub const HOPPER_RIGHT: u8 = 0xc0;
 /// The bits of a code that say what the cell is in, apart from its material.
 const WITHIN: u8 = 0xc0;
+/// Added where what is loose, or a gas, is headed left. It leaves the ids the
+/// five bits below it.
+pub const LEFTWARD: u8 = 0x20;
 
 /// What a cell is made of. The number is its id in the network protocol, in
 /// saved worlds and in the shader, so give a new one the next number, and never
@@ -99,6 +107,8 @@ struct Properties {
 
 /// How many materials there are.
 const COUNT: usize = 23;
+// A code has no room for more.
+const _: () = assert!(COUNT <= LEFTWARD as usize);
 
 /// Each material at the index of its id.
 const TABLE: [Properties; COUNT] = [
@@ -410,6 +420,11 @@ impl Material {
         self.properties().kind
     }
 
+    /// Whether it falls, flows or rises.
+    fn moves(self) -> bool {
+        self != Empty && self.kind() != Kind::Solid
+    }
+
     fn density(self) -> i8 {
         self.properties().density
     }
@@ -445,10 +460,12 @@ impl Material {
     }
 }
 
-/// Whether a byte is a material's id, with or without what the cell is in.
+/// Whether a byte is a material's id, with or without what the cell is in, or
+/// for what moves `LEFTWARD`.
 #[must_use]
 pub fn is_code(code: u8) -> bool {
-    Material::from_id(code & !WITHIN).is_some()
+    Material::from_id(code & !(WITHIN | LEFTWARD))
+        .is_some_and(|material| code & LEFTWARD == 0 || material.moves())
 }
 
 /// Whether a code is of a cell that is in nothing.
@@ -456,10 +473,10 @@ pub(crate) fn is_bare(code: u8) -> bool {
     code & WITHIN == 0
 }
 
-/// The material in a code, and what it is in.
-fn unpack(code: u8) -> (Material, Within) {
-    let material = Material::from_id(code & !WITHIN).unwrap_or(Empty);
-    (material, Within::of(code & WITHIN))
+/// The material in a code, what it is in, and whether it is headed left.
+fn unpack(code: u8) -> (Material, Within, bool) {
+    let material = Material::from_id(code & !(WITHIN | LEFTWARD)).unwrap_or(Empty);
+    (material, Within::of(code & WITHIN), code & LEFTWARD != 0)
 }
 
 #[derive(Clone, Copy)]
@@ -477,11 +494,20 @@ struct Cell {
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
+    /// Which way it is headed, across, and goes when it can. False for what
+    /// never moves.
+    leftward: bool,
 }
 
 impl Cell {
-    fn code(self) -> u8 {
+    /// The material, and what it is in: what there is to see.
+    fn shown(self) -> u8 {
         self.material as u8 | self.within.code()
+    }
+
+    /// `shown`, and which way it is headed: what there is to keep.
+    fn code(self) -> u8 {
+        self.shown() | if self.leftward { LEFTWARD } else { 0 }
     }
 }
 
@@ -492,12 +518,14 @@ const NOTHING: Cell = Cell {
     moved: 0,
     within: Within::Nothing,
     velocity: (0, 0),
+    leftward: false,
 };
 
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` or a hopper's bits added.
+    /// The material's id, with `LIFTED` or a hopper's bits added, and
+    /// `LEFTWARD` for what is headed left.
     pub code: u8,
     /// Ticks left, for fire and smoke.
     pub life: u8,
@@ -511,6 +539,16 @@ pub struct Saved {
     pub code: u8,
     pub velocity: (i8, i8),
     pub heat: f32,
+}
+
+/// What the last tick worked through, besides looking at every cell of the awake
+/// chunks. The same on every machine, so tests can hold it to limits.
+#[derive(Clone, Copy, Default)]
+pub struct Work {
+    /// Cells that might have reacted or moved.
+    pub cells: u32,
+    /// Chunks that heat was spread in.
+    pub heated: u32,
 }
 
 /// The contents of one chunk, to keep while it is out of the grid.
@@ -529,6 +567,7 @@ impl Chunk {
                 Cell {
                     material,
                     shade,
+                    leftward: material.moves() && shade & 1 != 0,
                     ..NOTHING
                 }
             })
@@ -596,6 +635,7 @@ pub struct World {
     pours: u16,
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),
+    work: Work,
 }
 
 impl World {
@@ -616,6 +656,7 @@ impl World {
             draw: 0,
             pours: 0,
             anchor: (0, 0),
+            work: Work::default(),
         }
     }
 
@@ -638,6 +679,12 @@ impl World {
     #[must_use]
     pub fn awake(&self) -> usize {
         self.awake.iter().filter(|&&awake| awake).count()
+    }
+
+    /// What the last tick worked through.
+    #[must_use]
+    pub fn work(&self) -> Work {
+        self.work
     }
 
     fn across(&self) -> usize {
@@ -716,7 +763,7 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.within) = unpack(exact.code);
+            (cell.material, cell.within, cell.leftward) = unpack(exact.code);
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
         }
@@ -741,9 +788,10 @@ impl World {
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, within) = unpack(saved.code);
+            let (material, within, leftward) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
             self.cells[at].within = within;
+            self.cells[at].leftward = leftward;
             self.cells[at].velocity = saved.velocity;
             self.heat[at] = saved.heat;
         }
@@ -808,9 +856,13 @@ impl World {
 
     fn set(&mut self, at: usize, material: Material) {
         self.wake(at);
-        let within = self.cells[at].within;
+        let old = self.cells[at];
         self.cells[at] = self.fresh(material);
-        self.cells[at].within = within;
+        self.cells[at].within = old.within;
+        // What turns into something else goes on the way it was headed.
+        if old.material.moves() && material.moves() {
+            self.cells[at].leftward = old.leftward;
+        }
     }
 
     /// `fresh`, for a cell that nothing else is being drawn for.
@@ -821,7 +873,7 @@ impl World {
 
     /// A new cell of `material`, with its own grain and lifetime.
     fn fresh(&mut self, material: Material) -> Cell {
-        let [shade, life, ..] = self.random().to_le_bytes();
+        let [shade, life, way, _] = self.random().to_le_bytes();
         Cell {
             material,
             shade,
@@ -833,11 +885,17 @@ impl World {
             moved: self.tick,
             within: Within::Nothing,
             velocity: (0, 0),
+            leftward: material.moves() && way & 1 != 0,
         }
     }
 
     /// The cell `dx` and `dy` from `at`, unless that is off the grid.
     fn offset(&self, at: usize, dx: isize, dy: isize) -> Option<usize> {
+        // Straight up and down needs no division, and is asked for the most.
+        if dx == 0 {
+            let to = at.checked_add_signed(dy * self.width.cast_signed())?;
+            return (to < self.cells.len()).then_some(to);
+        }
         let x = (at % self.width).checked_add_signed(dx)?;
         let y = (at / self.width).checked_add_signed(dy)?;
         (x < self.width && y < self.height).then_some(y * self.width + x)
@@ -1005,6 +1063,7 @@ impl World {
         self.pours = 0;
         std::mem::swap(&mut self.awake, &mut self.woken);
         self.woken.fill(false);
+        self.work = Work::default();
         self.conduct();
         // From the bottom up, so that a column falls together. The sideways
         // order alternates, so that nothing drifts one way.
@@ -1027,6 +1086,12 @@ impl World {
                     if self.cells[at].moved != self.tick {
                         self.cells[at].moved = self.tick;
                         self.draw_for(at, 0);
+                        // Nothing ever happens to these, and most cells are
+                        // one of them.
+                        if matches!(self.cells[at].material, Empty | Wall) {
+                            continue;
+                        }
+                        self.work.cells += 1;
                         if self.react(at) {
                             self.fall(at);
                         }
@@ -1038,42 +1103,106 @@ impl World {
         self.convey();
     }
 
-    /// The cells of the awake chunks.
-    fn awake_cells(&self) -> impl Iterator<Item = usize> + use<> {
-        let (width, height, across) = (self.width, self.height, self.across());
-        let chunks: Vec<usize> = (0..self.awake.len()).filter(|&c| self.awake[c]).collect();
-        chunks.into_iter().flat_map(move |chunk| {
-            let (left, top) = (chunk % across * CHUNK, chunk / across * CHUNK);
-            (top..(top + CHUNK).min(height))
-                .flat_map(move |y| (left..(left + CHUNK).min(width)).map(move |x| y * width + x))
+    /// The columns and rows of a chunk.
+    fn bounds(&self, chunk: usize) -> (Range<usize>, Range<usize>) {
+        let across = self.across();
+        let (left, top) = (chunk % across * CHUNK, chunk / across * CHUNK);
+        (
+            left..(left + CHUNK).min(self.width),
+            top..(top + CHUNK).min(self.height),
+        )
+    }
+
+    /// Whether everything in a chunk, and everything it borders, is at exactly
+    /// the room's temperature. Then `conduct` would leave it all as it is.
+    fn at_room(&self, chunk: usize) -> bool {
+        let (columns, rows) = self.bounds(chunk);
+        let columns = columns.start.saturating_sub(1)..(columns.end + 1).min(self.width);
+        let rows = rows.start.saturating_sub(1)..(rows.end + 1).min(self.height);
+        rows.into_iter().all(|y| {
+            let row = &self.heat[y * self.width..][columns.clone()];
+            // All of the row, without stopping early, so that it can be done
+            // many at a time.
+            row.iter().fold(true, |same, &heat| {
+                same & (heat.to_bits() == ROOM.to_bits())
+            })
         })
     }
 
     /// Spread heat between neighbours.
     fn conduct(&mut self) {
-        for at in self.awake_cells() {
-            let own = self.cells[at].material.conducts();
-            let temperature = self.heat[at];
-            let mut change = 0.0;
-            for other in self.neighbours(at) {
-                let share = own.min(self.cells[other].material.conducts());
-                change += share * (self.heat[other] - temperature) * 0.25;
+        let chunks: Vec<usize> = (0..self.awake.len())
+            .filter(|&chunk| self.awake[chunk] && !self.at_room(chunk))
+            .collect();
+        // A grid has far fewer chunks than a `u32` counts.
+        self.work.heated = u32::try_from(chunks.len()).unwrap_or_default();
+        for &chunk in &chunks {
+            let (columns, rows) = self.bounds(chunk);
+            for y in rows {
+                for x in columns.clone() {
+                    let at = y * self.width + x;
+                    self.next_heat[at] = self.warmed(at, x, y);
+                }
             }
-            // Lava keeps its own, until something touches it.
-            let loses = match self.cells[at].material {
-                Lava => 0.0,
-                Empty => 0.01,
-                _ => SEEPS,
-            };
-            change += (ROOM - temperature) * loses;
-            self.next_heat[at] = temperature + change;
         }
-        for at in self.awake_cells() {
-            let cooling = self.cells[at].material != Lava && !SETTLED.contains(&self.next_heat[at]);
-            if cooling || (self.next_heat[at] - self.heat[at]).abs() > STILL {
-                self.wake(at);
+        for &chunk in &chunks {
+            let (columns, rows) = self.bounds(chunk);
+            for y in rows {
+                for x in columns.clone() {
+                    let at = y * self.width + x;
+                    let next = self.next_heat[at];
+                    let cooling = !SETTLED.contains(&next) && self.cells[at].material != Lava;
+                    if cooling || (next - self.heat[at]).abs() > STILL {
+                        self.wake(at);
+                    }
+                    self.heat[at] = next;
+                }
             }
-            self.heat[at] = self.next_heat[at];
+        }
+    }
+
+    /// The temperature of the cell at `at`, `x` across and `y` down, after this
+    /// tick.
+    fn warmed(&self, at: usize, x: usize, y: usize) -> f32 {
+        let material = self.cells[at].material;
+        let own = material.conducts();
+        let temperature = self.heat[at];
+        let mut change = 0.0;
+        let mut from = |other: usize| {
+            let share = own.min(self.cells[other].material.conducts());
+            change += share * (self.heat[other] - temperature) * 0.25;
+        };
+        // In the order of `neighbours`, as the sum of floats depends on it.
+        if y + 1 < self.height {
+            from(at + self.width);
+        }
+        if x > 0 {
+            from(at - 1);
+        }
+        if x + 1 < self.width {
+            from(at + 1);
+        }
+        if y > 0 {
+            from(at - self.width);
+        }
+        // Lava keeps its own, until something touches it.
+        let loses = match material {
+            Lava => 0.0,
+            Empty => 0.01,
+            _ => SEEPS,
+        };
+        change += (ROOM - temperature) * loses;
+        let next = temperature + change;
+        if material == Lava {
+            return next;
+        }
+        let off = next - ROOM;
+        if off.abs() <= LEAST {
+            ROOM
+        } else if off.abs() < NEAR {
+            next - LEAST.copysign(off)
+        } else {
+            next
         }
     }
 
@@ -1186,22 +1315,6 @@ impl World {
             }
     }
 
-    /// Whether flowing from `from` to the side `dx` would reach a drop, or a
-    /// lift to be drawn into.
-    fn drop_ahead(&self, from: usize, dx: isize, material: Material) -> bool {
-        (0..REACH)
-            .map_while(|i| {
-                self.offset(from, dx * i, 0)
-                    .filter(|&at| self.gives_way(at, material))
-            })
-            .any(|at| {
-                self.cells[at].within != Within::Nothing
-                    || self
-                        .offset(at, 0, 1)
-                        .is_some_and(|below| self.gives_way(below, material))
-            })
-    }
-
     /// Move a cell to another place, unless it is lava, which is thick: it
     /// often waits, awake to try again.
     fn shift(&mut self, at: usize, to: usize) {
@@ -1228,7 +1341,7 @@ impl World {
         for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let at = (top + i / width) * self.width + left + i % width;
             let cell = self.cells[at];
-            *pixel = self::pixel(cell.code(), cell.shade, self.heat[at]);
+            *pixel = self::pixel(cell.shown(), cell.shade, self.heat[at]);
         }
     }
 }
@@ -1320,10 +1433,99 @@ mod tests {
     }
 
     #[test]
-    fn poured_water_comes_to_rest() {
+    fn poured_water_levels_out() {
         let mut world = World::new(96, 64);
-        world.paint(48, 40, 12, Water);
-        settle(&mut world);
+        world.paint(20, 40, 12, Water);
+        let water = count(&world, Water);
+        run(&mut world, 3000);
+        assert_eq!(count(&world, Water), water);
+        let depth = |x| (0..64).filter(|&y| at(&world, x, y) == Water).count();
+        let depths: Vec<_> = (0..96).map(depth).collect();
+        let (least, most) = (depths.iter().min(), depths.iter().max());
+        assert!(most.unwrap() - least.unwrap() <= 2, "{depths:?}");
+    }
+
+    #[test]
+    fn a_liquid_keeps_its_way_until_stopped() {
+        let mut world = World::new(20, 1);
+        world.set(5, Water);
+        world.cells[5].leftward = false;
+        let mut seen = Vec::new();
+        for _ in 0..30 {
+            world.step();
+            seen.push(
+                world
+                    .cells
+                    .iter()
+                    .position(|c| c.material == Water)
+                    .unwrap(),
+            );
+        }
+        let there_and_back: Vec<_> = (6..20).chain((3..19).rev()).collect();
+        assert_eq!(seen, there_and_back);
+    }
+
+    #[test]
+    fn sand_and_gas_go_the_way_they_are_headed() {
+        for leftward in [true, false] {
+            let way = if leftward { 4 } else { 6 };
+            // Sand on a single grain, with room to slide either way.
+            let mut world = World::new(11, 2);
+            world.set(11 + 5, Sand);
+            world.set(5, Sand);
+            world.cells[5].leftward = leftward;
+            world.step();
+            assert_eq!(at(&world, way, 1), Sand);
+            // Smoke under a lid.
+            let mut world = World::new(11, 1);
+            world.set(5, Material::Smoke);
+            world.cells[5].leftward = leftward;
+            world.step();
+            assert_eq!(at(&world, way, 0), Material::Smoke);
+        }
+    }
+
+    #[test]
+    fn what_lands_scatters_the_way_it_is_headed() {
+        for x in 0..20 {
+            let mut world = World::new(200, 60);
+            world.set(10 * 200 + 90 + x, Water);
+            world.cells[10 * 200 + 90 + x].leftward = true;
+            for _ in 0..60 {
+                world.step();
+                assert!(world.cells.iter().all(|c| c.velocity.0 <= 0));
+            }
+        }
+    }
+
+    #[test]
+    fn heat_gets_back_to_exactly_room_temperature() {
+        let mut world = World::new(32, 32);
+        world.paint(16, 16, 6, Stone);
+        world.heat[16 * 32 + 16] = 80.0;
+        for _ in 0..10_000 {
+            world.wake(16 * 32 + 16);
+            world.step();
+        }
+        assert!(
+            world
+                .heat
+                .iter()
+                .all(|&t| t.to_bits() == 20.0_f32.to_bits())
+        );
+    }
+
+    #[test]
+    fn ice_in_the_air_melts() {
+        let mut world = World::new(320, 192);
+        world.build((0, 188), (319, 188), Wall);
+        for x in (110..210).step_by(12) {
+            for y in (80..130).step_by(12) {
+                world.paint(x, y, 9, Material::Ice);
+            }
+        }
+        run(&mut world, 2000);
+        assert!(count(&world, Water) > 0);
     }
 
     #[test]
@@ -1332,7 +1534,7 @@ mod tests {
         world.paint(32, 32, 20, Stone);
         world.heat.fill(700.0);
         world.paint(32, 4, 2, Water);
-        settle(&mut world);
+        run(&mut world, 20_000);
         assert!(world.heat.iter().all(|&t| t < 100.0));
     }
 

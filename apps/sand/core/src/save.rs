@@ -2,9 +2,11 @@
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, heat, velocity
 //! across, velocity down]`. A code is a material's id, with `LIFTED` added in a
-//! lift, or a hopper's bits in one of those. Temperatures are in steps of 8 degrees from -100.
+//! lift, or a hopper's bits in one of those, and `LEFTWARD` for what is headed
+//! left. Temperatures are in steps of 8 degrees from -100.
 //!
-//! `sand2` is the same without velocities, and `sand1` without lifts either.
+//! `sand3` is the same without `LEFTWARD`, `sand2` without velocities either, and
+//! `sand1` without lifts either.
 //!
 //! The protocol's chunks look alike, but the two share no code, so that either
 //! can change alone. To change this format, write it under a new tag, and keep
@@ -13,11 +15,12 @@
 use std::collections::HashSet;
 
 use crate::map::SHARED;
-use crate::world::{CHUNK, Frozen, Saved, World, is_bare, is_code};
+use crate::world::{CHUNK, Frozen, LEFTWARD, Saved, World, is_bare, is_code};
 
 const SAND1: &[u8] = b"sand1";
 const SAND2: &[u8] = b"sand2";
 const SAND3: &[u8] = b"sand3";
+const SAND4: &[u8] = b"sand4";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
     (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
@@ -52,7 +55,7 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND3.to_vec();
+    let mut bytes = SAND4.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
@@ -71,17 +74,20 @@ pub fn save(world: &Frozen) -> Vec<u8> {
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
     // A later format gets an arm of its own here.
-    if let Some(bytes) = bytes.strip_prefix(SAND3) {
+    let unturned = |code| is_code(code) && code & LEFTWARD == 0;
+    if let Some(bytes) = bytes.strip_prefix(SAND4) {
         load_chunks(bytes, moving, is_code)
+    } else if let Some(bytes) = bytes.strip_prefix(SAND3) {
+        load_chunks(bytes, moving, unturned)
     } else if let Some(bytes) = bytes.strip_prefix(SAND2) {
-        load_chunks(bytes, still, is_code)
+        load_chunks(bytes, still, unturned)
     } else {
-        let unlifted = |code| is_code(code) && is_bare(code);
+        let unlifted = |code| unturned(code) && is_bare(code);
         load_chunks(bytes.strip_prefix(SAND1)?, still, unlifted)
     }
 }
 
-/// A run of a `sand3` file: its length and its cell.
+/// A run of a `sand4` or `sand3` file: its length and its cell.
 fn moving([length, code, heat, vx, vy]: [u8; 5]) -> (u8, Saved) {
     let velocity = (vx.cast_signed(), vy.cast_signed());
     let heat = unpack_heat(heat);
@@ -137,7 +143,7 @@ fn load_chunks<const N: usize>(
 mod tests {
     use super::{Saved, load, places, save};
     use crate::map::{SHARED, shared};
-    use crate::world::{Frozen, LIFTED, Material, World};
+    use crate::world::{CHUNK, Frozen, HOPPER_LEFT, LEFTWARD, LIFTED, Material, World};
 
     fn saved(world: &World) -> Vec<u8> {
         let mut frozen = Frozen::default();
@@ -234,6 +240,31 @@ mod tests {
         };
         assert!(moving(&world).iter().any(|&velocity| velocity != (0, 0)));
         assert_eq!(moving(&back), moving(&world));
+    }
+
+    #[test]
+    fn which_way_liquids_flow_is_kept() {
+        let mut world = shared();
+        world.paint(100, 100, 5, Material::Water);
+        let back = load(&saved(&world)).unwrap();
+        let codes = |world: &World| -> Vec<_> { world.chunk(3, 3).map(|cell| cell.code).collect() };
+        assert!(codes(&world).contains(&(Material::Water as u8 | LEFTWARD)));
+        assert_eq!(codes(&back), codes(&world));
+    }
+
+    /// What the version before wrote, with a hopper's bits where this one's are.
+    #[test]
+    fn a_sand3_file_keeps_its_hoppers() {
+        // Nothing in it moves, so nothing is headed anywhere.
+        let size = |chunks: u16| usize::from(chunks) * CHUNK;
+        let mut world = World::new(size(SHARED.0), size(SHARED.1));
+        world.paint(100, 100, 0, Material::HopperLeft);
+        let mut bytes = saved(&world);
+        assert_eq!(&bytes[..5], b"sand4");
+        bytes[..5].copy_from_slice(b"sand3");
+        let back = load(&bytes).unwrap();
+        let hopper = back.chunk(3, 3).filter(|cell| cell.code == HOPPER_LEFT);
+        assert_eq!(hopper.count(), 25);
     }
 
     #[test]

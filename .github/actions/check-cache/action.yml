@@ -6,21 +6,26 @@ inputs:
   name:
     description: The job's own name for its cache, as each compiles something else.
     required: true
+  rust:
+    description: Whether the job compiles Rust.
+    default: "false"
 runs:
   using: composite
   steps:
-    # Each cache starts from the last one and keeps its old builds. A new
-    # version in the keys starts again from nothing.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.local/share/aquaproj-aqua
           ~/.local/share/pnpm/store
           ~/.cache/uv
-          ~/.cargo/registry
           ~/.cache/.wasm-pack
           ~/.rustup/toolchains/1.*
           ~/.rustup/update-hashes/1.*
-          target
-        key: check-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', '**/Cargo.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
-        restore-keys: check-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-
+        key: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-${{ hashFiles('aqua.yaml', 'rust-toolchain.toml', 'Cargo.lock', 'pnpm-lock.yaml', 'uv.lock') }}
+        restore-keys: check-${{ runner.os }}-${{ runner.arch }}-${{ inputs.name }}-
+    # What Cargo downloads and compiles. It drops old builds, so the cache does
+    # not grow. It runs rustc, so it comes after the toolchain is restored.
+    - if: inputs.rust == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.name }}

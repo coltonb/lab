@@ -32,6 +32,7 @@ jobs:
       - uses: ./.github/actions/check-cache
         with:
           name: ui-build
+          rust: true
       - id: build
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}

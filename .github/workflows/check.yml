@@ -42,6 +42,7 @@ jobs:
       - uses: ./.github/actions/check-cache
         with:
           name: lint
+          rust: true
       - run: just lint
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
@@ -62,6 +63,7 @@ jobs:
       - uses: ./.github/actions/check-cache
         with:
           name: ${{ matrix.module }}
+          rust: ${{ startsWith(matrix.module, 'apps/sand') }}
       - run: just "$MODULE/test"
         env:
           MODULE: ${{ matrix.module }}

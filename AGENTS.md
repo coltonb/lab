@@ -19,6 +19,13 @@ repo, never by steps that a person or script has to know to run. Use
 `aqua.yaml`, uv, pnpm or Cargo. A Cargo tool is a workspace member in `tools/`,
 so that `Cargo.lock` pins it.
 
+## Code
+
+- Each new job, option, exception or abstraction needs a reason, or drop it.
+- Use a tool's own feature, or an established tool, before writing your own.
+- Comments and docs say why. Leave out counts and lists that will drift.
+- Don't keep tests for one-off work.
+
 ## Checks
 
 Before every commit, run `just check` and fix what it reports. Don't skip the git

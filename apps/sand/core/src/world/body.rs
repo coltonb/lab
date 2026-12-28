@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rapier2d::prelude::{
-    ColliderBuilder, IVector, PhysicsWorld, RigidBodyBuilder, Rotation, Vector,
+    ColliderBuilder, IVector, PhysicsWorld, RigidBodyBuilder, RigidBodyHandle, Rotation, Vector,
 };
 
 use super::Material::{Empty, Glass, Shards};
@@ -23,8 +23,11 @@ const FASTEST: f32 = 180.0;
 const BREAKS: f32 = 85.0;
 /// Smaller than this, in cells, a piece crumbles.
 const CRUMBLES: usize = 6;
-/// A body slower than this for `SETTLES` ticks goes to sleep.
-const STILL: f32 = 3.0;
+/// A body that for `SETTLES` ticks stays within this many cells, and radians,
+/// of where it was, goes to sleep. Going by how far it gets rather than its
+/// speed lets a pile that jitters in place sleep too.
+const NUDGED: f32 = 0.6;
+const TIPPED: f32 = 0.05;
 const SETTLES: u8 = 30;
 /// Ticks after glass was last added to a body before it moves, so that what is
 /// drawn dab by dab falls as one.
@@ -54,8 +57,11 @@ pub struct Body {
     turn: Rotation,
     velocity: Vector,
     spin: f32,
-    /// Ticks it has been still.
+    /// Ticks it has been still, and where it was when they started.
     still: u8,
+    was: (Vector, f32),
+    /// While asleep, the places under it that hold it up.
+    rests_on: Option<Vec<usize>>,
     /// Ticks until it may move.
     setting: u8,
     /// The places in the grid that hold it, and which cell each shows.
@@ -73,6 +79,8 @@ impl Body {
             velocity: Vector::ZERO,
             spin: 0.0,
             still: 0,
+            was: (Vector::ZERO, 0.0),
+            rests_on: None,
             setting: 0,
             stamped: BTreeMap::new(),
         };
@@ -95,6 +103,21 @@ impl Body {
         self.still >= SETTLES
     }
 
+    fn wake(&mut self) {
+        self.still = 0;
+        self.rests_on = None;
+    }
+
+    /// Whether it moves this tick.
+    fn active(&self) -> bool {
+        self.setting == 0 && !self.asleep()
+    }
+
+    /// Whether the other may be within a tick's travel.
+    fn near(&self, other: &Self) -> bool {
+        self.at.distance(other.at) < self.reach() + other.reach() + FASTEST * TICK
+    }
+
     /// How far its furthest cell is from its middle.
     fn reach(&self) -> f32 {
         self.cells.iter().map(|c| c.length()).fold(0.0, f32::max) + 1.0
@@ -109,7 +132,7 @@ impl Body {
             .iter()
             .filter_map(|(&at, &i)| Some((at, cells.iter().position(|&c| c == i)?)))
             .collect();
-        part.still = 0;
+        part.wake();
         part.recentre();
         part.velocity = self.velocity + (part.at - self.at).perp() * self.spin;
         part
@@ -171,6 +194,19 @@ impl Body {
     }
 }
 
+/// Put a body in the scene, with its boxes.
+fn add(scene: &mut PhysicsWorld, builder: RigidBodyBuilder, body: &Body) -> RigidBodyHandle {
+    let handle = scene.insert_body(builder);
+    for (middle, half) in body.boxes() {
+        let collider = ColliderBuilder::cuboid(half.x, half.y)
+            .translation(middle)
+            .friction(0.6)
+            .restitution(0.1);
+        scene.insert_collider(collider, Some(handle));
+    }
+    handle
+}
+
 /// The nearest whole number, of something well within a grid.
 #[expect(clippy::cast_possible_truncation)]
 fn round(x: f32) -> i32 {
@@ -222,6 +258,7 @@ impl World {
                 self.owned[at] = false;
             }
             body.stamped.clear();
+            body.rests_on = None;
         }
         bodies
     }
@@ -242,6 +279,12 @@ impl World {
         self.bodies.len()
     }
 
+    /// How many bodies are moving, or yet to settle.
+    #[must_use]
+    pub fn awake_bodies(&self) -> usize {
+        self.bodies.iter().filter(|body| !body.asleep()).count()
+    }
+
     /// Move every body on by a tick, and break what hits hard.
     pub(super) fn step_bodies(&mut self) {
         let loose = std::mem::take(&mut self.glass);
@@ -258,8 +301,7 @@ impl World {
         for at in setting {
             self.wake(at);
         }
-        let awake = |body: &Body| body.setting == 0 && (!body.asleep() || self.disturbed(body));
-        let moving = self.bodies.iter().any(|b| self.present(b) && awake(b));
+        self.rouse();
         let mut broken: BTreeMap<usize, (Vector, f32)> = BTreeMap::new();
         for at in hits {
             let owner = self.bodies.iter().position(|b| b.stamped.contains_key(&at));
@@ -267,14 +309,15 @@ impl World {
                 broken.insert(i, (self.middle(at), BREAKS * 2.0));
             }
         }
-        if moving {
-            for (i, hit) in self.simulate() {
+        let active: Vec<usize> = (0..self.bodies.len())
+            .filter(|&i| self.bodies[i].active() && self.present(&self.bodies[i]))
+            .collect();
+        if !active.is_empty() {
+            for (i, hit) in self.simulate(&active) {
                 broken.entry(i).or_insert(hit);
             }
-            for i in 0..self.bodies.len() {
-                if self.present(&self.bodies[i]) {
-                    self.stamp(i);
-                }
+            for i in active {
+                self.stamp(i);
             }
         }
         // From the last, so that the others keep their places.
@@ -283,13 +326,40 @@ impl World {
         }
     }
 
-    /// Whether anything is going on where a body is.
-    fn disturbed(&self, body: &Body) -> bool {
-        let across = self.across();
-        body.stamped.keys().any(|&at| {
-            let (x, y) = (at % self.width, at / self.width);
-            self.awake[y / super::CHUNK * across + x / super::CHUNK]
-        })
+    /// Whether what is at a place can hold a body up.
+    fn holds(&self, at: usize) -> bool {
+        let form = self.cells[at].material.kind();
+        self.owned[at] || matches!(form, Form::Solid | Form::Grain)
+    }
+
+    /// Wake each sleeping body that has lost some of what was under it, or that
+    /// a fast one is close to.
+    fn rouse(&mut self) {
+        let fast: Vec<usize> = (0..self.bodies.len())
+            .filter(|&i| self.bodies[i].active() && self.bodies[i].velocity.length() > YIELDS)
+            .collect();
+        for i in 0..self.bodies.len() {
+            let body = &self.bodies[i];
+            if !body.asleep() {
+                continue;
+            }
+            let lost = body
+                .rests_on
+                .as_ref()
+                .is_some_and(|under| under.iter().any(|&at| !self.holds(at)));
+            if lost || fast.iter().any(|&f| self.bodies[f].near(body)) {
+                self.bodies[i].wake();
+            } else if body.rests_on.is_none() {
+                let under = body
+                    .stamped
+                    .keys()
+                    .flat_map(|&at| [-1, 0, 1].map(|dx| self.offset(at, dx, 1)))
+                    .flatten()
+                    .filter(|at| !body.stamped.contains_key(at) && self.holds(*at))
+                    .collect();
+                self.bodies[i].rests_on = Some(under);
+            }
+        }
     }
 
     /// Take from each body what has gone from the grid, as to acid or erasing,
@@ -383,17 +453,14 @@ impl World {
 
     /// Run the physics for a tick. Returns where and how hard each body that
     /// should break was hit.
-    fn simulate(&mut self) -> Vec<(usize, (Vector, f32))> {
+    fn simulate(&mut self, active: &[usize]) -> Vec<(usize, (Vector, f32))> {
         let mut scene = PhysicsWorld::new();
         scene.gravity = Vector::new(0.0, GRAVITY);
         scene.integration_parameters.dt = TICK;
         scene.integration_parameters.length_unit = 5.0;
-        let present: Vec<usize> = (0..self.bodies.len())
-            .filter(|&i| self.present(&self.bodies[i]) && self.bodies[i].setting == 0)
-            .collect();
         let mut ground = BTreeSet::new();
         let mut handles = Vec::new();
-        for &i in &present {
+        for &i in active {
             let body = &self.bodies[i];
             let ploughs = body.velocity.length() > YIELDS;
             self.ground_near(body, ploughs, &mut ground);
@@ -412,15 +479,19 @@ impl World {
                 .linear_damping(wet * 6.0 + grains * PLOUGHING)
                 .angular_damping(0.1 + wet * 6.0)
                 .can_sleep(false);
-            let handle = scene.insert_body(builder);
-            for (middle, half) in body.boxes() {
-                let collider = ColliderBuilder::cuboid(half.x, half.y)
-                    .translation(middle)
-                    .friction(0.6)
-                    .restitution(0.1);
-                scene.insert_collider(collider, Some(handle));
+            handles.push(add(&mut scene, builder, body));
+        }
+        // The rest that are in the way stay put.
+        for (i, body) in self.bodies.iter().enumerate() {
+            let in_the_way = !active.contains(&i)
+                && self.present(body)
+                && active.iter().any(|&a| self.bodies[a].near(body));
+            if in_the_way {
+                let builder = RigidBodyBuilder::fixed()
+                    .translation(body.at)
+                    .rotation(body.turn.angle());
+                add(&mut scene, builder, body);
             }
-            handles.push(handle);
         }
         let ground: Vec<IVector> = ground
             .into_iter()
@@ -433,7 +504,7 @@ impl World {
         scene.step();
 
         let mut broken = Vec::new();
-        for (&i, handle) in present.iter().zip(handles) {
+        for (&i, handle) in active.iter().zip(handles) {
             let moved = &scene.bodies[handle];
             let body = &mut self.bodies[i];
             let velocity = moved.linvel();
@@ -443,12 +514,15 @@ impl World {
             body.turn = *moved.rotation();
             body.velocity = velocity.clamp_length_max(FASTEST);
             body.spin = moved.angvel();
-            if velocity.length() < STILL && body.spin.abs() < 0.2 {
+            let angle = body.turn.angle();
+            let (at, turned) = body.was;
+            if body.at.distance(at) < NUDGED && (angle - turned).abs() < TIPPED {
                 body.still = body.still.saturating_add(1);
                 if body.asleep() {
                     (body.velocity, body.spin) = (Vector::ZERO, 0.0);
                 }
             } else {
+                body.was = (body.at, angle);
                 body.still = 0;
             }
             if knock.length() > BREAKS && body.cells.len() >= CRUMBLES {

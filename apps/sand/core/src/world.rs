@@ -2258,6 +2258,27 @@ mod tests {
     }
 
     #[test]
+    fn a_pile_settles_and_wakes_when_its_floor_goes() {
+        let mut world = with_glass(std::iter::empty());
+        for tick in 0..400 {
+            if tick % 40 == 0 {
+                for (x, y) in block(30 + tick / 40 * 3, 60, 12, 4) {
+                    world.set(y * 96 + x, Material::Glass);
+                }
+            }
+            run(&mut world, 1);
+        }
+        run(&mut world, 600);
+        assert_eq!(world.awake_bodies(), 0);
+        let [_, _, _, bottom] = bounds_of_glass(&world);
+        world.build((0, 92), (95, 92), Material::Deconstruct);
+        run(&mut world, 5);
+        assert!(world.awake_bodies() > 0);
+        run(&mut world, 20);
+        assert!(bounds_of_glass(&world)[3] > bottom);
+    }
+
+    #[test]
     fn glass_stays_put_without_physics() {
         let mut world = World::new(32, 32);
         world.set(5 * 32 + 5, Material::Glass);

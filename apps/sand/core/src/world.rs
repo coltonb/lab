@@ -395,7 +395,7 @@ const TABLE: [Properties; COUNT] = [
     },
     Properties {
         material: HopperLeft,
-        name: Some("hopper-left"),
+        name: None,
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,
@@ -405,7 +405,7 @@ const TABLE: [Properties; COUNT] = [
     },
     Properties {
         material: HopperRight,
-        name: Some("hopper-right"),
+        name: None,
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,

@@ -241,7 +241,6 @@ dialog :is(h1, h2, p) {
     [data-material="wall"],
     [data-material="lift"],
     [data-material^="belt"],
-    [data-material^="hopper"],
     [data-material="heater"],
     [data-material="cooler"],
     [data-material="drain"],

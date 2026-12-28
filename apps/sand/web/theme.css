@@ -94,14 +94,6 @@
   --colour: rgb(175 85 140);
 }
 
-:is([data-pick="hopper-left"], [data-material="hopper-left"]) {
-  --colour: rgb(80 125 165);
-}
-
-:is([data-pick="hopper-right"], [data-material="hopper-right"]) {
-  --colour: rgb(105 145 85);
-}
-
 :is([data-pick="heater"], [data-material="heater"]) {
   --colour: rgb(200 70 40);
 }

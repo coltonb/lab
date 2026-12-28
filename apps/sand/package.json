@@ -6,7 +6,6 @@
   "scripts": {
     "bundle": "node build.ts",
     "check": "tsc --noEmit",
-    "test:ui": "node --test test/ui.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {

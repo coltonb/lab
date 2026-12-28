@@ -22,7 +22,8 @@ test: deps build
 
 # Drive the built site in a browser, and leave screenshots in screenshots/. Too
 # slow for `just check`: CI runs it on pull requests, a job to each test.
-ui: ui-build ui-run
+ui: ui-build
+    just ../../ui-run --project=sand
 
 # What the browser tests drive.
 ui-build: deps build
@@ -31,9 +32,3 @@ ui-build: deps build
 # What ui-build writes that the tests need, from the repo's root.
 @ui-files:
     echo apps/sand/dist target/release/sand-server
-
-# The browser tests, on an earlier ui-build.
-ui-run: deps
-    # The browser that goes with the pinned Playwright. Quick once it is there.
-    pnpm --filter ui-test exec playwright install --only-shell chromium
-    pnpm run test:ui

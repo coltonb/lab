@@ -5,6 +5,7 @@ import { disk, hammer, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
 import { drawIcon, hasIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
+import { Inspector } from "./inspect.ts";
 import { Online } from "./online.ts";
 import { Players } from "./players.ts";
 import { playerId, saveName, savedName } from "./profile.ts";
@@ -15,6 +16,7 @@ import { previewTransform, zoomShift } from "./zoom.ts";
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
 const move = element("move", HTMLButtonElement);
+const inspect = element("inspect", HTMLButtonElement);
 const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
@@ -25,7 +27,7 @@ const stats = element("stats", HTMLElement);
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-/** What one finger pours or builds. With nothing to, it moves the world. */
+/** What one finger pours or builds. With nothing to, it moves or inspects. */
 let material: string | undefined;
 
 async function main() {
@@ -39,6 +41,8 @@ async function main() {
     canvas.style.left = canvas.style.top = `${-view.margin * view.scale}px`;
   };
   stretch();
+  // The same at every size and zoom.
+  sandbox.set_margin(view.margin);
 
   const online = new Online(sandbox, (state) => {
     // It may be another world from here on.
@@ -54,6 +58,7 @@ async function main() {
   });
   const fingers = new Fingers(canvas, () => view);
   const players = new Players(element("players", HTMLElement));
+  const inspector = new Inspector(sandbox);
   const id = playerId();
   /** The nickname to play online as, once picked. */
   let name = clean_name(savedName());
@@ -153,10 +158,11 @@ async function main() {
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
   /** What was last picked from each menu, by its dialog's id. */
   const picked = new Map<string, HTMLButtonElement>();
-  /** Move, or pour or build what was last picked from a menu. */
+  /** Move, inspect, or pour or build what was last picked from a menu. */
   function use(tool: HTMLButtonElement) {
     fingers.restroke();
-    for (const other of [move, ...menus]) press(other, other === tool);
+    for (const other of [move, inspect, ...menus]) press(other, other === tool);
+    if (tool !== inspect) inspector.clear();
     material = picked.get(tool.dataset["menu"] ?? "")?.dataset["pick"];
   }
   for (const menu of menus) {
@@ -197,6 +203,7 @@ async function main() {
     }
   }
   move.addEventListener("click", () => use(move));
+  inspect.addEventListener("click", () => use(inspect));
 
   /** Show a dot the size of the brush. */
   function showBrush() {
@@ -270,6 +277,16 @@ async function main() {
     if (now) sandbox.plan(now.from.x, now.from.y, now.to.x, now.to.y, material);
   }
 
+  /** Inspect what a lone finger is on, or was when it lifted. */
+  function look() {
+    if (!pressed(inspect)) return;
+    const done = fingers.takeStroke();
+    const at = fingers.stroking?.to;
+    if (done) inspector.point(done.to);
+    if (at) inspector.point(at);
+    else inspector.lift();
+  }
+
   function frame(now: number) {
     // 60 ticks a second whatever the screen's rate, without catching up after a
     // pause.
@@ -280,6 +297,7 @@ async function main() {
     preview(fingers.pinching);
     const [dx, dy] = fingers.takeDrag();
     if (dx || dy) online.send(sandbox.pan(dx, dy));
+    look();
     drag();
     while (owed >= step) {
       owed -= step;
@@ -304,9 +322,10 @@ async function main() {
     for (let message; (message = sandbox.outbox());) online.send(message);
     sandbox.draw(pressed(heat), building());
     players.show(sandbox.others(), view);
+    inspector.show(now, view);
     requestAnimationFrame(frame);
   }
-  fingers.moveAlone = () => !material;
+  fingers.moveAlone = () => !material && !pressed(inspect);
   toast("");
   requestAnimationFrame(frame);
 }

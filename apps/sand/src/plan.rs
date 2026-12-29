@@ -9,7 +9,11 @@ pub type Area = [i32; 4];
 /// Where a drag from `from` to `to` ends. Machines go in a straight line, along
 /// whichever way was dragged further, and taking them down covers a rectangle.
 pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
-    if material == Material::Deconstruct {
+    // A drill goes where the finger is.
+    if matches!(
+        material,
+        Material::Deconstruct | Material::Drill | Material::DrillMk2
+    ) {
         to
     } else if (to.0 - from.0).abs() >= (to.1 - from.1).abs() {
         (to.0, from.1)

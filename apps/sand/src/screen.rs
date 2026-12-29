@@ -3,7 +3,7 @@
 use wasm_bindgen::{JsCast, JsError};
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlUniformLocation};
 
-use sand_core::world::{BLOCK, Material};
+use sand_core::world::{BLOCK, Material, STRING};
 
 use crate::art;
 use crate::plan::Area;
@@ -21,7 +21,9 @@ fn fragment() -> String {
          #define WALL {}u\n#define LIFT {}u\n#define BELT_LEFT {}u\n#define BELT_RIGHT {}u\n\
          #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n#define HEATER {}u\n\
          #define COOLER {}u\n#define DRAIN {}u\n#define WATER_SPOUT {}u\n\
-         #define SAND_SPOUT {}u\n#define BLOCK {BLOCK}\n{}",
+         #define SAND_SPOUT {}u\n#define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
+         #define LAST_DEPOSIT {}u\n#define DRILL {}u\n\
+         #define DRILL_MK2 {}u\n#define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -36,6 +38,11 @@ fn fragment() -> String {
         Material::Drain as u8,
         Material::WaterSpout as u8,
         Material::SandSpout as u8,
+        Material::Stone as u8,
+        Material::IronDeposit as u8,
+        Material::CoalDeposit as u8,
+        Material::Drill as u8,
+        Material::DrillMk2 as u8,
         include_str!("draw.glsl"),
     )
 }
@@ -118,6 +125,12 @@ impl Screen {
             .collect();
         gl.uniform3fv_with_f32_array(location("palette").as_ref(), &palette);
         gl.uniform1i(location("art").as_ref(), 1);
+        let drills: Vec<f32> = art::DRILLS
+            .iter()
+            .flatten()
+            .map(|&c| f32::from(c) / 255.0)
+            .collect();
+        gl.uniform3fv_with_f32_array(location("drills").as_ref(), &drills);
         let thermal = location("thermal");
         let (grid, corner, ticks) = (location("grid"), location("corner"), location("ticks"));
         let (plan, planned) = (location("plan"), location("planned"));

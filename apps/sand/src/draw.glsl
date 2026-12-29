@@ -8,6 +8,8 @@ precision highp usampler2D;
 // One texel a cell: material (plus 128 in a lift, 64 or 192 in a hopper), shade, and temperature plus 1000 in two bytes.
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
+// The colours of the drills' parts, four for each mark.
+uniform vec3 drills[8];
 // The machines' tiles, as art.rs lays them out.
 uniform sampler2D art;
 uniform bool thermal;
@@ -94,7 +96,18 @@ void main() {
     bool ends;
     if (tile(material) >= 0) {
         base = tiled(material, at, in_block, ends);
+    } else if (material == DRILL || material == DRILL_MK2) {
+        // The shade byte says which part. The string's thread winds down it.
+        uint part = here.g;
+        if (part == STRING) {
+            part = (in_block.x + in_block.y + BLOCK - ticks) % BLOCK < 2 ? 2u : 0u;
+        }
+        base = drills[(material == DRILL ? 0 : 4) + int(part)];
     } else if (material != 0u) {
+        // Ore shows in flecks of the stone it is in.
+        if (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT && here.g % 5u < 2u) {
+            base = palette[STONE];
+        }
         base += (float(here.g % 25u) - 12.0) / 255.0;
     }
     uint inside = within(here.r);

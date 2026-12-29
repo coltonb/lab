@@ -48,11 +48,11 @@ const LIFT: Tile = Tile {
     right: "RRbRR",
 };
 
-/// A hollow triangle of the lift's timber, square at the bottom left, the side it
-/// throws to.
+/// A hollow triangle of the lift's timber, a ramp that runs down to the left, the
+/// side it throws to.
 const HOPPER_LEFT: Tile = Tile {
     colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
+    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
@@ -61,7 +61,7 @@ const HOPPER_LEFT: Tile = Tile {
 /// The same, to the right.
 const HOPPER_RIGHT: Tile = Tile {
     colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
+    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
@@ -161,6 +161,20 @@ const SAND_SPOUT: Tile = Tile {
     left: ".....",
     right: ".....",
 };
+
+/// The drills aren't tiles, being one shape each: the colours of mk I's parts
+/// and then mk II's, timber and iron with brass, in the parts' order.
+pub const DRILLS: [[u8; 3]; 8] = [
+    // Face, light, dark and trim.
+    [190, 140, 82],
+    [214, 166, 100],
+    [130, 90, 54],
+    [236, 200, 110],
+    [150, 145, 165],
+    [200, 196, 214],
+    [70, 60, 90],
+    [236, 200, 110],
+];
 
 /// The machines in the atlas, a row of tiles each, in the shader's order.
 pub const MACHINES: [Material; 11] = [

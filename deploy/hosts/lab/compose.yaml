@@ -34,7 +34,7 @@ services:
 
   # Source in apps/adonis. No ports: it only connects out to Discord.
   adonis:
-    image: ghcr.io/coltonb/adonis:141f7a3bcfdfcbebefee4e66e69cb98d7bb23e53@sha256:761982747689017f44a5c99cb771997974811eaf4e075bc83e497040dbe29734
+    image: ghcr.io/coltonb/adonis:43dfedb492d5f36431fbc68eb427dcf183defd3c@sha256:5511980a9cc24715d9def2bfe59326352160dcaec12e6965d8cde99fa45b0aa5
     # Assembled by the poller from secrets/adonis/. Optional, so that a box
     # without it still gets its other apps.
     env_file:
@@ -54,7 +54,7 @@ services:
 
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
-    image: ghcr.io/coltonb/sand-server:d345f748b50584f18e626e64dd12bcf0d5264a59@sha256:5d9c6aed1670f5963c66cd372beac9a3fe5a239335f460f23fe8c0c00bb6bb63
+    image: ghcr.io/coltonb/sand-server:a36494be446780b1dbe827c6a57260b938349423@sha256:bb09fa3b1e12a587ce1e85d0d42bf51866558a38312e1de6e06f9298854a288c
     environment:
       SAND_ORIGIN: https://lab-pages.coltonb.net
       # The shared world. Change the number to start a new one.

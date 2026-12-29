@@ -36,8 +36,8 @@ address that may read the logs. Without it there is no hostname.
    | Field  | Value                     |
    | ------ | ------------------------- |
    | Host   | `lab-view.<domain>`       |
-   | Header | `x-access-token`          |
-   | Prefix | none                      |
+   | Header | `Authorization`           |
+   | Prefix | none, not `Bearer`        |
    | Value  | the JSON below, filled in |
 
    ```json
@@ -61,7 +61,7 @@ curl -sS "https://lab-view.<domain>/select/logsql/query" \
   -d limit=100
 ```
 
-Outside such an environment, add `-H "x-access-token: $VALUE"` with the JSON
+Outside such an environment, add `-H "Authorization: $VALUE"` with the JSON
 above. `limit` keeps the newest lines.
 
 ## Queries

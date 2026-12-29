@@ -17,7 +17,6 @@ const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
 const move = element("move", HTMLButtonElement);
 const inspect = element("inspect", HTMLButtonElement);
-const readoutStyle = element("readout-style", HTMLButtonElement);
 const pause = element("pause", HTMLButtonElement);
 const heat = element("heat", HTMLButtonElement);
 const reset = element("reset", HTMLButtonElement);
@@ -42,6 +41,8 @@ async function main() {
     canvas.style.left = canvas.style.top = `${-view.margin * view.scale}px`;
   };
   stretch();
+  // The same at every size and zoom.
+  sandbox.set_margin(view.margin);
 
   const online = new Online(sandbox, (state) => {
     // It may be another world from here on.
@@ -58,9 +59,6 @@ async function main() {
   const fingers = new Fingers(canvas, () => view);
   const players = new Players(element("players", HTMLElement));
   const inspector = new Inspector(sandbox);
-  readoutStyle.addEventListener("click", () => {
-    readoutStyle.textContent = `Readout: ${inspector.swap()}`;
-  });
   const id = playerId();
   /** The nickname to play online as, once picked. */
   let name = clean_name(savedName());

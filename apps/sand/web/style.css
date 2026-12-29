@@ -125,45 +125,55 @@ footer {
   display: none;
 }
 
-/* What is being inspected: above the toolbar, or over its spot. The first line
-   is its name. */
-#readout,
-#bubble {
-  margin: var(--px);
-  padding: 0.35rem 0.8rem;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  text-align: center;
-  white-space: pre;
-}
-
-/* Never in the way of a touch. */
-.hud > #readout {
-  pointer-events: none;
-}
-
-#readout::first-line,
-#bubble::first-line {
-  color: var(--gold);
-}
-
+/* What is being inspected, over its spot and clear of the finger. The world
+   shows through it, and touches go through it. */
 #bubble {
   position: fixed;
   top: 0;
   left: 0;
-  margin: 0;
-  /* Clear of the finger. */
-  transform: translate(-50%, calc(-100% - 2.5rem));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.3rem 0.5rem;
+  background: color-mix(in srgb, var(--panel) 68%, transparent);
+  box-shadow: none;
+  font-size: 0.62rem;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 2rem));
   pointer-events: none;
 }
 
 #bubble.under {
-  transform: translate(-50%, 2.5rem);
+  transform: translate(-50%, 2rem);
 }
 
-#readout[hidden],
 #bubble[hidden] {
   display: none;
+}
+
+#bubble :is(.name, .facts, .ore) {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+#bubble .name {
+  color: var(--gold);
+}
+
+#bubble .facts {
+  gap: 0.6rem;
+}
+
+#bubble .swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+#bubble .temperature {
+  font-weight: bold;
 }
 
 .toolbar {

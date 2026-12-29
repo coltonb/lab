@@ -1,18 +1,7 @@
 //! Looking into the world: what is at a place, and all that goes with it, as a
 //! bucket fill would take it.
 
-use super::{DrillState, Material, Within, World};
-
-/// What a drill has to say for itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DrillReading {
-    /// Rows of string, and the most it can have.
-    pub depth: u16,
-    pub most: u16,
-    pub state: DrillState,
-    /// Cells left in the deposits under its string, as far down as it reaches.
-    pub ore: u32,
-}
+use super::{Material, Within, World};
 
 /// The cells touching side by side that are of one material, or one drill.
 pub struct Group {
@@ -25,7 +14,6 @@ pub struct Group {
     pub ore: Option<u32>,
     /// The mean of its cells', in degrees Celsius.
     pub temperature: f32,
-    pub drill: Option<DrillReading>,
 }
 
 impl World {
@@ -55,9 +43,8 @@ impl World {
     pub fn inspect(&self, at: (i32, i32), area: [i32; 4], endless: bool) -> Option<Group> {
         let start = self.place_of(at.0, at.1)?;
         let material = self.looked(start);
-        let drill = self.inspect_drill(start);
-        let (places, open) = if let Some((places, _)) = &drill {
-            (places.clone(), false)
+        let (places, open) = if let Some(places) = self.drill_at(start) {
+            (places, false)
         } else if material == Material::Empty {
             (Vec::new(), false)
         } else {
@@ -91,7 +78,6 @@ impl World {
             open,
             ore,
             temperature,
-            drill: drill.map(|(_, reading)| reading),
         })
     }
 
@@ -143,7 +129,7 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use crate::world::{DrillState, Material, World};
+    use crate::world::{Material, World};
 
     const ALL: [i32; 4] = [0, 0, 64, 64];
 
@@ -189,26 +175,13 @@ mod tests {
     }
 
     #[test]
-    fn a_drill_says_why_it_waits_and_what_is_under_it() {
-        let mut world = World::new(100, 300);
-        fill(&mut world, (0, 40), (100, 300), Material::Stone);
-        world.build((50, 28), (50, 28), Material::Drill);
-        let all = [0, 0, 100, 300];
-        let [left, top, ..] = World::drill_area(Material::Drill, (50, 28)).unwrap();
-        let wall = (left, top);
-        fill(
-            &mut world,
-            (left + 10, top + 30),
-            (left + 11, top + 31),
-            Material::CoalDeposit,
-        );
-        let drill = world.inspect(wall, all, true).unwrap().drill.unwrap();
-        assert_eq!(drill.state, DrillState::Drilling);
-        assert!((10..=50).contains(&drill.ore));
-        for _ in 0..3000 {
-            world.step();
-        }
-        let drill = world.inspect(wall, all, true).unwrap().drill.unwrap();
-        assert_eq!(drill.state, DrillState::Full);
+    fn a_drill_is_taken_whole() {
+        let mut world = World::new(64, 64);
+        world.build((30, 30), (30, 30), Material::Drill);
+        let [left, top, ..] = World::drill_area(Material::Drill, (30, 30)).unwrap();
+        let drill = world.inspect((left, top), ALL, true).unwrap();
+        // Both walls of its pan, which only touch lower down.
+        assert!(drill.cells.contains(&(left, top)));
+        assert!(drill.cells.contains(&(left + 20, top)));
     }
 }

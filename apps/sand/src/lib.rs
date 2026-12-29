@@ -47,8 +47,15 @@ pub struct Other {
 /// What to say of what is being looked into.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Reading {
-    /// The first line is its name.
-    pub lines: Vec<String>,
+    pub title: String,
+    /// The material's, as CSS.
+    pub colour: String,
+    /// Degrees Celsius.
+    pub temperature: f32,
+    /// Ore left in a deposit.
+    pub ore: Option<u32>,
+    /// Whether there is more of the deposit than was counted.
+    pub more: bool,
     /// The cell of the view it was found at, which may be outside it.
     pub x: i32,
     pub y: i32,
@@ -276,8 +283,13 @@ impl Sandbox {
         let group = inspected.read(world, endless, corner, self.size)?;
         let (x, y) = inspected.at();
         self.inspected = Some(inspected);
+        let shown = inspect::shown(&group);
         Some(Reading {
-            lines: inspect::lines(&group),
+            title: shown.title.to_string(),
+            colour: shown.colour,
+            temperature: shown.temperature,
+            ore: shown.ore,
+            more: shown.more,
             x: x - corner.0,
             y: y - corner.1,
         })
@@ -360,6 +372,11 @@ impl Sandbox {
     #[must_use]
     pub fn icon_side() -> u16 {
         u16::try_from(icon::SIDE).unwrap_or_default()
+    }
+
+    /// Say how many cells of the view are past each edge of the screen.
+    pub fn set_margin(&self, margin: u16) {
+        self.screen.set_margin(margin);
     }
 
     /// Draw the materials, or with `heat` their temperatures, and with `grid`

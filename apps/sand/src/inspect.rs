@@ -1,6 +1,6 @@
 //! What is being looked into: which group of cells, and what to say of it.
 
-use sand_core::world::{DrillState, Group, Material, World};
+use sand_core::world::{Group, Material, World};
 
 /// How far past the view a group is followed, in cells.
 const MARGIN: i32 = 96;
@@ -117,30 +117,26 @@ fn title(material: Material) -> &'static str {
     }
 }
 
-/// The lines to show of it, the first its name.
-pub fn lines(group: &Group) -> Vec<String> {
-    let more = if group.open { "+" } else { "" };
-    let mut lines = vec![title(group.material).to_string()];
-    if let Some(drill) = group.drill {
-        lines.push(match drill.state {
-            DrillState::Drilling => "Drilling".to_string(),
-            DrillState::Full => "Stopped: pan full".to_string(),
-            DrillState::Stuck(by) => format!("Stopped at {}", title(by).to_lowercase()),
-            DrillState::Done => "Done: full depth".to_string(),
-            DrillState::Away => "Waiting: partly unloaded".to_string(),
-        });
-        lines.push(format!("Depth {}/{}", drill.depth, drill.most));
-        lines.push(format!("Ore below: {}", drill.ore));
-        return lines;
+/// A group as the page shows it.
+pub struct Shown {
+    pub title: &'static str,
+    /// The material's, as CSS, for a square beside the name.
+    pub colour: String,
+    /// Degrees Celsius.
+    pub temperature: f32,
+    /// Ore left in a deposit.
+    pub ore: Option<u32>,
+    /// Whether there is more of the deposit than was counted.
+    pub more: bool,
+}
+
+pub fn shown(group: &Group) -> Shown {
+    let [r, g, b] = group.material.colour();
+    Shown {
+        title: title(group.material),
+        colour: format!("rgb({r} {g} {b})"),
+        temperature: group.temperature,
+        ore: group.ore,
+        more: group.open,
     }
-    if let Some(ore) = group.ore {
-        lines.push(format!("{ore}{more} ore left"));
-    }
-    if !group.cells.is_empty() {
-        let cells = group.cells.len();
-        let plural = if cells == 1 && !group.open { "" } else { "s" };
-        lines.push(format!("{cells}{more} cell{plural}"));
-    }
-    lines.push(format!("{:.0}°C", group.temperature));
-    lines
 }

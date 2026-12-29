@@ -24,6 +24,8 @@ uniform int ticks;
 uniform ivec4 plan;
 // What the drag would build.
 uniform uint planned;
+// Cells drawn past each edge of the screen.
+uniform int margin;
 out vec4 colour;
 
 uvec4 cell(ivec2 at) {
@@ -121,9 +123,25 @@ bool marked(ivec2 at) {
     return (cell(at).b & 128u) != 0u;
 }
 
+// How far in from the screen's edges a mark starts to thin out, in cells.
+const float FADE = 48.0;
+
+// Whether a mark shows at a cell: everywhere but near the screen's edges, where
+// it is dithered away, never altogether, so that a thing there still shows.
+bool dithered(ivec2 at) {
+    ivec2 size = textureSize(cells, 0);
+    ivec2 inside = min(at, size - 1 - at) - margin;
+    float share = mix(0.15, 1.0, smoothstep(0.0, FADE, float(min(inside.x, inside.y))));
+    // A 4 by 4 Bayer matrix, from its 2 by 2 one.
+    ivec2 low = at & 1;
+    ivec2 high = (at >> 1) & 1;
+    int order = 4 * (2 * (low.x ^ low.y) + low.y) + 2 * (high.x ^ high.y) + high.y;
+    return share > (float(order) + 0.5) / 16.0;
+}
+
 // A marked colour: a gold rim round all that is marked, and a little light on it.
 vec3 pointed(ivec2 at, vec3 base) {
-    if (!marked(at)) {
+    if (!marked(at) || !dithered(at)) {
         return base;
     }
     bool rim = !marked(at - ivec2(1, 0)) || !marked(at + ivec2(1, 0))

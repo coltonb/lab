@@ -263,7 +263,7 @@ online("the shared world shows what others do, and resyncs", async ({ open, shot
   // Inspecting reads this page's copy of the shared world.
   await phone.locator("#inspect").click();
   await phone.mouse.click(60, 540);
-  await phone.locator("#readout", { hasText: "cell" }).waitFor();
+  await phone.locator("#bubble", { hasText: "Stone" }).waitFor();
   await shot(phone, "phone-online-inspect");
 });
 
@@ -419,42 +419,30 @@ test("inspecting says what is there", async ({ open, shot }) => {
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
   const inspect = phone.locator("#inspect");
-  const readout = phone.locator("#readout");
   const bubble = phone.locator("#bubble");
   const tap = async (x: number, y: number) => {
     await phone.mouse.click(x, y);
     await wait(400);
   };
-  // A drill on the ground, which fills its pan and stops.
+  // A drill just above the ground, with time to drill down to it.
   await phone.locator("#open-builder").click();
   await phone.locator("[data-pick=drill]").click();
   await tap(100, 460);
-  // For it to drill down to the ground.
   await wait(4000);
   await inspect.click();
   assert.equal(await inspect.getAttribute("aria-pressed"), "true");
   await tap(100, 460);
-  await readout.getByText("Drill mk I").waitFor();
+  await bubble.getByText("Drill mk I").waitFor();
   await shot(phone, "phone-inspect-drill");
   await tap(60, 540);
-  await readout.getByText("cells").waitFor();
+  await bubble.getByText("Stone").waitFor();
   await shot(phone, "phone-inspect-ground");
-  // A vein of ore, which the readout may cover without taking the touch.
+  // A vein of ore.
   await tap(347, 527);
-  await readout.getByText("ore left").waitFor();
+  await bubble.getByText("Copper deposit").waitFor();
   await shot(phone, "phone-inspect-vein");
   await tap(200, 150);
-  await readout.getByText("Air").waitFor();
-  await phone.locator("#open-menu").click();
-  await phone.locator("#readout-style").click();
-  await phone.locator("#menu [data-close]").click();
-  await tap(60, 540);
-  await bubble.getByText("cells").waitFor();
-  assert.equal(await readout.isVisible(), false);
-  await shot(phone, "phone-inspect-bubble");
-  await tap(347, 527);
-  await bubble.getByText("ore left").waitFor();
-  await shot(phone, "phone-inspect-bubble-vein");
+  await bubble.getByText("Air").waitFor();
   // Another tool puts it away.
   await phone.locator("#move").click();
   await wait(400);

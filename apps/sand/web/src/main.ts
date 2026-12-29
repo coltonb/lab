@@ -3,7 +3,7 @@ import init, { clean_name, Sandbox } from "./sand.js";
 
 import { disk, hammer, speckle } from "./cells.ts";
 import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
-import { drawIcon, hasIcon } from "./icons.ts";
+import { drawIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Inspector } from "./inspect.ts";
 import { Online } from "./online.ts";
@@ -144,7 +144,7 @@ async function main() {
 
   /** What stands for a thing to pick: in its menu, or small on the toolbar. */
   function swatch(material: string, small = false): Element {
-    if (hasIcon(material)) {
+    if (Sandbox.has_icon(material)) {
       const icon = document.createElement("canvas");
       icon.className = "icon";
       drawIcon(sandbox, canvas, icon, material, small);
@@ -154,7 +154,6 @@ async function main() {
     return speckle(material);
   }
 
-  const picks = document.querySelectorAll<HTMLButtonElement>("[data-pick]");
   const menus = document.querySelectorAll<HTMLButtonElement>("[data-menu]");
   /** What was last picked from each menu, by its dialog's id. */
   const picked = new Map<string, HTMLButtonElement>();
@@ -178,16 +177,15 @@ async function main() {
       openDialog(id);
       if (dialog.contains(brush)) showBrush();
     });
-    for (const button of dialog.querySelectorAll<HTMLButtonElement>("[data-pick]")) {
+    const picks = dialog.querySelectorAll<HTMLButtonElement>("[data-pick]");
+    for (const button of picks) {
       const cell = document.createElement("span");
       cell.className = "cell";
       cell.append(swatch(button.dataset["pick"] ?? ""));
       button.prepend(cell);
       button.addEventListener("click", () => {
         picked.set(id, button);
-        for (const other of picks) {
-          if (dialog.contains(other)) press(other, other === button);
-        }
+        for (const other of picks) press(other, other === button);
         // Its menu's button shows the colour.
         const cell = menu.querySelector<HTMLElement>(".cell");
         const material = button.dataset["pick"] ?? "";
@@ -259,10 +257,9 @@ async function main() {
   const step = 1000 / 60;
   let last = performance.now();
   let owed = 0;
-  const building = () =>
-    ["open-builder", "open-logistics", "open-pipes"].some((id) =>
-      pressed(element(id, HTMLButtonElement)),
-    );
+  // Every menu but the one to pour from.
+  const builders = [...menus].filter((menu) => menu.dataset["menu"] !== "picker");
+  const building = () => builders.some(pressed);
   const piping = () => pressed(element("open-pipes", HTMLButtonElement));
   /** Show what a drag would build, and build it once the finger lifts. */
   function drag() {

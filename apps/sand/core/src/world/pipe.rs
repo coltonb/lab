@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 
 use super::Material::{self, Intake, Outlet, Pipe};
-use super::{BLOCK, Kind, PIPEWORK, World};
+use super::{BLOCK, Kind, PIPEWORK, World, block_start};
 
 /// The most cells an intake moves in a tick.
 const RATE: usize = 2;
@@ -62,12 +62,6 @@ impl Material {
 }
 
 impl World {
-    /// The cell at a place in the grid, unless that is off it.
-    fn cell_at(&self, x: i32, y: i32) -> Option<usize> {
-        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
-        (x < self.width && y < self.height).then_some(y * self.width + x)
-    }
-
     /// The pipework a block is, going by its first cell on the grid, if any.
     fn made_of(&self, (x, y): Block) -> Option<Material> {
         if x + BLOCK <= 0 || y + BLOCK <= 0 {
@@ -77,7 +71,7 @@ impl World {
         self.cells[at].pipework
     }
 
-    /// The pipework blocks joined to one, which comes first.
+    /// The pipework blocks joined to one, which comes first, in the order found.
     fn joined(&self, from: Block) -> Vec<(Block, Material)> {
         let Some(material) = self.made_of(from) else {
             return Vec::new();
@@ -103,8 +97,6 @@ impl World {
     /// Every run of joined pipework on the grid, from the top down.
     #[must_use]
     pub fn pipelines(&self) -> Vec<Pipeline> {
-        // Where the first block starts, at or before the grid's edge.
-        let first = |anchor: i32| -anchor.rem_euclid(BLOCK);
         let (width, height) = (
             i32::try_from(self.width).unwrap_or_default(),
             i32::try_from(self.height).unwrap_or_default(),
@@ -112,8 +104,8 @@ impl World {
         let step = BLOCK.unsigned_abs() as usize;
         let mut seen = HashSet::new();
         let mut lines = Vec::new();
-        for y in (first(self.anchor.1)..height).step_by(step) {
-            for x in (first(self.anchor.0)..width).step_by(step) {
+        for y in (block_start(0, self.anchor.1)..height).step_by(step) {
+            for x in (block_start(0, self.anchor.0)..width).step_by(step) {
                 if seen.contains(&(x, y)) {
                     continue;
                 }
@@ -158,10 +150,7 @@ impl World {
             return;
         }
         self.wake(at);
-        let intake = (
-            x - (x + self.anchor.0).rem_euclid(BLOCK),
-            y - (y + self.anchor.1).rem_euclid(BLOCK),
-        );
+        let intake = (block_start(x, self.anchor.0), block_start(y, self.anchor.1));
         let mut liquid: Vec<usize> = self
             .reach(intake)
             .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)

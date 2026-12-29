@@ -7,6 +7,7 @@ use super::Material::{
     IronDeposit, IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
+use crate::wire::take;
 
 /// Ticks a drill waits once built.
 const SETTLING: u8 = 30;
@@ -197,11 +198,6 @@ impl Rig {
 
     /// What `encode_all` gave, taken off `bytes`.
     pub(super) fn decode_all(bytes: &mut &[u8]) -> Option<Vec<Self>> {
-        fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
-            let (first, rest) = bytes.split_first_chunk::<N>()?;
-            *bytes = rest;
-            Some(*first)
-        }
         (0..u32::from_le_bytes(take(bytes)?))
             .map(|_| {
                 let x = i32::from_le_bytes(take(bytes)?);
@@ -360,15 +356,19 @@ impl World {
             return false;
         };
         // One that is partly off the grid waits.
-        let Some(places) = rig
-            .cells(mark)
-            .map(|(x, y)| self.place_of(x, y))
-            .collect::<Option<Vec<_>>>()
-        else {
+        if !rig.cells(mark).all(|(x, y)| self.place_of(x, y).is_some()) {
             return true;
-        };
+        }
         // Taking down any of it takes all of it.
-        if places.iter().any(|&at| self.cells[at].material != rig.mark) {
+        let whole = rig
+            .cells(mark)
+            .filter_map(|(x, y)| self.place_of(x, y))
+            .all(|at| self.cells[at].material == rig.mark);
+        if !whole {
+            let places: Vec<usize> = rig
+                .cells(mark)
+                .filter_map(|(x, y)| self.place_of(x, y))
+                .collect();
             for at in places {
                 if self.cells[at].material == rig.mark {
                     self.fill(at, Empty);

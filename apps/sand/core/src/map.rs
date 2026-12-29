@@ -10,6 +10,19 @@ const _: () = assert!(CHUNK == 32);
 
 /// The world that players share, in chunks.
 pub const SHARED: (u16, u16) = (64, 32);
+/// The same, in cells.
+pub const SHARED_CELLS: (u16, u16) = (SHARED.0 * 32, SHARED.1 * 32);
+
+/// The chunks of the shared world, counted along each row.
+pub(crate) fn places() -> impl Iterator<Item = (u16, u16)> {
+    (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
+}
+
+/// A world of the shared one's size, with nothing in it.
+#[must_use]
+pub fn empty_shared() -> World {
+    World::new(SHARED_CELLS.0.into(), SHARED_CELLS.1.into())
+}
 
 pub struct Map {
     pub world: World,
@@ -142,13 +155,10 @@ fn empty((across, down): (i32, i32)) -> World {
 /// middle, and edges like walls.
 #[must_use]
 pub fn shared() -> World {
-    let (across, down) = (usize::from(SHARED.0), usize::from(SHARED.1));
-    let mut world = World::new(across * CHUNK, down * CHUNK);
-    for row in 0..SHARED.1 {
-        for column in 0..SHARED.0 {
-            let place = (i32::from(column), i32::from(row) - i32::from(SHARED.1) / 2);
-            world.put(column.into(), row.into(), &terrain(place), false);
-        }
+    let mut world = empty_shared();
+    for (column, row) in places() {
+        let place = (i32::from(column), i32::from(row) - i32::from(SHARED.1) / 2);
+        world.put(column.into(), row.into(), &terrain(place), false);
     }
     world
 }
@@ -190,8 +200,9 @@ const ORES: [(Material, u32); 3] = [
 /// How high the noise has to be for a vein: the higher, the fewer and smaller.
 const VEIN: i32 = 210;
 
-fn material_at(x: i32, y: i32) -> Material {
-    let depth = y - ground(x);
+/// What is at a place, where `surface` is the ground's row in that column.
+fn material_at(x: i32, y: i32, surface: i32) -> Material {
+    let depth = y - surface;
     if depth < 0 {
         Material::Empty
     } else if depth < 10 + noise(x, y, 16, 3) / 32 {
@@ -212,15 +223,15 @@ fn material_at(x: i32, y: i32) -> Material {
 }
 
 fn terrain((column, row): (i32, i32)) -> Chunk {
-    Chunk::generate(|x, y| {
-        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
+    let left = column.wrapping_mul(SIDE);
+    let surface: [i32; CHUNK] =
+        std::array::from_fn(|x| ground(left.wrapping_add(i32::try_from(x).unwrap_or_default())));
+    Chunk::generate(|at, y| {
+        let (Ok(x), Ok(y)) = (i32::try_from(at), i32::try_from(y)) else {
             return (Material::Empty, 0, 0);
         };
-        let (x, y) = (
-            column.wrapping_mul(SIDE).wrapping_add(x),
-            row.wrapping_mul(SIDE).wrapping_add(y),
-        );
-        let material = material_at(x, y);
+        let (x, y) = (left.wrapping_add(x), row.wrapping_mul(SIDE).wrapping_add(y));
+        let material = material_at(x, y, surface[at]);
         let life = if ORES.iter().any(|&(ore, _)| ore == material) {
             richness(hash(x, y, 8))
         } else {

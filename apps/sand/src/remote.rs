@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 
-use sand_core::map::SHARED;
+use sand_core::map::{SHARED, SHARED_CELLS, empty_shared};
 use sand_core::protocol::{
     MAX_RADIUS, Player, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_players,
     decode_update, digest, load_snapshot, version_of,
@@ -63,7 +63,7 @@ pub struct Remote {
 /// A world of the shared one's size, with each cell's grain from its place, to
 /// move with it from then on.
 fn blank() -> World {
-    let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
+    let mut world = empty_shared();
     for row in 0..usize::from(SHARED.1) {
         for column in 0..usize::from(SHARED.0) {
             let chunk = Chunk::generate(|x, y| {
@@ -78,6 +78,12 @@ fn blank() -> World {
 }
 
 impl Remote {
+    /// The cell of the world at a cell of the view.
+    fn cell(&self, (x, y): (i32, i32)) -> Option<(u16, u16)> {
+        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
+        at(self.camera.0, x).zip(at(self.camera.1, y))
+    }
+
     /// A view of `size`, around where everyone starts.
     pub fn new(size: (u16, u16)) -> Self {
         let mut remote = Self {
@@ -176,14 +182,13 @@ impl Place for Remote {
 
     /// Stays in the world.
     fn pan(&mut self, dx: i32, dy: i32) {
-        let moved = |from: u16, by: i32, chunks: u16, view: u16| {
-            let side = u16::try_from(CHUNK).unwrap_or_default();
-            let limit = i32::from(chunks * side - view);
+        let moved = |from: u16, by: i32, cells: u16, view: u16| {
+            let limit = i32::from(cells - view);
             u16::try_from(i32::from(from).saturating_add(by).clamp(0, limit)).unwrap_or_default()
         };
         self.camera = (
-            moved(self.camera.0, dx, SHARED.0, self.size.0),
-            moved(self.camera.1, dy, SHARED.1, self.size.1),
+            moved(self.camera.0, dx, SHARED_CELLS.0, self.size.0),
+            moved(self.camera.1, dy, SHARED_CELLS.1, self.size.1),
         );
     }
 
@@ -195,9 +200,7 @@ impl Place for Remote {
         radius: u8,
         material: Material,
     ) -> Option<Vec<u8>> {
-        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
-        let cell = |(x, y): (i32, i32)| at(self.camera.0, x).zip(at(self.camera.1, y));
-        let ((x, y), (to_x, to_y)) = cell(from).zip(cell(to))?;
+        let ((x, y), (to_x, to_y)) = self.cell(from).zip(self.cell(to))?;
         let radius = radius.min(MAX_RADIUS);
         Some(
             Request::Paint {
@@ -213,9 +216,7 @@ impl Place for Remote {
     }
 
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>> {
-        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
-        let cell = |(x, y): (i32, i32)| at(self.camera.0, x).zip(at(self.camera.1, y));
-        let ((x, y), (to_x, to_y)) = cell(from).zip(cell(to))?;
+        let ((x, y), (to_x, to_y)) = self.cell(from).zip(self.cell(to))?;
         Some(
             Request::Build {
                 x,

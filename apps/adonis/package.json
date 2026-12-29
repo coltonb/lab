@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "start": "node dist/index.js",
     "check": "tsc --project tsconfig.test.json",
     "test": "node --test test/*.test.ts"
   },
@@ -15,8 +14,5 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:"
-  },
-  "engines": {
-    "node": ">=24"
   }
 }

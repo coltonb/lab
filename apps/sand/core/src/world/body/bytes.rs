@@ -6,12 +6,14 @@ use std::collections::BTreeMap;
 
 use rapier2d::prelude::{Rotation, Vector};
 
-use super::{Body, Kind};
+use super::Body;
+use crate::wire::take;
 
 pub(super) fn encode(bodies: &[Body], out: &mut Vec<u8>) {
     push_count(out, bodies.len());
     for body in bodies {
-        out.extend([body.kind as u8, body.setting, body.still]);
+        // The first byte is what kind of body it is, and there is only glass.
+        out.extend([0, body.setting, body.still]);
         for number in body.motion() {
             out.extend(number.to_le_bytes());
         }
@@ -45,7 +47,9 @@ pub(super) fn decode(bytes: &mut &[u8], places: usize) -> Option<Vec<Body>> {
 
 fn body(bytes: &mut &[u8], places: usize) -> Option<Body> {
     let [kind, setting, still] = take(bytes)?;
-    let kind = (kind == Kind::Glass as u8).then_some(Kind::Glass)?;
+    if kind != 0 {
+        return None;
+    }
     let [x, y, re, im, vx, vy, spin, was_x, was_y, was_turn] = {
         let mut numbers = [0.0; 10];
         for slot in &mut numbers {
@@ -76,7 +80,6 @@ fn body(bytes: &mut &[u8], places: usize) -> Option<Body> {
     }
     let reach = Body::reach_of(&cells);
     Some(Body {
-        kind,
         cells,
         at: Vector::new(x, y),
         turn: Rotation::from_cos_sin_unchecked(re, im),
@@ -94,12 +97,6 @@ fn body(bytes: &mut &[u8], places: usize) -> Option<Body> {
 /// A count or a place. A grid has far fewer than a `u32` counts.
 fn push_count(out: &mut Vec<u8>, count: usize) {
     out.extend(u32::try_from(count).unwrap_or_default().to_le_bytes());
-}
-
-fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
-    let (first, rest) = bytes.split_first_chunk::<N>()?;
-    *bytes = rest;
-    Some(*first)
 }
 
 fn count(bytes: &mut &[u8]) -> Option<usize> {

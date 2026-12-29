@@ -78,7 +78,7 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
         Material::DrillMk2 => Some(&DRILL_MK2),
         _ => None,
     };
-    let tiled = crate::art::MACHINES.contains(&machine)
+    let tiled = crate::art::row(machine).is_some()
         && !matches!(machine, Material::HopperLeft | Material::HopperRight);
     if drawing.is_none() && !tiled {
         return None;
@@ -162,6 +162,7 @@ mod tests {
         let side = usize::try_from(SIDE).unwrap();
         let tiled = crate::art::MACHINES
             .into_iter()
+            .map(|(machine, _)| machine)
             .filter(|m| !matches!(m, Material::HopperLeft | Material::HopperRight));
         for machine in tiled.chain([Material::Drill, Material::DrillMk2]) {
             assert_eq!(scene(machine).unwrap().len(), side * side * 4);

@@ -533,50 +533,44 @@ test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
 });
 
 test("pipes run behind what is in front of them", async ({ open, shot }) => {
-  // Many strokes, each of which waits for frames.
   test.slow();
   const phone = await open("phone");
   await playSeeded(phone);
-  const drag = async (x: number, y: number, to: number, down: number) => {
+  // Only as long as it takes to be seen, as every frame is slow to draw here.
+  const drag = async (x: number, y: number, to: number, down: number, pour = false) => {
     await phone.mouse.move(x, y);
     await phone.mouse.down();
-    await phone.mouse.move(to, down, { steps: 5 });
-    await hold(phone);
+    await phone.mouse.move(to, down);
+    if (pour) await hold(phone);
+    else await phone.evaluate(() => new Promise(requestAnimationFrame));
     await phone.mouse.up();
-    await hold(phone);
   };
   const take = async (menu: string, pick: string) => {
     await phone.locator(`#open-${menu}`).click();
-    if (!(await phone.locator(`#${menu}`).isVisible())) {
-      await phone.locator(`#open-${menu}`).click();
-    }
     await phone.locator(`[data-pick=${pick}]`).click();
   };
-  // Three tanks, with a pipe through them all and another above.
+  // A pipe through two tanks, with an intake in the one.
   await take("builder", "wall");
-  await drag(30, 420, 360, 420);
-  for (const x of [30, 140, 250, 360]) await drag(x, 300, x, 420);
+  await drag(60, 330, 330, 330);
+  for (const x of [60, 195, 330]) await drag(x, 240, x, 330);
   await take("pipes", "pipe");
-  await drag(30, 380, 360, 380);
-  await drag(60, 220, 330, 220);
+  await drag(30, 300, 360, 300);
   await take("pipes", "intake");
-  await drag(60, 380, 60, 380);
-  await take("pipes", "outlet");
-  await drag(330, 220, 330, 220);
-  // Lifts go in front of pipes too.
+  await drag(90, 300, 90, 300);
+  await take("picker", "water");
+  await drag(100, 270, 160, 270, true);
+  await take("picker", "sand");
+  await drag(235, 270, 295, 270, true);
+  // Another run of pipe, with a lift in front of it.
   await take("logistics", "lift");
-  await drag(195, 180, 195, 260);
-  for (const [material, x] of [
-    ["water", 85],
-    ["oil", 195],
-    ["sand", 305],
-  ] as const) {
-    await take("picker", material);
-    for (let pour = 0; pour < 3; pour++) await drag(x - 30, 340, x + 30, 340);
-  }
-  await wait(1500);
+  await drag(195, 120, 195, 180);
+  // A menu opens by itself only until something is picked from it.
+  await phone.locator("#open-pipes").click();
+  await phone.locator("#open-pipes").click();
+  await phone.locator("[data-pick=pipe]").click();
+  await drag(60, 150, 330, 150);
+  await phone.locator("#move").click();
   await shot(phone, "phone-pipes-behind");
   await phone.locator("#open-pipes").click();
-  await hold(phone);
   await shot(phone, "phone-pipes-overlay");
 });

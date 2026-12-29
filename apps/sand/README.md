@@ -8,7 +8,8 @@ it is TypeScript:
   spreads heat, then lets cells react and move, but only in chunks where
   something is happening. It also works the machines: walls, lifts, hoppers and
   belts, each made of blocks on one grid over the whole world. A drag
-  lays a line of them, or takes down a rectangle. They only go where there is
+  lays a line of them, or takes down a rectangle. A belt runs the way it was
+  dragged, and turns round a belt it is dragged over. They only go where there is
   nothing that stands still, apart from pipework. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
   the screen on. A brush that moves pours along the line it took since the last

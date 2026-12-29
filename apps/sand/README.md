@@ -23,8 +23,9 @@ it is TypeScript:
   with a velocity
   speeds up under gravity, flies, and splashes, scatters or bounces where it
   comes down, each material in its own way, as its row in `world.rs` says. A
-  lift tosses what reaches its top a little way, to the side it is headed. A hopper is a lift that throws
-  it aslant instead, to the left or the right. A belt carries the whole pile on it, but of
+  lift takes grains up, and tosses what reaches its top a little way, to the
+  side it is headed. A hopper is a lift that throws it aslant instead, to the
+  left or the right. To a liquid neither is there. A belt carries the whole pile on it, but of
   a liquid only the bottom, and throws it off the end. Velocities are whole
   numbers, so every copy of a world gets the same.
 - [`core/src/world/body.rs`](core/src/world/body.rs) keeps rigid bodies, which
@@ -34,6 +35,12 @@ it is TypeScript:
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
   of glass and grains. Belts don't carry bodies and lifts don't hold them.
+- [`core/src/world/pipe.rs`](core/src/world/pipe.rs) works the pipes. An intake
+  moves the liquid that touches it to an empty place next to an outlet that pipe
+  joins it to, at any distance and height. Nothing holds anything on the way, so
+  an intake only takes what there is room for. A bare end of pipe is closed. An
+  intake or an outlet built on a pipe takes its place. All three have a menu of
+  their own, with a deconstruction that takes only them.
 - [`core/src/world/drill.rs`](core/src/world/drill.rs) works the drills, which
   are built like other machines, and send a drill string straight down. What the
   end cuts comes up into the pan on top, for lifts to take away, and they wait

@@ -14,6 +14,7 @@ pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
         material,
         Material::Deconstruct
             | Material::DeconstructLogistics
+            | Material::DeconstructPipes
             | Material::Drill
             | Material::DrillMk2
     ) {

@@ -12,6 +12,9 @@ const MACHINES = [
   "drain",
   "water-spout",
   "sand-spout",
+  "pipe",
+  "intake",
+  "outlet",
   "drill",
   "drill-mk2",
 ];

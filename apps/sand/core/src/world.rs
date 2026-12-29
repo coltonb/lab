@@ -4,6 +4,7 @@
 mod body;
 mod drill;
 mod motion;
+mod pipe;
 
 use std::ops::Range;
 
@@ -80,7 +81,7 @@ pub enum Material {
     BeltLeft = 18,
     BeltRight = 19,
     /// Never in a cell either: it takes entities down, which is every machine
-    /// but the logistics.
+    /// but the logistics and the pipes.
     Deconstruct = 20,
     /// Never in a cell, like `Lift`: a lift that throws what leaves its top.
     HopperLeft = 21,
@@ -109,15 +110,24 @@ pub enum Material {
     Coal = 36,
     /// A wider, faster and deeper `Drill`.
     DrillMk2 = 37,
-    /// Takes down the lifts and belts, and leaves the entities be.
+    /// Takes down the lifts and belts, and leaves the rest be.
     DeconstructLogistics = 38,
+    /// Carries liquid from an intake to an outlet.
+    Pipe = 39,
+    /// Takes liquid into the pipes.
+    Intake = 40,
+    /// Lets it out again.
+    Outlet = 41,
+    /// Takes down the pipes, intakes and outlets.
+    DeconstructPipes = 42,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
-    DeconstructLogistics, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft,
-    HopperRight, Ice, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand,
-    SandSpout, Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
+    DeconstructLogistics, DeconstructPipes, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater,
+    HopperLeft, HopperRight, Ice, Intake, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Outlet,
+    Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone, Wall, Water,
+    WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -146,7 +156,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 39;
+const COUNT: usize = 43;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -602,6 +612,46 @@ const TABLE: [Properties; COUNT] = [
         colour: [220, 60, 60],
         motion: UNMOVING,
     },
+    Properties {
+        material: Pipe,
+        name: Some("pipe"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [214, 166, 100],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: Intake,
+        name: Some("intake"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [190, 140, 82],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: Outlet,
+        name: Some("outlet"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [236, 200, 110],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: DeconstructPipes,
+        name: Some("deconstruct-pipes"),
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [220, 60, 60],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -679,7 +729,7 @@ impl Material {
     }
 
     fn is_deconstruction(self) -> bool {
-        matches!(self, Deconstruct | DeconstructLogistics)
+        matches!(self, Deconstruct | DeconstructLogistics | DeconstructPipes)
     }
 
     /// What moves material about, as opposed to the entities that stand and work.
@@ -704,6 +754,9 @@ impl Material {
                 | Drain
                 | WaterSpout
                 | SandSpout
+                | Pipe
+                | Intake
+                | Outlet
                 | Drill
                 | DrillMk2
         )
@@ -743,6 +796,12 @@ struct Cell {
 }
 
 impl Cell {
+    /// Whether it is a grain in a lift or a hopper, which only goes up. Liquids
+    /// and gases pass through as if there were none.
+    fn lifted(self) -> bool {
+        self.within != Within::Nothing && self.material.kind() == Kind::Grain
+    }
+
     /// The material, and what it is in: what there is to see.
     fn shown(self) -> u8 {
         self.material as u8 | self.within.code()
@@ -1348,7 +1407,8 @@ impl World {
 
     /// Put a machine in place of the block that a cell is in, or with a
     /// deconstruction take away what machines are there: `Deconstruct` the
-    /// entities, `DeconstructLogistics` the lifts and belts. A lift or a hopper
+    /// entities, `DeconstructLogistics` the lifts and belts, `DeconstructPipes` the
+    /// pipes, intakes and outlets. A lift or a hopper
     /// keeps what is loose, to lift it. Building what is there already changes
     /// nothing.
     ///
@@ -1373,7 +1433,9 @@ impl World {
         // Nothing is built into what stands still, only into what is loose.
         let taken = |at: usize| {
             let there = self.cells[at].material;
-            there != what && there.kind() == Kind::Solid
+            // An intake or an outlet goes onto a run of pipe.
+            let fitted = what.is_fitting() && there.is_pipework();
+            there != what && !fitted && there.kind() == Kind::Solid
         };
         if !what.is_deconstruction() && self.block(x, y).any(taken) {
             return;
@@ -1382,9 +1444,13 @@ impl World {
             let cell = self.cells[at];
             let new = match what {
                 Deconstruct => {
-                    (cell.material.is_machine() && !cell.material.is_belt()).then_some(Empty)
+                    let material = cell.material;
+                    let entity =
+                        material.is_machine() && !material.is_belt() && !material.is_pipework();
+                    entity.then_some(Empty)
                 }
                 DeconstructLogistics => cell.material.is_belt().then_some(Empty),
+                DeconstructPipes => cell.material.is_pipework().then_some(Empty),
                 _ if within != Within::Nothing => None,
                 _ => (cell.material != what).then_some(what),
             };
@@ -1393,8 +1459,8 @@ impl World {
                 self.set(at, new);
                 self.heat[at] = new.starts_at();
             }
-            // Taking entities down leaves the lifts, which are not in a cell's material.
-            let within = if what == Deconstruct {
+            // Only the logistics take down the lifts, which are not in a cell's material.
+            let within = if matches!(what, Deconstruct | DeconstructPipes) {
                 cell.within
             } else {
                 within
@@ -1613,6 +1679,7 @@ impl World {
             Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
+            Intake => self.draw_in(at),
             WaterSpout => self.pour_from(at, Water),
             SandSpout => self.pour_from(at, Sand),
             Plant => {
@@ -1705,7 +1772,7 @@ impl World {
         }
         let cell = self.cells[at];
         let loose = matches!(cell.material.kind(), Kind::Grain | Kind::Liquid);
-        if !loose || cell.material == Powder || cell.within != Within::Nothing {
+        if !loose || cell.material == Powder || cell.lifted() {
             return;
         }
         let kick = |speed: i8, way: isize| {
@@ -1957,6 +2024,10 @@ mod tests {
             Material::Coal,
             Material::DrillMk2,
             Material::DeconstructLogistics,
+            Material::Pipe,
+            Material::Intake,
+            Material::Outlet,
+            Material::DeconstructPipes,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -2159,6 +2230,26 @@ mod tests {
     }
 
     #[test]
+    fn pipes_have_a_deconstruction_of_their_own() {
+        let mut world = World::new(40, 20);
+        world.build((2, 2), (2, 2), Material::Lift);
+        world.build((12, 2), (12, 2), Material::BeltLeft);
+        world.build((22, 2), (22, 2), Material::Pipe);
+        world.build((32, 2), (32, 2), Material::Intake);
+        world.build((0, 0), (39, 19), Material::Deconstruct);
+        world.build((0, 0), (39, 19), Material::DeconstructLogistics);
+        assert_eq!(count(&world, Material::Pipe), 25);
+        assert_eq!(count(&world, Material::Intake), 25);
+        world.build((2, 12), (2, 12), Material::Lift);
+        world.build((12, 12), (12, 12), Material::BeltLeft);
+        world.build((0, 0), (39, 19), Material::DeconstructPipes);
+        assert_eq!(count(&world, Material::Pipe), 0);
+        assert_eq!(count(&world, Material::Intake), 0);
+        assert_eq!(count(&world, Material::BeltLeft), 25);
+        assert!(world.cells.iter().any(|c| c.within == Within::Lift));
+    }
+
+    #[test]
     fn building_from_one_cell_to_another_fills_the_blocks_between() {
         let mut world = World::new(40, 20);
         world.build((22, 2), (3, 2), Wall);
@@ -2198,21 +2289,6 @@ mod tests {
                 .count(),
             100
         );
-    }
-
-    #[test]
-    fn a_lift_draws_water_in_from_beside_it() {
-        let mut world = World::new(30, 20);
-        world.paint(10, 17, 0, Material::Lift);
-        world.paint(10, 12, 0, Material::Lift);
-        for x in 15..20 {
-            world.set(19 * 30 + x, Water);
-        }
-        for _ in 0..60 {
-            world.step();
-        }
-        assert_eq!(count(&world, Water), 5);
-        assert!((0..19).any(|y| (0..30).any(|x| at(&world, x, y) == Water)));
     }
 
     #[test]

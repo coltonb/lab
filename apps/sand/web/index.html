@@ -67,6 +67,18 @@
           <span class="cell"></span>
         </button>
         <button
+          id="open-pipes"
+          type="button"
+          data-menu="pipes"
+          aria-label="Pipes"
+          aria-pressed="false"
+        >
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path d="M0 1h6v3h-6zM3 4h3v4h-3zM6 5h3v3h-3zM0 0h1v5h-1zM8 4h1v5h-1z" />
+          </svg>
+          <span class="cell"></span>
+        </button>
+        <button
           id="open-builder"
           type="button"
           data-menu="builder"
@@ -159,6 +171,15 @@
         <button type="button" data-pick="belt-left">◀ Belt</button>
         <button type="button" data-pick="belt-right">Belt ▶</button>
         <button type="button" data-pick="deconstruct-logistics">Deconstruct</button>
+      </div>
+    </dialog>
+
+    <dialog id="pipes" class="panel" aria-label="Pipes">
+      <div class="materials" tabindex="-1" autofocus>
+        <button type="button" data-pick="pipe">Pipe</button>
+        <button type="button" data-pick="intake">Intake</button>
+        <button type="button" data-pick="outlet">Outlet</button>
+        <button type="button" data-pick="deconstruct-pipes">Deconstruct</button>
       </div>
     </dialog>
 

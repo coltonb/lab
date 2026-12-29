@@ -86,6 +86,10 @@ test("the tools and menus work offline", async ({ open, shot }) => {
   await logistics.click();
   assert.equal(await phone.locator("#logistics").isVisible(), false);
   assert.equal(await logistics.getAttribute("aria-label"), "Logistics: ◀ Belt");
+  // Pipes have a menu of their own too.
+  await phone.locator("#open-pipes").click();
+  await shot(phone, "phone-pipes");
+  await phone.locator("[data-pick=pipe]").click();
   await builder.click();
   await phone.locator("[data-pick=wall]").click();
   // A drag shows the line it would build, and builds it when let go.

@@ -162,6 +162,49 @@ const SAND_SPOUT: Tile = Tile {
     right: ".....",
 };
 
+/// A brass tube. The shader draws it round what it joins, so this is only what
+/// a drag shows.
+const PIPE: Tile = Tile {
+    colours: &[
+        (b'k', [70, 46, 34]),
+        (b'y', [236, 200, 110]),
+        (b'H', [214, 166, 100]),
+        (b'h', [146, 100, 58]),
+    ],
+    face: ["kkkkk", "yyyyy", "HHHHH", "hhhhh", "kkkkk"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// Brass bars between timber rails, for liquid to go in through.
+const INTAKE: Tile = Tile {
+    colours: &[
+        (b'r', [190, 140, 82]),
+        (b'R', [130, 90, 54]),
+        (b'y', [236, 200, 110]),
+        (b'b', [34, 26, 24]),
+    ],
+    face: ["rrrrr", "bybyb", "bybyb", "bybyb", "RRRRR"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
+/// A brass mouth, open and dark, with a drop in it.
+const OUTLET: Tile = Tile {
+    colours: &[
+        (b'y', [236, 200, 110]),
+        (b'u', [90, 66, 30]),
+        (b'k', [6, 4, 10]),
+        (b'w', [90, 170, 255]),
+    ],
+    face: ["yyyyy", "ykkku", "ykwku", "ykkku", "yuuuu"],
+    moves: (0, 0),
+    left: ".....",
+    right: ".....",
+};
+
 /// The drills aren't tiles, being one shape each: the colours of mk I's parts
 /// and then mk II's, timber and iron with brass, in the parts' order.
 pub const DRILLS: [[u8; 3]; 8] = [
@@ -177,7 +220,7 @@ pub const DRILLS: [[u8; 3]; 8] = [
 ];
 
 /// The machines in the atlas, a row of tiles each, in the shader's order.
-pub const MACHINES: [Material; 11] = [
+pub const MACHINES: [Material; 14] = [
     Material::Wall,
     Material::Lift,
     Material::BeltLeft,
@@ -189,9 +232,12 @@ pub const MACHINES: [Material; 11] = [
     Material::Drain,
     Material::WaterSpout,
     Material::SandSpout,
+    Material::Pipe,
+    Material::Intake,
+    Material::Outlet,
 ];
 
-const TILES: [&Tile; 11] = [
+const TILES: [&Tile; 14] = [
     &WALL,
     &LIFT,
     &BELT_LEFT,
@@ -203,6 +249,9 @@ const TILES: [&Tile; 11] = [
     &DRAIN,
     &WATER_SPOUT,
     &SAND_SPOUT,
+    &PIPE,
+    &INTAKE,
+    &OUTLET,
 ];
 
 impl Tile {

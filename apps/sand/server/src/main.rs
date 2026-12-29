@@ -439,7 +439,10 @@ fn allowed(game: &Game, view: Option<View>, x: u16, y: u16, material: Material) 
     view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
         && (matches!(
             material,
-            Material::Empty | Material::Deconstruct | Material::DeconstructLogistics
+            Material::Empty
+                | Material::Deconstruct
+                | Material::DeconstructLogistics
+                | Material::DeconstructPipes
         ) || game.load <= BUSY)
 }
 

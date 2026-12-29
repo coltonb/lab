@@ -3,6 +3,7 @@
 
 mod art;
 mod icon;
+mod inspect;
 mod place;
 mod plan;
 mod remote;
@@ -12,6 +13,7 @@ mod solo;
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 use web_sys::HtmlCanvasElement;
 
+use inspect::Inspected;
 use place::Place;
 use remote::Remote;
 use sand_core::protocol::MAX_VIEW;
@@ -29,6 +31,7 @@ pub struct Sandbox {
     cells: Vec<u8>,
     /// The building being dragged out, to show.
     plan: Option<(plan::Area, Material)>,
+    inspected: Option<Inspected>,
 }
 
 /// Another player of the shared world, to mark where they look.
@@ -37,6 +40,16 @@ pub struct Other {
     pub id: u32,
     pub name: String,
     /// The cell of the view in the middle of theirs, which may be outside it.
+    pub x: i32,
+    pub y: i32,
+}
+
+/// What to say of what is being looked into.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Reading {
+    /// The first line is its name.
+    pub lines: Vec<String>,
+    /// The cell of the view it was found at, which may be outside it.
     pub x: i32,
     pub y: i32,
 }
@@ -97,6 +110,7 @@ impl Sandbox {
             size,
             cells: cells_for(size),
             plan: None,
+            inspected: None,
         })
     }
 
@@ -116,6 +130,7 @@ impl Sandbox {
 
     /// Show the shared world. Once connected, send the server `look`.
     pub fn join(&mut self) {
+        self.inspected = None;
         self.remote = Some(Remote::new(self.size));
     }
 
@@ -154,6 +169,7 @@ impl Sandbox {
 
     /// Go back to this page's own world.
     pub fn leave(&mut self) {
+        self.inspected = None;
         self.remote = None;
     }
 
@@ -236,6 +252,37 @@ impl Sandbox {
         self.plan = None;
     }
 
+    /// Look into what is at a cell of the view.
+    pub fn inspect(&mut self, x: i32, y: i32) {
+        let place = self.place();
+        let corner = place.corner();
+        let at = (corner.0 + x, corner.1 + y);
+        self.inspected = place
+            .world()
+            .and_then(|(world, _)| Inspected::new(world, at));
+    }
+
+    pub fn uninspect(&mut self) {
+        self.inspected = None;
+    }
+
+    /// What is to be said of what `inspect` found, as it is now, to ask a few
+    /// times a second. Nothing once it is gone.
+    pub fn reading(&mut self) -> Option<Reading> {
+        let mut inspected = self.inspected.take()?;
+        let place = self.place();
+        let (world, endless) = place.world()?;
+        let corner = place.corner();
+        let group = inspected.read(world, endless, corner, self.size)?;
+        let (x, y) = inspected.at();
+        self.inspected = Some(inspected);
+        Some(Reading {
+            lines: inspect::lines(&group),
+            x: x - corner.0,
+            y: y - corner.1,
+        })
+    }
+
     /// Build along a drag from one cell of the view to another, or take down
     /// what is in the rectangle between them. A lift gets a hopper on top. When
     /// joined, returns the message asking the server to, and `outbox` has any
@@ -274,6 +321,7 @@ impl Sandbox {
 
     /// Start this page's own world again.
     pub fn reset(&mut self) {
+        self.inspected = None;
         self.solo.reset();
     }
 
@@ -325,6 +373,9 @@ impl Sandbox {
         let place = self.place();
         place.pixels(&mut cells);
         let (corner, ticks) = (place.corner(), place.ticks());
+        if let Some(inspected) = &self.inspected {
+            inspected.mark(&mut cells, corner, self.size);
+        }
         self.cells = cells;
         self.screen
             .draw(&self.cells, corner, ticks, heat, grid, self.plan)

@@ -5,7 +5,8 @@ precision highp float;
 precision highp int;
 precision highp usampler2D;
 
-// One texel a cell: material (plus 128 in a lift, 64 or 192 in a hopper), shade, and temperature plus 1000 in two bytes.
+// One texel a cell: material (plus 128 in a lift, 64 or 192 in a hopper), shade, and temperature plus 1000 in two bytes,
+// whose top bit marks what is being inspected.
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
 // The colours of the drills' parts, four for each mark.
@@ -30,7 +31,7 @@ uvec4 cell(ivec2 at) {
 }
 
 float temperature(uvec4 c) {
-    return float(c.b * 256u + c.a) - 1000.0;
+    return float((c.b & 127u) * 256u + c.a) - 1000.0;
 }
 
 // The row of tiles in `art` for a machine, or -1.
@@ -116,6 +117,20 @@ vec3 piped(ivec2 at, ivec2 in_block) {
     return palette[PIPE];
 }
 
+bool marked(ivec2 at) {
+    return (cell(at).b & 128u) != 0u;
+}
+
+// A marked colour: a gold rim round all that is marked, and a little light on it.
+vec3 pointed(ivec2 at, vec3 base) {
+    if (!marked(at)) {
+        return base;
+    }
+    bool rim = !marked(at - ivec2(1, 0)) || !marked(at + ivec2(1, 0))
+        || !marked(at - ivec2(0, 1)) || !marked(at + ivec2(0, 1));
+    return rim ? vec3(1.0, 0.84, 0.3) : mix(base, vec3(1.0), 0.18);
+}
+
 void main() {
     ivec2 size = textureSize(cells, 0);
     // The first row of the texture is the top of the view.
@@ -125,7 +140,8 @@ void main() {
         float t = temperature(here);
         float hot = sqrt(max(t - 20.0, 0.0)) * 22.0;
         float cold = max(20.0 - t, 0.0) * 5.0;
-        colour = vec4(vec3(20.0 + hot, hot - 235.0, 30.0 + cold + max(hot - 510.0, 0.0)) / 255.0, 1.0);
+        vec3 heat = vec3(20.0 + hot, hot - 235.0, 30.0 + cold + max(hot - 510.0, 0.0)) / 255.0;
+        colour = vec4(pointed(at, heat), 1.0);
         return;
     }
     uint material = here.r & 63u;
@@ -179,5 +195,5 @@ void main() {
             ? mix(lit, texelFetch(art, ivec2(ticks * BLOCK + in_block.x, tile(planned) * BLOCK + in_block.y), 0).rgb, 0.7) + 0.08
             : mix(lit, palette[planned], 0.6);
     }
-    colour = vec4(lit, 1.0);
+    colour = vec4(pointed(at, lit), 1.0);
 }

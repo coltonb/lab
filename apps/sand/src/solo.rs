@@ -1,7 +1,7 @@
 //! This page's own world, which is endless.
 
 use sand_core::map::Map;
-use sand_core::world::{CHUNK, Material};
+use sand_core::world::{CHUNK, Material, World};
 
 use crate::place::Place;
 
@@ -85,6 +85,10 @@ impl Place for Solo {
         let (x, y) = self.map.camera();
         let chunks = self.map.world.width() * self.map.world.height() / (CHUNK * CHUNK);
         format!("at {x}, {y}\nchunks {}/{chunks}", self.map.world.awake())
+    }
+
+    fn world(&self) -> Option<(&World, bool)> {
+        Some((&self.map.world, true))
     }
 
     fn pixels(&self, pixels: &mut [u8]) {

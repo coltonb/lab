@@ -6,7 +6,7 @@ use super::Material::{
     self, Coal, CoalDeposit, CopperDeposit, CopperOre, Drill, DrillMk2, Empty, Glass, Ice,
     IronDeposit, IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
 };
-use super::{BLOCK, Kind as Form, ROOM, Within, World};
+use super::{BLOCK, DrillReading, Kind as Form, ROOM, Within, World};
 
 /// Ticks a drill waits once built.
 const SETTLING: u8 = 30;
@@ -159,6 +159,34 @@ impl Mark {
 pub fn richness(random: u32) -> u8 {
     // At most 50.
     10 + u8::try_from(random % 41).unwrap_or_default()
+}
+
+/// What a drill is doing, or why it isn't.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrillState {
+    Drilling,
+    /// Its pan has no room for what would come up.
+    Full,
+    /// Something under the string that it can't cut, or a rigid body.
+    Stuck(Material),
+    /// As deep as it goes.
+    Done,
+    /// Its cells aren't all on the grid.
+    Away,
+}
+
+/// What a drill does next.
+enum Next {
+    /// Bring up what is at `from` into one of the places `free` in the pan.
+    Cut {
+        from: usize,
+        product: Material,
+        pace: u8,
+        free: Vec<usize>,
+    },
+    /// Move the string down into these.
+    Advance(Vec<usize>),
+    Wait(DrillState),
 }
 
 /// What a drill keeps besides its cells.
@@ -367,54 +395,125 @@ impl World {
         true
     }
 
-    /// Bring up one cell from below the string, or if there is nothing to, move
-    /// the string down. Returns how many ticks it took, unless it could do
-    /// neither.
-    fn drill_on(&mut self, rig: &mut Rig, mark: &Mark) -> Option<u8> {
-        if rig.length >= mark.depth {
-            return None;
-        }
+    /// The row under a drill's string.
+    fn below(&self, rig: Rig, mark: &Mark) -> Option<Vec<usize>> {
         let (left, top) = rig.at;
         let y = top + mark.height + i32::from(rig.length);
-        let below: Vec<usize> = mark
-            .string()
-            .map(|x| self.place_of(left + x, y))
-            .collect::<Option<_>>()?;
-        for &at in &below {
-            let material = self.cells[at].material;
+        mark.string().map(|x| self.place_of(left + x, y)).collect()
+    }
+
+    fn next(&self, rig: Rig, mark: &Mark) -> Next {
+        if rig.length >= mark.depth {
+            return Next::Wait(DrillState::Done);
+        }
+        let Some(below) = self.below(rig, mark) else {
+            return Next::Wait(DrillState::Away);
+        };
+        for &from in &below {
+            let material = self.cells[from].material;
             // Liquids and gases are no more than in the way of the string.
             if material == Empty || matches!(material.kind(), Form::Liquid | Form::Gas) {
                 continue;
             }
-            if self.owned[at] {
-                return None;
-            }
-            let (product, pace) = cut(material, mark.pace)?;
+            let cut = cut(material, mark.pace).filter(|_| !self.owned[from]);
+            let Some((product, pace)) = cut else {
+                return Next::Wait(DrillState::Stuck(material));
+            };
             // It comes out along the top of the pan, and a full one stops it.
+            let (left, top) = rig.at;
             let free: Vec<usize> = mark
                 .inside()
                 .take_while(|&(_, y)| y == 0)
                 .filter_map(|(x, _)| self.place_of(left + x, top))
                 .filter(|&at| self.cells[at].material.kind() == Form::Gas)
                 .collect();
-            self.draw_for(at, DRAWS);
-            let pick = self.random() as usize % free.len().max(1);
-            let &out = free.get(pick)?;
-            self.fill(out, product);
-            if material.is_deposit() && self.cells[at].life > 1 {
-                self.cells[at].life -= 1;
-                self.wake(at);
-            } else {
-                self.fill(at, Empty);
+            if free.is_empty() {
+                return Next::Wait(DrillState::Full);
             }
-            return Some(pace);
+            return Next::Cut {
+                from,
+                product,
+                pace,
+                free,
+            };
         }
-        for &at in &below {
-            self.fill(at, rig.mark);
-            self.cells[at].life = STRING;
+        Next::Advance(below)
+    }
+
+    /// Bring up one cell from below the string, or if there is nothing to, move
+    /// the string down. Returns how many ticks it took, unless it could do
+    /// neither.
+    fn drill_on(&mut self, rig: &mut Rig, mark: &Mark) -> Option<u8> {
+        match self.next(*rig, mark) {
+            Next::Wait(_) => None,
+            Next::Cut {
+                from,
+                product,
+                pace,
+                free,
+            } => {
+                self.draw_for(from, DRAWS);
+                let out = free[self.random() as usize % free.len()];
+                let deposit = self.cells[from].material.is_deposit();
+                self.fill(out, product);
+                if deposit && self.cells[from].life > 1 {
+                    self.cells[from].life -= 1;
+                    self.wake(from);
+                } else {
+                    self.fill(from, Empty);
+                }
+                Some(pace)
+            }
+            Next::Advance(below) => {
+                for at in below {
+                    self.fill(at, rig.mark);
+                    self.cells[at].life = STRING;
+                }
+                rig.length += 1;
+                Some(mark.pace)
+            }
         }
-        rig.length += 1;
-        Some(mark.pace)
+    }
+
+    /// The drill that a cell of the grid is part of: its cells, and how it is
+    /// getting on.
+    pub(super) fn inspect_drill(&self, at: usize) -> Option<(Vec<usize>, DrillReading)> {
+        let material = self.cells[at].material;
+        Mark::of(material)?;
+        self.rigs
+            .iter()
+            .filter(|rig| rig.mark == material)
+            .find_map(|&rig| {
+                let mark = Mark::of(rig.mark)?;
+                // One partly off the grid still shows what is on it.
+                let places: Vec<usize> = rig
+                    .cells(mark)
+                    .filter_map(|(x, y)| self.place_of(x, y))
+                    .collect();
+                if !places.contains(&at) {
+                    return None;
+                }
+                let state = match self.next(rig, mark) {
+                    Next::Wait(state) => state,
+                    Next::Cut { .. } | Next::Advance(_) => DrillState::Drilling,
+                };
+                let (left, top) = rig.at;
+                let foot = top + mark.height;
+                // What it has yet to bring up out of deposits, if it can get there.
+                let ore = (i32::from(rig.length)..i32::from(mark.depth))
+                    .flat_map(|y| mark.string().map(move |x| (left + x, foot + y)))
+                    .filter_map(|(x, y)| self.place_of(x, y))
+                    .filter(|&at| self.cells[at].material.is_deposit())
+                    .map(|at| u32::from(self.cells[at].life))
+                    .sum();
+                let reading = DrillReading {
+                    depth: rig.length,
+                    most: mark.depth,
+                    state,
+                    ore,
+                };
+                Some((places, reading))
+            })
     }
 }
 

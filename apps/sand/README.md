@@ -47,6 +47,9 @@ it is TypeScript:
   end cuts comes up into the pan on top, for lifts to take away, and they wait
   while the pan is full. An ore deposit gives as many cells as it was made with.
   The second mark is wider, faster and deeper than the first.
+- [`core/src/world/inspect.rs`](core/src/world/inspect.rs) answers the inspect
+  tool: a tap takes all that touches it of one material, or a whole drill. It
+  stops short a way past the view, and says so, as stone goes on for ever.
 - [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
   generates terrain with its ore deposits, and remembers the chunks you change until the page is
   closed.

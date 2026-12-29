@@ -7,7 +7,9 @@ packages:
 catalog:
   "@types/node": 26.6.12
   esbuild: 0.28.2
+  happy-dom: 21.0.4
   typescript: 7.1.2
+  vitest: 5.1.2
 
 # Dependencies' install scripts don't run: what ends up in the page that
 # encrypts secrets sees them. esbuild works without its own.

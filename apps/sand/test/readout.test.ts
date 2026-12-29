@@ -1,10 +1,9 @@
-import assert from "node:assert/strict";
-import { test } from "node:test";
+import { expect, test } from "vitest";
 
 import { compact, warmth } from "../web/src/readout.ts";
 
 test("a count is put short, and never rounded up", () => {
-  assert.deepEqual([940, 1000, 15493, 123456, 1299999].map(compact), [
+  expect([940, 1000, 15493, 123456, 1299999].map(compact)).toStrictEqual([
     "940",
     "1k",
     "15.4k",
@@ -14,8 +13,8 @@ test("a count is put short, and never rounded up", () => {
 });
 
 test("cold is blue, the room white and heat red", () => {
-  assert.equal(warmth(-100), "rgb(80 150 255)");
-  assert.equal(warmth(20), "rgb(244 241 255)");
-  assert.equal(warmth(60), "rgb(250 206 168)");
-  assert.equal(warmth(2000), "rgb(255 70 60)");
+  expect(warmth(-100)).toBe("rgb(80 150 255)");
+  expect(warmth(20)).toBe("rgb(244 241 255)");
+  expect(warmth(60)).toBe("rgb(250 206 168)");
+  expect(warmth(2000)).toBe("rgb(255 70 60)");
 });

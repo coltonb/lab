@@ -1,0 +1,9 @@
+# What victoriametrics collects. Merging deploys a change here.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  # apps/sand/server/src/metrics.rs says what there is.
+  - job_name: sand
+    static_configs:
+      - targets: ["sand:8082"]

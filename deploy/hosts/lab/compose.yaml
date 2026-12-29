@@ -104,6 +104,8 @@ services:
       SAND_WORLD: /data/world-1
     volumes:
       - sand-world:/data
+    # default, for nginx, and metrics, for victoriametrics to scrape it.
+    networks: [default, metrics]
     restart: unless-stopped
     logging:
       driver: journald
@@ -143,6 +145,41 @@ services:
       timeout: 5s
       retries: 3
 
+  # Metrics, read like the logs: only the tunnel reaches it, on localhost, and
+  # passes on only queries: see terraform/observe.tf.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=1y
+      # The disk also holds the apps and the sand world.
+      - -storage.minFreeDiskSpaceBytes=2GiB
+      - -promscrape.config=/etc/victoriametrics/scrape.yml
+      - -vmui.customDashboardsPath=/etc/victoriametrics/dashboards
+    ports:
+      - "127.0.0.1:8428:8428"
+    networks: [metrics]
+    volumes:
+      - metrics:/data
+      - ./victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro
+      - ./victoriametrics/dashboards/sand.json:/etc/victoriametrics/dashboards/sand.json:ro
+    labels:
+      # The hashes of the two files above, so that a change to them is deployed.
+      scrape: "9240ad667692"
+      dashboard: "d263ea9daee0"
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, /victoria-metrics-prod, -healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
   # No healthcheck: the image has nothing to run one with.
   fluent-bit:
     image: fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
@@ -167,9 +204,11 @@ services:
 networks:
   # Compose puts a service with no networks on the default one.
   logs:
+  metrics:
 
 volumes:
   sand-world:
   llm-models:
   logs:
   fluent-bit:
+  metrics:

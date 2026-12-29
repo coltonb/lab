@@ -379,9 +379,9 @@ class Repo(unittest.TestCase):
             for source in re.findall(r"^\s*- \./([^:]+):", text, re.MULTILINE):
                 digest = hashlib.sha256((compose.parent / source).read_bytes()).hexdigest()[:12]
                 self.assertIn(
-                    f'config: "{digest}"',
+                    f': "{digest}"',
                     text,
-                    f'set the label next to {source} in {compose} to config: "{digest}"',
+                    f'set a label of the service that mounts {source} in {compose} to "{digest}"',
                 )
 
 

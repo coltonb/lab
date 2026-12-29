@@ -11,7 +11,8 @@ The private key for `SSH_PUBLIC_KEY`. Access is off until you enable one of:
 - **Cloudflare Access:** in **Zero Trust**, choose a team name and the Free plan,
   and add the **One-time PIN** identity provider. Give the Cloudflare token
   **Account > Access: Apps and Policies > Edit**. Add the `SSH_ACCESS_EMAIL`
-  secret. Connecting needs
+  secret, which also lets that
+  address [read the logs](read-logs.md). Connecting needs
   [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/).
 - **Direct, when a tunnel is down:** set the `ADMIN_SSH_CIDR` secret to your IP
   as `x.x.x.x/32`. This opens port 22 to it on both VMs.
@@ -50,7 +51,7 @@ Then run Actions > **terraform** > **Run workflow**.
 
 ## If it fails
 
-If a VM can't be fixed, [rotate it](rotate-vm.md). Reading logs without SSH is
-[#25](https://github.com/coltonb/lab/issues/25).
+If a VM can't be fixed, [rotate it](rotate-vm.md). To
+[read `lab`'s logs](read-logs.md), you don't need SSH.
 
 When done, remove `ADMIN_SSH_CIDR` if you set it, and run the workflow again.

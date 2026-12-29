@@ -23,4 +23,5 @@ A browser. Nothing to sign in to.
 
 - No page, or an old `time`: the VM has stopped polling or its site is down.
 - `failed`: `parts`, `pending` and `unhealthy` say what. For a bad change,
-  [roll back](roll-back.md). Logs need [SSH](ssh.md).
+  [roll back](roll-back.md). For more, [read the logs](read-logs.md) of `lab`;
+  those of `lab-micro` need [SSH](ssh.md).

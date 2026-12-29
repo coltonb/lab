@@ -1,0 +1,30 @@
+# Ships the box's journal, containers included, to VictoriaLogs.
+service:
+  # What isn't delivered yet waits on disk, so that nothing is lost while
+  # VictoriaLogs is down.
+  storage.path: /var/lib/fluent-bit/buffer
+
+pipeline:
+  inputs:
+    - name: systemd
+      tag: journal
+      path: /var/log/journal
+      # Where it got to, so that a restart neither skips nor repeats lines.
+      db: /var/lib/fluent-bit/journal.db
+      storage.type: filesystem
+
+  outputs:
+    - name: http
+      match: "*"
+      # At info it logs each send, which is then a line to send.
+      log_level: warn
+      host: victorialogs
+      port: 9428
+      # A stream is one container, or one systemd unit.
+      uri: /insert/jsonline?_msg_field=MESSAGE&_time_field=date&_stream_fields=CONTAINER_NAME,_SYSTEMD_UNIT
+      format: json_lines
+      json_date_format: iso8601
+      compress: gzip
+      retry_limit: no_limits
+      # So that a long outage can't fill the disk. The oldest lines go first.
+      storage.total_limit_size: 1G

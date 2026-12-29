@@ -34,3 +34,8 @@ test_each_bad_setting if {
 		count(compose.deny) == 1 with input as {"services": {"a": object.union(good, bad)}}
 	}
 }
+
+test_journald_needs_no_limits if {
+	service := object.union(object.remove(good, ["logging"]), {"logging": {"driver": "journald"}})
+	count(compose.deny) == 0 with input as {"services": {"a": service}}
+}

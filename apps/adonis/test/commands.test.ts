@@ -41,7 +41,7 @@ async function asked() {
 test("ask quotes the question and pings nobody", async (t) => {
   model(t, answering(" Because. "));
   assert.deepEqual(await asked(), [
-    { content: "> why? @everyone\nBecause.", allowedMentions: { parse: [] } },
+    { content: "> why? @everyone\nBECAUSE.", allowedMentions: { parse: [] } },
   ]);
 });
 
@@ -62,7 +62,7 @@ test("ask answers when the model can't, and again afterwards", async (t) => {
 test("ask takes one question at a time", async (t) => {
   model(t, answering("Because."));
   const [first, second] = (await Promise.all([asked(), asked()])) as { content: string }[][];
-  assert.match(first?.[0]?.content ?? "", /Because/);
+  assert.match(first?.[0]?.content ?? "", /BECAUSE/);
   assert.match(second?.[0]?.content ?? "", /one thing at a time/);
 });
 

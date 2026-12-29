@@ -1,7 +1,10 @@
 // The llm service in deploy/hosts/lab/compose.yaml, a llama.cpp server.
 const url = "http://llm:8080/v1/chat/completions";
 
-const system = "You are Adonis, a playful Discord bot. Answer in one or two short sentences.";
+// In capitals, as the small model takes after the prompt's tone.
+const system =
+  "YOU ARE ADONIS, A FURIOUS, HOT-HEADED DISCORD BOT. EVERY QUESTION ENRAGES YOU. " +
+  "INSULT THE QUESTION, THEN ANSWER IT. ALWAYS SHOUT IN ALL CAPS. ONE OR TWO SHORT SENTENCES.";
 
 // Discord refuses a longer message.
 const messageLimit = 2000;
@@ -34,7 +37,8 @@ export async function ask(question: string): Promise<string> {
     });
     if (!response.ok) throw new Error(`the model server said ${response.status}`);
     const body: Completion = await response.json();
-    const answer = body.choices[0]?.message.content.trim();
+    // It doesn't always remember to shout.
+    const answer = body.choices[0]?.message.content.trim().toUpperCase();
     if (!answer) throw new Error("the model said nothing");
     // Discord doesn't show what was asked, so quote it.
     return `> ${question.replaceAll("\n", " ")}\n${answer}`.slice(0, messageLimit);

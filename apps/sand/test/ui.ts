@@ -2,15 +2,38 @@
 // touch, drawing and players sharing a world. The page's controls are tested
 // without them, in the .test.ts files.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { type Page, type Ui, test } from "ui-test";
+import { type Page, type Ui, test as base } from "ui-test";
+import { gzipSync } from "node:zlib";
 
-const server = new URL("../../../target/release/sand-server", import.meta.url).pathname;
+const built = new URL("../../../target/release/", import.meta.url).pathname;
+const server = join(built, "sand-server");
 // Where the built page expects the server, and where these tests run it.
-test.use({ replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] });
+base.use({ replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] });
+
+/**
+ * The world every test plays in, but those about making one: a file of it,
+ * written once, as a new one takes long to settle.
+ */
+const test = base.extend<object, { world: string }>({
+  world: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
+    async ({}, use) => {
+      const dir = mkdtempSync(join(tmpdir(), "sand-"));
+      const file = join(dir, "world");
+      execFileSync(join(built, "examples/world"), [file], { stdio: "inherit" });
+      await use(file);
+      rmSync(dir, { recursive: true });
+    },
+    { scope: "worker", timeout: 150_000 },
+  ],
+});
 
 /** Wait for the server to listen, which it does once its world has settled. */
 async function listening(): Promise<void> {
@@ -27,20 +50,24 @@ async function listening(): Promise<void> {
   }
 }
 
-/** A test with the server running, a new one so that its world is empty. */
+/** A test with the server running, a new one with the world as it was. */
 const online = test.extend<{ server: void }>({
   server: [
-    // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
-    async ({}, use) => {
-      const running = spawn(server, { stdio: "inherit" });
+    async ({ world }, use, info) => {
+      // A copy, as the server writes back what is played.
+      const copy = info.outputPath("world");
+      copyFileSync(world, copy);
+      const running = spawn(server, {
+        stdio: "inherit",
+        env: { ...process.env, SAND_WORLD: copy },
+      });
       await listening();
       await use();
       // Gone before the next test's takes the port.
       running.kill();
       await once(running, "exit");
     },
-    // Settling takes longer than a test is given.
-    { auto: true, timeout: 150_000 },
+    { auto: true },
   ],
 });
 
@@ -56,26 +83,41 @@ const hold = (page: Page) =>
 
 /** Wait for a new world to settle, which nothing can be done in until then. */
 const settled = (page: Page) =>
-  page.locator("#loading").waitFor({ state: "hidden", timeout: 150_000 });
+  page.locator("#loading").waitFor({ state: "hidden", timeout: 200_000 });
 
-/** Play offline in the same world each time, to tap what is at known places. */
-async function playSeeded(page: Page, loading?: () => Promise<void>): Promise<void> {
-  await page.addInitScript(() => {
-    crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => array;
-  });
+/** Play offline in the tests' world, which the page finds as one it had kept. */
+async function playKept(page: Page, world: string): Promise<void> {
+  // The middle of the world, where a new one starts.
+  const kept = { world: gzipSync(readFileSync(world)).toString("base64"), x: 1024, y: 512 };
+  await page.addInitScript((value) => {
+    if (!localStorage.getItem("sand.world")) localStorage.setItem("sand.world", value);
+  }, JSON.stringify(kept));
   await page.reload();
   await page.locator("[data-play=offline]:enabled").click();
-  await loading?.();
-  await settled(page);
+  assert.equal(await page.locator("#loading").isVisible(), false);
 }
 
-test("the page works offline, by touch", async ({ open, shot }) => {
-  // For a world to settle.
+test("a new world settles before play, and is kept", async ({ open, shot }) => {
+  test.setTimeout(300_000);
+  const phone = await open("phone");
+  await phone.locator("[data-play=offline]:enabled").click();
+  await shot(phone, "phone-loading");
+  await settled(phone);
+  // The world is still there after the page is closed, so isn't made again.
+  await phone.waitForFunction(() => localStorage.getItem("sand.world"));
+  await phone.reload();
+  await phone.locator("[data-play=offline]:enabled").click();
+  assert.equal(await phone.locator("#loading").isVisible(), false);
+  await shot(phone, "phone-kept");
+});
+
+test("the page works offline, by touch", async ({ open, shot, world }) => {
+  // Every frame is slow to draw here, and there is much to do.
   test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await shot(phone, "phone-start");
-  await playSeeded(phone, () => shot(phone, "phone-loading"));
+  await playKept(phone, world);
   // Inspecting reads the world, before anything is done to it.
   const inspect = phone.locator("#inspect");
   const bubble = phone.locator("#bubble");
@@ -189,12 +231,6 @@ test("the page works offline, by touch", async ({ open, shot }) => {
   await phone.locator("#menu [data-close]").click();
   await phone.locator("#stats", { hasText: "tick" }).waitFor();
   await shot(phone, "phone-stats");
-  // The world is still there after the page is closed, so isn't made again.
-  await phone.waitForFunction(() => localStorage.getItem("sand.world"));
-  await phone.reload();
-  await phone.locator("[data-play=offline]:enabled").click();
-  assert.equal(await phone.locator("#loading").isVisible(), false);
-  await shot(phone, "phone-kept");
 });
 
 online("players online share the world, and see where each looks", async ({ open, shot }) => {
@@ -239,7 +275,6 @@ online("players online share the world, and see where each looks", async ({ open
   // Inspecting reads this page's copy of the shared world.
   await phone.locator("#inspect").click();
   await phone.mouse.click(60, 540);
-  // Whatever is there: every new shared world differs.
   await phone.locator("#bubble").waitFor();
   await shot(phone, "phone-online-inspect");
   // Looking far off leaves the other's dot at the edge, pointing back.
@@ -300,10 +335,10 @@ online("glass falls alike for one who saw it go and one who joins late", async (
   await shot(late, "late-online-glass");
 });
 
-test("pipes run behind what is in front of them", async ({ open, shot }) => {
+test("pipes run behind what is in front of them", async ({ open, shot, world }) => {
   test.slow();
   const phone = await open("phone");
-  await playSeeded(phone);
+  await playKept(phone, world);
   // Only as long as it takes to be seen, as every frame is slow to draw here.
   const drag = async (x: number, y: number, to: number, down: number, pour = false) => {
     await phone.mouse.move(x, y);

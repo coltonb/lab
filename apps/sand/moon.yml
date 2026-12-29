@@ -28,8 +28,11 @@ tasks:
       wasm-pack build . --target web --release --no-opt --no-pack --out-dir dist --out-name sand -- --locked &&
       rm dist/.gitignore &&
       pnpm run bundle
+  # The server, and what writes the browser tests' world.
   server:
-    command: cargo build --quiet --locked --release --package sand-server
+    script: >-
+      cargo build --quiet --locked --release --package sand-server &&
+      cargo build --quiet --locked --release --package sand-core --example world
   # The browser tests, which leave screenshots in screenshots/. `moon run` them
   # after a change to the page: `just check` doesn't, as they are slow.
   ui:

@@ -168,6 +168,8 @@ python3 -m http.server -d apps/sand/dist
 
 `moon run sand:ui` drives the page in a browser, with the server, and leaves
 screenshots in `apps/sand/screenshots/`. `just check` doesn't run it; CI does.
+Tests play in [one fixed world](core/examples/world.rs), as settling one in a
+browser is slow, except the one about making a world.
 
 ## Release
 

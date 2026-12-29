@@ -5,13 +5,14 @@
 
 use std::collections::VecDeque;
 
-use sand_core::map::{SHARED, SHARED_CELLS, empty_shared};
+use sand_core::map;
 use sand_core::protocol::{
-    MAX_RADIUS, Player, Pour, Record, Request, START, VERSION, VIEW, WORLD, decode_players,
-    decode_update, digest, load_snapshot, version_of,
+    MAX_RADIUS, Player, Pour, Record, Request, VERSION, WORLD, decode_players, decode_update,
+    digest, load_snapshot, version_of,
 };
-use sand_core::world::{CHUNK, Chunk, Material, World, pixel};
+use sand_core::world::{Material, World, pixel};
 
+use crate::camera::Camera;
 use crate::place::Place;
 
 /// Further behind the server than this many ticks, run several for one to catch
@@ -35,10 +36,7 @@ struct Update {
 }
 
 pub struct Remote {
-    /// The cell at the view's top left.
-    camera: (u16, u16),
-    /// The size of the view, in cells.
-    size: (u16, u16),
+    camera: Camera,
     world: World,
     /// Updates that the world hasn't got to yet.
     queue: VecDeque<Update>,
@@ -60,36 +58,12 @@ pub struct Remote {
     version: Option<u8>,
 }
 
-/// A world of the shared one's size, with each cell's grain from its place, to
-/// move with it from then on.
-fn blank() -> World {
-    let mut world = empty_shared();
-    for row in 0..usize::from(SHARED.1) {
-        for column in 0..usize::from(SHARED.0) {
-            let chunk = Chunk::generate(|x, y| {
-                let (x, y) = (column * CHUNK + x, row * CHUNK + y);
-                let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
-                (Material::Empty, shade, 0)
-            });
-            world.put(column, row, &chunk, false);
-        }
-    }
-    world
-}
-
 impl Remote {
-    /// The cell of the world at a cell of the view.
-    fn cell(&self, (x, y): (i32, i32)) -> Option<(u16, u16)> {
-        let at = |corner: u16, offset: i32| u16::try_from(i32::from(corner) + offset).ok();
-        at(self.camera.0, x).zip(at(self.camera.1, y))
-    }
-
     /// A view of `size`, around where everyone starts.
     pub fn new(size: (u16, u16)) -> Self {
-        let mut remote = Self {
-            camera: START,
-            size: VIEW,
-            world: blank(),
+        Self {
+            camera: Camera::new(size),
+            world: map::blank(),
             queue: VecDeque::new(),
             arrived: false,
             synced: false,
@@ -100,9 +74,7 @@ impl Remote {
             me: None,
             others: Vec::new(),
             version: None,
-        };
-        remote.resize(size);
-        remote
+        }
     }
 
     /// Forget the old connection. The next one sends the world from the start.
@@ -127,12 +99,12 @@ impl Remote {
 
     /// Tells the server where this page is looking.
     fn look_message(&self) -> Vec<u8> {
-        let (x, y) = self.camera;
+        let (x, y) = self.camera.at;
         Request::Look {
             x,
             y,
-            width: self.size.0,
-            height: self.size.1,
+            width: self.camera.size.0,
+            height: self.camera.size.1,
         }
         .encode()
     }
@@ -174,22 +146,11 @@ impl Remote {
 
 impl Place for Remote {
     fn resize(&mut self, size: (u16, u16)) {
-        let shift = |old: u16, new: u16| (i32::from(old) - i32::from(new)) / 2;
-        let by = (shift(self.size.0, size.0), shift(self.size.1, size.1));
-        self.size = size;
-        self.pan(by.0, by.1);
+        self.camera.resize(size);
     }
 
-    /// Stays in the world.
     fn pan(&mut self, dx: i32, dy: i32) {
-        let moved = |from: u16, by: i32, cells: u16, view: u16| {
-            let limit = i32::from(cells - view);
-            u16::try_from(i32::from(from).saturating_add(by).clamp(0, limit)).unwrap_or_default()
-        };
-        self.camera = (
-            moved(self.camera.0, dx, SHARED_CELLS.0, self.size.0),
-            moved(self.camera.1, dy, SHARED_CELLS.1, self.size.1),
-        );
+        self.camera.pan(dx, dy);
     }
 
     /// The server does the pouring, and says when.
@@ -200,7 +161,7 @@ impl Place for Remote {
         radius: u8,
         material: Material,
     ) -> Option<Vec<u8>> {
-        let ((x, y), (to_x, to_y)) = self.cell(from).zip(self.cell(to))?;
+        let ((x, y), (to_x, to_y)) = self.camera.sent(from).zip(self.camera.sent(to))?;
         let radius = radius.min(MAX_RADIUS);
         Some(
             Request::Paint {
@@ -216,7 +177,7 @@ impl Place for Remote {
     }
 
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>> {
-        let ((x, y), (to_x, to_y)) = self.cell(from).zip(self.cell(to))?;
+        let ((x, y), (to_x, to_y)) = self.camera.sent(from).zip(self.camera.sent(to))?;
         Some(
             Request::Build {
                 x,
@@ -326,7 +287,7 @@ impl Place for Remote {
     }
 
     fn corner(&self) -> (i32, i32) {
-        (self.camera.0.into(), self.camera.1.into())
+        self.camera.corner()
     }
 
     fn ticks(&self) -> u32 {
@@ -334,7 +295,7 @@ impl Place for Remote {
     }
 
     fn status(&self) -> String {
-        let (x, y) = self.camera;
+        let (x, y) = self.camera.at;
         format!(
             "at {x}, {y}\nchunks {}\nrefetched {}",
             self.world.awake(),
@@ -342,14 +303,14 @@ impl Place for Remote {
         )
     }
 
-    fn world(&self) -> Option<(&World, bool)> {
-        self.arrived.then_some((&self.world, false))
+    fn world(&self) -> Option<&World> {
+        self.arrived.then_some(&self.world)
     }
 
     fn pixels(&self, pixels: &mut [u8]) {
         if self.arrived {
-            let (x, y) = (usize::from(self.camera.0), usize::from(self.camera.1));
-            self.world.view(x, y, self.size.0.into(), pixels);
+            let (x, y) = (usize::from(self.camera.at.0), usize::from(self.camera.at.1));
+            self.world.view(x, y, self.camera.size.0.into(), pixels);
         } else {
             // Empty, at room temperature.
             let empty = pixel(Material::Empty as u8, 0, 20.0);
@@ -360,7 +321,7 @@ impl Place for Remote {
 
 #[cfg(test)]
 mod tests {
-    use sand_core::map::shared;
+    use sand_core::map::generate;
     use sand_core::protocol::{
         Player, Pour, Request, START, VIEW, WORLD, digest, hello, players, push_digest, push_pour,
         snapshot, update,
@@ -431,7 +392,7 @@ mod tests {
 
     #[test]
     fn runs_on_as_the_server_does() {
-        let mut world = shared();
+        let mut world = generate(0);
         let mut remote = joined(&world);
         // Ten updates, three ticks apart, with pours in and far out of view.
         for turn in 0..10 {
@@ -461,7 +422,7 @@ mod tests {
 
     #[test]
     fn asks_for_the_world_again_if_its_copy_is_not_the_same() {
-        let mut world = shared();
+        let mut world = generate(0);
         let mut remote = joined(&world);
         world.paint(16, 16, 3, Material::Wall);
         let mut message = update(0);
@@ -481,7 +442,7 @@ mod tests {
 
     #[test]
     fn catches_up_a_bit_at_a_time() {
-        let mut remote = joined(&shared());
+        let mut remote = joined(&generate(0));
         remote.receive(&update(100));
         remote.step();
         assert_eq!(remote.world.tick(), 8);
@@ -494,7 +455,7 @@ mod tests {
 
     #[test]
     fn gives_up_if_it_keeps_falling_behind() {
-        let mut remote = joined(&shared());
+        let mut remote = joined(&generate(0));
         // The server gets further ahead than a step catches up, over and over.
         for turn in 1..200 {
             remote.receive(&update(turn * 20));
@@ -507,19 +468,19 @@ mod tests {
 
     #[test]
     fn starts_again_when_far_behind() {
-        let mut remote = joined(&shared());
+        let mut remote = joined(&generate(0));
         remote.receive(&update(10_000));
         remote.step();
         assert_eq!(remote.outbox(), Some(Request::Reload.encode()));
         assert!(!remote.too_slow());
         // Still showing what it had.
-        let (got, want) = views(&remote, &shared());
+        let (got, want) = views(&remote, &generate(0));
         assert!(got == want);
     }
 
     #[test]
     fn rejoins_where_it_was() {
-        let mut world = shared();
+        let mut world = generate(0);
         let mut remote = joined(&world);
         remote.pan(-30, 10);
         let camera = remote.camera;
@@ -590,8 +551,8 @@ mod tests {
     fn the_view_stays_in_the_world() {
         let mut remote = Remote::new(VIEW);
         remote.pan(-100_000, 100_000);
-        assert_eq!(remote.camera, (0, 32 * 32 - VIEW.1));
+        assert_eq!(remote.camera.at, (0, 32 * 32 - VIEW.1));
         remote.resize((480, 100));
-        assert_eq!(remote.camera, (0, 32 * 32 - VIEW.1 + 70));
+        assert_eq!(remote.camera.at, (0, 32 * 32 - VIEW.1 + 70));
     }
 }

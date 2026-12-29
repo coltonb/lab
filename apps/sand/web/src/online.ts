@@ -2,6 +2,7 @@
 import type { Sandbox } from "./sand.js";
 
 import { toast } from "./dom.ts";
+import { piped } from "./gzip.ts";
 
 // Also named in index.html.
 const SERVER = "wss://lab.coltonb.net/sand";
@@ -15,10 +16,7 @@ const RETRIES = [0, 1000, 2000, 4000, 8000, 16_000, 30_000];
 
 /** The message with the world in it, with all after its first byte ungzipped. */
 async function unzip(message: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
-  const plain = new Blob([message.subarray(1)])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
-  const bytes = new Uint8Array(await new Response(plain).arrayBuffer());
+  const bytes = await piped(message.subarray(1), new DecompressionStream("gzip"));
   const whole = new Uint8Array(bytes.length + 1);
   whole[0] = WORLD;
   whole.set(bytes, 1);

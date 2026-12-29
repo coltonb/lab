@@ -2,7 +2,7 @@
 //! they run on, so both have to come to the same to the last bit. This runs on
 //! x86 in `moon run sand-perf:test` and on ARM as the server's image is built.
 
-use sand_core::map::shared;
+use sand_core::map::generate;
 use sand_core::protocol::{CHECKED, digest};
 use sand_core::world::Material;
 
@@ -12,7 +12,7 @@ const DIGEST: u32 = 0x471b_cff7;
 #[test]
 #[cfg_attr(debug_assertions, ignore = "slow unless built with --release")]
 fn falling_glass_comes_to_the_same_on_every_machine() {
-    let mut world = shared();
+    let mut world = generate(0);
     // Glass dropped from several heights, askew, on water, sand, powder and each
     // other, to turn, break, plough, float down and be crushed.
     let pools = [Material::Water, Material::Sand].into_iter().cycle();

@@ -61,7 +61,8 @@ pub enum Material {
     DrillMk2 = 37,
     /// Takes down the lifts and belts, and leaves the rest be.
     DeconstructLogistics = 38,
-    /// Carries liquid from an intake to an outlet.
+    /// Never in a cell, like `Lift`: it carries liquid from an intake to an
+    /// outlet.
     Pipe = 39,
     /// Takes liquid into the pipes.
     Intake = 40,

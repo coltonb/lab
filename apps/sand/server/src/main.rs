@@ -831,7 +831,7 @@ mod tests {
             let seen = if message.first() == Some(&WORLD) {
                 opened(&message)
                     .exact(0, 0)
-                    .any(|c| c.code == Material::Wall as u8)
+                    .any(|c| c.code == Material::Wall as u16)
             } else {
                 let records = decode_update(&message).map_or_else(Vec::new, |(_, r)| r);
                 records.iter().any(
@@ -913,7 +913,7 @@ mod tests {
         assert!(
             opened(&first)
                 .exact(3, 3)
-                .any(|c| c.code == Material::Wall as u8)
+                .any(|c| c.code == Material::Wall as u16)
         );
         // Nothing more until there is another digest.
         assert_eq!(sent.message(&game).unwrap(), None);
@@ -970,7 +970,7 @@ mod tests {
         write(&world, &mut Frozen::default(), &file).unwrap();
         let back = open(Some(&file), || generate(0)).unwrap();
         std::fs::remove_file(&file).unwrap();
-        assert!(back.exact(3, 3).any(|c| c.code == Material::Wall as u8));
+        assert!(back.exact(3, 3).any(|c| c.code == Material::Wall as u16));
     }
 
     #[test]

@@ -313,7 +313,7 @@ impl Place for Remote {
             self.world.view(x, y, self.camera.size.0.into(), pixels);
         } else {
             // Empty, at room temperature.
-            let empty = pixel(Material::Empty as u8, 0, 20.0);
+            let empty = pixel(Material::Empty as u16, 0, 20.0);
             pixels.as_chunks_mut::<4>().0.fill(empty);
         }
     }

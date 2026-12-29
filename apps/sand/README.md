@@ -7,7 +7,7 @@ it is TypeScript:
 - [`core/src/world.rs`](core/src/world.rs) simulates a grid. Each tick it
   spreads heat, then lets cells react and move, but only in chunks where
   something is happening. It also works the machines: walls, lifts, hoppers and
-  belts, each made of 5 by 5 blocks on one grid over the whole world. A drag
+  belts, each made of blocks on one grid over the whole world. A drag
   lays a line of them, or takes down a rectangle. They only go where there is
   nothing that stands still. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
@@ -34,8 +34,7 @@ it is TypeScript:
   drawn or melted sets for a moment, then falls, turns and tips over. A hard
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
-  slow one rests on them. A piece crushes to shards under six times its own size
-  of glass and grains. Belts don't carry bodies and lifts don't hold them.
+  slow one rests on them. A piece crushes to shards under enough glass and grains. Belts don't carry bodies and lifts don't hold them.
 - [`core/src/world/pipe.rs`](core/src/world/pipe.rs) works the pipes. An intake
   moves the liquid that touches it to an empty place next to an outlet that pipe
   joins it to, at any distance and height. Nothing holds anything on the way, so
@@ -84,11 +83,11 @@ Each of the others shows as a dot where the middle of their view is, with their
 nickname, or at the edge of the screen towards them. It is faint, so as not to
 hide the world. The page asks for a
 nickname before joining, and the menu changes it. The browser remembers it, with
-a number made up once that gives the dot its colour. Names are cut to 16 letters,
+a number made up once that gives the dot its colour. Names are cut short, to letters,
 digits and a little punctuation, by the same code in the page and the server,
 and are only ever shown as text. Nothing checks who anyone is: two can share a
 name, or copy a colour. The server takes the middle from what each page already
-says it sees, and tells the others at most 20 times a second. It forgets a
+says it sees, and tells the others at a limited rate. It forgets a
 player when they leave, and hides one who has been quiet for a while.
 
 A page that loses its connection, or was hidden for more than a few seconds,
@@ -115,7 +114,7 @@ warns when it isn't its own. The saved world has
 | `SAND_ORIGIN` | the only website whose pages may connect; unset allows any  |
 | `SAND_WORLD`  | a file to keep the world in; unset starts afresh every time |
 
-The world is saved there every 30 seconds, so a restart loses at most that. A
+The world is saved there now and then, so a restart loses at most the time since. A
 file that isn't a saved world is renamed to `<name>.unreadable-<time>` and kept,
 and one that can't be read stops the server. On
 `lab` it is on a volume: it outlives restarts and reboots, but not the VM. To

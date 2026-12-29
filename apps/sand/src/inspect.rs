@@ -48,9 +48,8 @@ impl Inspected {
             corner.0 + i32::from(size.0) + MARGIN,
             corner.1 + i32::from(size.1) + MARGIN,
         ];
-        let mut group = world.inspect(self.at, area, endless)?;
-        self.cells = std::mem::take(&mut group.cells);
-        group.cells.clone_from(&self.cells);
+        let group = world.inspect(self.at, area, endless)?;
+        self.cells.clone_from(&group.cells);
         Some(group)
     }
 
@@ -72,7 +71,7 @@ impl Inspected {
 }
 
 /// What a material is called when looked at.
-fn title(material: Material) -> &'static str {
+pub fn title(material: Material) -> &'static str {
     match material {
         Material::Empty => "Air",
         Material::Wall => "Wall",
@@ -114,29 +113,5 @@ fn title(material: Material) -> &'static str {
         Material::Outlet => "Outlet",
         // Never in a cell.
         Material::Deconstruct | Material::DeconstructLogistics | Material::DeconstructPipes => "",
-    }
-}
-
-/// A group as the page shows it.
-pub struct Shown {
-    pub title: &'static str,
-    /// The material's, as CSS, for a square beside the name.
-    pub colour: String,
-    /// Degrees Celsius.
-    pub temperature: f32,
-    /// Ore left in a deposit.
-    pub ore: Option<u32>,
-    /// Whether there is more of the deposit than was counted.
-    pub more: bool,
-}
-
-pub fn shown(group: &Group) -> Shown {
-    let [r, g, b] = group.material.colour();
-    Shown {
-        title: title(group.material),
-        colour: format!("rgb({r} {g} {b})"),
-        temperature: group.temperature,
-        ore: group.ore,
-        more: group.open,
     }
 }

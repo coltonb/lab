@@ -64,7 +64,7 @@ repo-policy:
     list=$(mktemp --suffix=.json)
     trap 'rm -f -- "$list"' EXIT
     {{ files }} . | jq -Rs '{files: split("\u0000")[:-1]}' > "$list"
-    {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' |
+    {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' aqua.yaml rust-toolchain.toml |
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
 # Run every module's tests, builds and whole-project checks: the `test` task in

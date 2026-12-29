@@ -1,7 +1,7 @@
 # Build from the repo root, where the lock file is:
 #   docker build -f apps/adonis/Dockerfile .
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
-# The same pnpm as in aqua.yaml; `just check` compares them. The image brings
+# The same pnpm as in aqua.yaml; policy/ compares them. The image brings
 # Node, so --no-runtime, and `run` must not install again.
 ENV pnpm_config_verify_deps_before_run=false
 RUN npm install --global pnpm@12.31.0

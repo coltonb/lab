@@ -98,3 +98,29 @@ test_slow_job if {
 			with data.files as files
 	}
 }
+
+pins := [
+	{"path": "aqua.yaml", "contents": {"packages": [{"name": "pnpm/pnpm@v1.2.3"}]}},
+	{"path": "rust-toolchain.toml", "contents": {"toolchain": {"channel": "1.2.3"}}},
+]
+
+dockerfile(image, run) := {"path": "apps/a/Dockerfile", "contents": [[
+	{"Cmd": "from", "Flags": [], "Value": [image]},
+	{"Cmd": "run", "Flags": [], "Value": [run]},
+]]}
+
+test_pinned_versions if {
+	document := dockerfile("rust:1.2.3-alpine", "npm install --global pnpm@1.2.3")
+	count(repo.deny) == 0 with input as array.concat(pins, [document])
+		with data.files as files
+}
+
+test_other_versions if {
+	every document in [
+		dockerfile("rust:1.2.4-alpine", "true"),
+		dockerfile("alpine", "npm install --global pnpm@1.2.4"),
+	] {
+		count(repo.deny) == 1 with input as array.concat(pins, [document])
+			with data.files as files
+	}
+}

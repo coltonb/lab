@@ -10,14 +10,10 @@
 
 use std::collections::HashSet;
 
-use crate::map::SHARED;
-use crate::world::{CHUNK, Frozen, Saved, World, is_code};
+use crate::map::{SHARED, empty_shared, places};
+use crate::world::{CHUNK, Exact, Frozen, World, is_code};
 
 const SAND6: &[u8] = b"sand6";
-
-fn places() -> impl Iterator<Item = (u16, u16)> {
-    (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
-}
 
 fn pack_heat(temperature: f32) -> u8 {
     // `as` from float to u8 keeps to 0 to 255.
@@ -71,7 +67,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
     let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
-    let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
+    let mut world = empty_shared();
     let mut seen = HashSet::new();
     for _ in 0..chunks {
         let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;
@@ -83,7 +79,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
         }
         let mut cells = Vec::with_capacity(CHUNK * CHUNK);
         for &[length, code, leftward, life, heat, vx, vy] in runs.as_chunks::<7>().0 {
-            let cell = is_code(code).then(|| Saved {
+            let cell = is_code(code).then(|| Exact {
                 code,
                 leftward: leftward != 0,
                 life,
@@ -142,7 +138,7 @@ mod tests {
         let mut world = shared();
         world.paint(100, 100, 0, Material::Lift);
         let back = load(&saved(&world)).unwrap();
-        let lifted = back.chunk(3, 3).filter(|cell| cell.code & LIFTED != 0);
+        let lifted = back.exact(3, 3).filter(|cell| cell.code & LIFTED != 0);
         assert_eq!(lifted.count(), 25);
     }
 
@@ -157,7 +153,7 @@ mod tests {
         let back = load(&saved(&world)).unwrap();
         let moving = |world: &World| -> Vec<_> {
             (0..6)
-                .flat_map(|row| world.chunk(3, row).map(|cell| cell.velocity))
+                .flat_map(|row| world.exact(3, row).map(|cell| cell.velocity))
                 .collect()
         };
         assert!(moving(&world).iter().any(|&velocity| velocity != (0, 0)));
@@ -170,7 +166,7 @@ mod tests {
         world.paint(100, 100, 5, Material::Water);
         let back = load(&saved(&world)).unwrap();
         let codes = |world: &World| -> Vec<_> {
-            let chunk = world.chunk(3, 3);
+            let chunk = world.exact(3, 3);
             chunk.map(|cell| (cell.code, cell.leftward)).collect()
         };
         assert!(codes(&world).contains(&(Material::Water as u8, true)));

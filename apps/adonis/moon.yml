@@ -2,7 +2,6 @@
 tasks:
   test:
     script: >-
-      grep -q "pnpm@$(pnpm --version)\$" Dockerfile &&
       pnpm run check &&
       pnpm test
     deps: [root:deps]

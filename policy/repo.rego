@@ -19,12 +19,9 @@ filters[document.path] := document.contents["true"].push.paths if {
 	startswith(document.path, ".github/workflows/")
 }
 
-covered(paths, file) if file in paths
-
 covered(paths, file) if {
 	some path in paths
-	endswith(path, "/**")
-	startswith(file, trim_suffix(path, "**"))
+	glob.match(path, ["/"], file)
 }
 
 # Whether a change to a file, or to anything in a directory, runs the workflow.
@@ -142,6 +139,46 @@ deny contains msg if {
 	job != "required"
 	not job in {needed | some needed in jobs.required.needs}
 	msg := sprintf("%s: add %s to the needs of required", [document.path, job])
+}
+
+# Dockerfiles name the versions of tools that another file pins, so keep them
+# the same.
+pnpm_version := version if {
+	some document in input
+	document.path == "aqua.yaml"
+	some tool in document.contents.packages
+	startswith(tool.name, "pnpm/pnpm@v")
+	version := trim_prefix(tool.name, "pnpm/pnpm@v")
+}
+
+rust_version := document.contents.toolchain.channel if {
+	some document in input
+	document.path == "rust-toolchain.toml"
+}
+
+instructions contains [document.path, command] if {
+	some document in input
+	endswith(document.path, "Dockerfile")
+	walk(document.contents, [_, command])
+	command.Cmd
+}
+
+deny contains msg if {
+	some [path, command] in instructions
+	command.Cmd == "run"
+	some value in command.Value
+	some [_, version] in regex.find_all_string_submatch_n(`\bpnpm@([0-9.]+)`, value, -1)
+	version != pnpm_version
+	msg := sprintf("%s: use pnpm@%s, as aqua.yaml does", [path, pnpm_version])
+}
+
+deny contains msg if {
+	some [path, command] in instructions
+	command.Cmd == "from"
+	image := command.Value[0]
+	startswith(image, "rust:")
+	not startswith(image, sprintf("rust:%s-", [rust_version]))
+	msg := sprintf("%s: use rust %s, as rust-toolchain.toml does", [path, rust_version])
 }
 
 # The jobs that pull requests wait for. Their time limit keeps CI quick.

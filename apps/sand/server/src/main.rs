@@ -21,13 +21,13 @@ use std::{process, thread};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use metrics::{Metrics, Pouring, Turned};
-use sand_core::map::{SHARED, shared};
+use sand_core::map::{SHARED, SHARED_CELLS, shared};
 use sand_core::protocol::{
     CHECKED, MAX_REQUEST, Player, Pour, Request, WORLD, digest, hello, players, push_digest,
     push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{CHUNK, Frozen, Material, World};
+use sand_core::world::{Frozen, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
@@ -105,11 +105,12 @@ impl Drop for Listed {
 
 /// The cell in the middle of a view, kept in the world.
 fn middle((x, y, width, height): View) -> (u16, u16) {
-    let within = |from: u16, length: u16, chunks: u16| {
-        let side = u16::try_from(CHUNK).unwrap_or_default();
-        from.saturating_add(length / 2).min(chunks * side - 1)
-    };
-    (within(x, width, SHARED.0), within(y, height, SHARED.1))
+    let within =
+        |from: u16, length: u16, cells: u16| from.saturating_add(length / 2).min(cells - 1);
+    (
+        within(x, width, SHARED_CELLS.0),
+        within(y, height, SHARED_CELLS.1),
+    )
 }
 
 /// The world, and the pours lately made in it for players to repeat.
@@ -464,13 +465,7 @@ fn allowed(
     {
         return Err(Pouring::Unseen);
     }
-    let erasing = matches!(
-        material,
-        Material::Empty
-            | Material::Deconstruct
-            | Material::DeconstructLogistics
-            | Material::DeconstructPipes
-    );
+    let erasing = material == Material::Empty || material.is_deconstruction();
     if erasing || game.load <= BUSY {
         Ok(())
     } else {
@@ -813,7 +808,7 @@ mod tests {
             // was copied.
             let seen = if message.first() == Some(&WORLD) {
                 opened(&message)
-                    .chunk(0, 0)
+                    .exact(0, 0)
                     .any(|c| c.code == Material::Wall as u8)
             } else {
                 let records = decode_update(&message).map_or_else(Vec::new, |(_, r)| r);
@@ -895,7 +890,7 @@ mod tests {
         let first = sent.message(&game).unwrap().unwrap();
         assert!(
             opened(&first)
-                .chunk(3, 3)
+                .exact(3, 3)
                 .any(|c| c.code == Material::Wall as u8)
         );
         // Nothing more until there is another digest.
@@ -953,7 +948,7 @@ mod tests {
         write(&world, &mut Frozen::default(), &file).unwrap();
         let back = open(Some(&file)).unwrap();
         std::fs::remove_file(&file).unwrap();
-        assert!(back.chunk(3, 3).any(|c| c.code == Material::Wall as u8));
+        assert!(back.exact(3, 3).any(|c| c.code == Material::Wall as u8));
     }
 
     #[test]

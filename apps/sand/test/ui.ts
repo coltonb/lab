@@ -486,6 +486,8 @@ test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
 });
 
 test("pipes run behind what is in front of them", async ({ open, shot }) => {
+  // Many strokes, each of which waits for frames.
+  test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
   const drag = async (x: number, y: number, to: number, down: number) => {

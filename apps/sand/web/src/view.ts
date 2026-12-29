@@ -1,6 +1,6 @@
 /** The most cells a view may have each way: `MAX_VIEW` in protocol.rs. */
 const MOST = 720;
-/** Cells drawn past each edge of the screen, so that a pinch has some to show. */
+/** Cells drawn past each edge of the screen, to light it and to shift into it. */
 const MARGIN = 32;
 export const MAX_ZOOM = 6;
 /** The fewest CSS pixels a cell takes, each way, before zooming. */
@@ -11,6 +11,8 @@ export type View = {
   width: number;
   height: number;
   margin: number;
+  /** The part of a cell, each way, that the screen starts past the margin. */
+  off: { x: number; y: number };
   /** CSS pixels a cell takes, each way. */
   scale: number;
   /** From 1, the most of the world, to `MAX_ZOOM`. */
@@ -21,7 +23,8 @@ export type View = {
 export function fit(width: number, height: number, zoom: number): View {
   const scale = Math.max(SMALLEST, Math.max(width, height) / (MOST - 2 * MARGIN)) * zoom;
   const cells = (pixels: number) => Math.min(Math.ceil(pixels / scale) + 2 * MARGIN, MOST);
-  return { width: cells(width), height: cells(height), margin: MARGIN, scale, zoom };
+  const off = { x: 0, y: 0 };
+  return { width: cells(width), height: cells(height), margin: MARGIN, off, scale, zoom };
 }
 
 export const clampZoom = (zoom: number) => Math.min(Math.max(zoom, 1), MAX_ZOOM);
@@ -39,8 +42,8 @@ export type Edges = { top: number; right: number; bottom: number; left: number }
 
 /** Where the middle of a cell of the view is on the screen, in CSS pixels. */
 export const screenAt = (view: View, cell: { x: number; y: number }) => ({
-  x: (cell.x + 0.5 - view.margin) * view.scale,
-  y: (cell.y + 0.5 - view.margin) * view.scale,
+  x: (cell.x + 0.5 - view.margin - view.off.x) * view.scale,
+  y: (cell.y + 0.5 - view.margin - view.off.y) * view.scale,
 });
 
 /** Mark a cell of the view, keeping the mark on the screen. */

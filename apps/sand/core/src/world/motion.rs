@@ -3,7 +3,7 @@
 //! any falling-sand game. A belt moves what is on it in a step of its own. All in
 //! whole numbers, so that every copy of a world gets the same.
 
-use super::Material::{BeltLeft, BeltRight, Lava};
+use super::Material::{BeltLeft, BeltRight};
 use super::{CHUNK, HOPPER_LEFT, HOPPER_RIGHT, Kind, LIFTED, Material, World};
 
 /// Speeds are in these parts of a cell a tick. A cell moves the whole cells of
@@ -135,7 +135,7 @@ impl World {
             On::Lift => self.launch(at, None),
             On::Hopper(way) => self.launch(at, Some(way)),
             // Lava is too thick to fall fast, unless it is thrown.
-            On::Air if (vx, vy) == (0, 0) => (0, if material == Lava { 0 } else { CELL }),
+            On::Air if (vx, vy) == (0, 0) => (0, if material.is_thick() { 0 } else { CELL }),
             // What is settled on a belt is for `convey` to move.
             On::Belt if vy == 0 => return,
             On::Air | On::Belt => (vx, fallen),
@@ -174,11 +174,9 @@ impl World {
             On::Hopper(-1)
         } else if grain && cell.within == Within::HopperRight {
             On::Hopper(1)
-        } else if matches!(cell.material, BeltLeft | BeltRight) {
+        } else if matches!(cell.material, BeltLeft | BeltRight) && !self.passes(at, below) {
             On::Belt
-        } else if self.gives_way(below, self.cells[at].material)
-            || (loose(cell.material) && cell.velocity.1 > 0)
-        {
+        } else if self.gives_way(at, below) || (loose(cell.material) && cell.velocity.1 > 0) {
             On::Air
         } else {
             On::Ground
@@ -206,7 +204,7 @@ impl World {
         };
         let way = ways.iter().find_map(|&(dx, dy)| {
             let to = self.offset(at, dx, dy)?;
-            self.gives_way(to, material).then_some((to, dx))
+            self.gives_way(at, to).then_some((to, dx))
         });
         if let Some((to, dx)) = way {
             self.head(at, dx);
@@ -255,7 +253,7 @@ impl World {
         let ways = [(0, -1), (side, -1), (-side, -1), (side, 0), (-side, 0)];
         let way = ways.iter().find_map(|&(dx, dy)| {
             let to = self.offset(at, dx, dy)?;
-            self.gives_way(to, material).then_some((to, dx))
+            self.gives_way(at, to).then_some((to, dx))
         });
         if let Some((to, dx)) = way {
             self.head(at, dx);
@@ -270,7 +268,7 @@ impl World {
         let material = self.cells[at].material;
         let room = self
             .offset(at, 0, -1)
-            .is_some_and(|above| self.gives_way(above, material));
+            .is_some_and(|above| self.gives_way(at, above));
         if !room {
             return (0, 0);
         }
@@ -295,11 +293,10 @@ impl World {
 
     /// Step sideways off a lift that can't throw.
     fn walk_off(&mut self, at: usize) {
-        let material = self.cells[at].material;
         let side = self.heading(at);
         let way = [side, -side].into_iter().find_map(|dx| {
             let to = self.offset(at, dx, 0)?;
-            self.gives_way(to, material).then_some((to, dx))
+            self.gives_way(at, to).then_some((to, dx))
         });
         if let Some((to, dx)) = way {
             self.head(at, dx);
@@ -309,7 +306,11 @@ impl World {
 
     /// Which way the belt under `at` runs, if there is one.
     fn belt_under(&self, at: usize) -> Option<isize> {
-        match self.cells[self.offset(at, 0, 1)?].material {
+        let below = self.offset(at, 0, 1)?;
+        if self.passes(at, below) {
+            return None;
+        }
+        match self.cells[below].material {
             BeltLeft => Some(-1),
             BeltRight => Some(1),
             _ => None,
@@ -360,7 +361,8 @@ impl World {
             let cell = self.cells[at];
             let kind = cell.material.kind();
             let rides = kind == Kind::Grain || (at == base && kind == Kind::Liquid);
-            if !rides || cell.lifted() || cell.velocity.1 != 0 {
+            let through = at == base && self.belt_under(at).is_none();
+            if !rides || through || cell.lifted() || cell.velocity.1 != 0 {
                 return;
             }
             next = self.offset(at, 0, -1);
@@ -368,11 +370,11 @@ impl World {
             self.head(at, way);
             let ahead = self
                 .offset(at, way, 0)
-                .filter(|&to| !against && self.gives_way(to, cell.material));
+                .filter(|&to| !against && self.gives_way(at, to));
             let Some(to) = ahead else {
                 continue;
             };
-            if onto.is_none() && cell.material != Lava {
+            if onto.is_none() && !cell.material.is_thick() {
                 let speed = if way < 0 { -CELL } else { CELL };
                 self.cells[at].velocity = (speed, 0);
             }
@@ -410,7 +412,7 @@ impl World {
             let sy = along(dy, i) - along(dy, i - 1);
             let Some(to) = self
                 .offset(here, sx, sy)
-                .filter(|&to| self.gives_way(to, material))
+                .filter(|&to| self.gives_way(here, to))
             else {
                 self.collide(here, sx, sy);
                 return;
@@ -473,14 +475,13 @@ impl World {
     /// The cell at `at` could not step `sx` and `sy`. What stopped it takes its
     /// speed that way, if that is moving too, or else it lands or bounces.
     fn collide(&mut self, mut at: usize, mut sx: isize, mut sy: isize) {
-        let material = self.cells[at].material;
         // Only aslant is it unclear what is in the way, and one side of the step
         // may still be open.
         if sx != 0 && sy != 0 {
             let open = |world: &Self, dx, dy| {
                 world
                     .offset(at, dx, dy)
-                    .filter(|&to| world.gives_way(to, material))
+                    .filter(|&to| world.gives_way(at, to))
             };
             if let Some(to) = open(self, 0, sy) {
                 self.swap(at, to);

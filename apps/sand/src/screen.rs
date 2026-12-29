@@ -27,7 +27,8 @@ fn fragment() -> String {
          #define DRILL_MK2 {}u\n#define PIPE {}u\n#define INTAKE {}u\n#define OUTLET {}u\n\
          #define WATER {}u\n#define OIL {}u\n#define ACID {}u\n#define SMOKE {}u\n\
          #define STEAM {}u\n#define OVERLAY {}u\n\
-         #define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
+         #define STRING {STRING}u\n#define BLOCK {BLOCK}\n\
+         #define FIRST_GLOWING {}u\n#define LAST_GLOWING {}u\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -48,6 +49,8 @@ fn fragment() -> String {
         Material::Smoke as u8,
         Material::Steam as u8,
         overlay::CODE,
+        Material::MoltenIron as u8,
+        Material::BurningCoalDeposit as u8,
         include_str!("draw.glsl").replace("//TILE\n", &tile()),
     )
 }
@@ -74,6 +77,7 @@ pub struct Screen {
     plan: Option<WebGlUniformLocation>,
     planned: Option<WebGlUniformLocation>,
     margin: Option<WebGlUniformLocation>,
+    fade: Option<WebGlUniformLocation>,
 }
 
 impl Screen {
@@ -151,7 +155,7 @@ impl Screen {
         let (grid, corner, ticks) = (location("grid"), location("corner"), location("ticks"));
         let (sky, clock) = (location("sky"), location("clock"));
         let (plan, planned) = (location("plan"), location("planned"));
-        let margin = location("margin");
+        let (margin, fade) = (location("margin"), location("fade"));
         let mut screen = Self {
             canvas,
             gl,
@@ -166,6 +170,7 @@ impl Screen {
             plan,
             planned,
             margin,
+            fade,
         };
         screen.resize(size);
         Ok(screen)
@@ -181,9 +186,11 @@ impl Screen {
         self.gl.viewport(0, 0, self.width, self.height);
     }
 
-    /// Say how many cells are drawn past each edge of the screen.
-    pub fn set_margin(&self, margin: u16) {
+    /// Say how many cells are drawn past each edge of the screen, and how many
+    /// inside it a mark thins out over.
+    pub fn set_edges(&self, margin: u16, fade: u16) {
         self.gl.uniform1i(self.margin.as_ref(), margin.into());
+        self.gl.uniform1f(self.fade.as_ref(), fade.into());
     }
 
     pub fn draw(

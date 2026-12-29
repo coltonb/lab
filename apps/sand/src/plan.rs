@@ -19,6 +19,15 @@ pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
     }
 }
 
+/// What a drag builds with `material`: a belt runs the way it was dragged.
+pub fn way(from: (i32, i32), to: (i32, i32), material: Material) -> Material {
+    if material == Material::BeltRight && to.0 < from.0 {
+        Material::BeltLeft
+    } else {
+        material
+    }
+}
+
 /// The hopper that goes with a lift dragged from `from` to where the finger left
 /// the screen, `to`: along the lift's top, facing the side of the first block
 /// that the finger left on.
@@ -54,7 +63,7 @@ pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
 mod tests {
     use sand_core::world::Material;
 
-    use super::{area, end, hopper};
+    use super::{area, end, hopper, way};
 
     #[test]
     fn a_lift_s_hopper_faces_the_side_the_finger_left() {
@@ -75,6 +84,16 @@ mod tests {
             end((10, 10), (40, 18), Material::DeconstructLogistics),
             (40, 18)
         );
+    }
+
+    #[test]
+    fn a_belt_runs_the_way_it_was_dragged() {
+        let belt = |to| way((10, 10), (to, 10), Material::BeltRight);
+        assert_eq!(belt(4), Material::BeltLeft);
+        assert_eq!(belt(40), Material::BeltRight);
+        // A tap.
+        assert_eq!(belt(10), Material::BeltRight);
+        assert_eq!(way((10, 10), (4, 10), Material::Wall), Material::Wall);
     }
 
     #[test]

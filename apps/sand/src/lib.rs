@@ -245,7 +245,7 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<(), JsError> {
-        let material = named(material)?;
+        let material = plan::way((x, y), (to_x, to_y), named(material)?);
         let to = plan::end((x, y), (to_x, to_y), material);
         let corner = self.place().corner();
         let area = match World::drill_area(material, (to.0 + corner.0, to.1 + corner.1)) {
@@ -315,7 +315,7 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
-        let material = named(material)?;
+        let material = plan::way((x, y), (to_x, to_y), named(material)?);
         let to = plan::end((x, y), (to_x, to_y), material);
         let place = self.place_mut();
         let message = place.build((x, y), to, material);
@@ -423,9 +423,10 @@ impl Sandbox {
         u16::try_from(icon::SIDE).unwrap_or_default()
     }
 
-    /// Say how many cells of the view are past each edge of the screen.
-    pub fn set_margin(&self, margin: u16) {
-        self.screen.set_margin(margin);
+    /// Say how many cells of the view are past each edge of the screen, and how
+    /// many inside it what marks the inspected thins out over.
+    pub fn set_edges(&self, margin: u16, fade: u16) {
+        self.screen.set_edges(margin, fade);
     }
 
     /// Draw the materials, or with `heat` their temperatures, and with `grid`

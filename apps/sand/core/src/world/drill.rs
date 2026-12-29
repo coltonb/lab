@@ -3,9 +3,9 @@
 //! a time, for lifts to take away.
 
 use super::Material::{
-    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond, DiamondDeposit, Drill, DrillMk2,
-    Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian, Plant, Powder, Rubble, Sand, Shards,
-    Stone, Wood,
+    self, BurningCoal, BurningCoalDeposit, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond,
+    DiamondDeposit, Drill, DrillMk2, Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian,
+    Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
 use crate::wire::take;
@@ -233,6 +233,8 @@ fn cut(material: Material, pace: u8) -> Option<(Material, u8)> {
         CopperDeposit => Some((CopperOre, pace * 2)),
         CoalDeposit => Some((Coal, pace * 2)),
         DiamondDeposit => Some((Diamond, pace * 4)),
+        BurningCoal => Some((BurningCoal, pace)),
+        BurningCoalDeposit => Some((BurningCoal, pace * 2)),
         Obsidian => Some((Rubble, pace * 4)),
         _ => None,
     }
@@ -317,20 +319,37 @@ impl World {
         };
         let free = |&at: &usize| {
             let cell = self.cells[at];
-            !self.owned[at] && cell.within == Within::Nothing && cell.material.kind() != Form::Solid
+            !self.owned[at] && cell.within == Within::Nothing && cell.stands().kind() != Form::Solid
         };
         if !solid.iter().chain(&pan).all(free) {
             return;
         }
-        for at in pan {
-            self.fill(at, Empty);
-        }
+        // What is loose stays: in the pan, or over the drill's own parts.
         for (at, (x, y)) in solid.into_iter().zip(mark.shape()) {
-            self.fill(at, material);
             self.cells[at].within = Within::Nothing;
-            self.cells[at].life = mark.part(x, y);
+            if self.cells[at].material == Empty {
+                self.fill(at, material);
+                self.cells[at].life = mark.part(x, y);
+            } else {
+                self.cells[at].under = Some(material);
+                self.wake(at);
+            }
         }
         self.rigs.push(rig);
+    }
+
+    /// What `life` says of the part of a drill at a place, if a `mark` is there.
+    pub(super) fn drill_part(&self, mark: Material, at: usize) -> Option<u8> {
+        let shape = Mark::of(mark)?;
+        self.rigs
+            .iter()
+            .filter(|rig| rig.mark == mark)
+            .find_map(|rig| {
+                let mut parts = rig.cells(shape).zip(shape.shape());
+                parts.find_map(|((x, y), (dx, dy))| {
+                    (self.cell_at(x, y) == Some(at)).then(|| shape.part(dx, dy))
+                })
+            })
     }
 
     fn fill(&mut self, at: usize, material: Material) {
@@ -359,14 +378,17 @@ impl World {
         let whole = rig
             .cells(mark)
             .filter_map(|(x, y)| self.cell_at(x, y))
-            .all(|at| self.cells[at].material == rig.mark);
+            .all(|at| self.cells[at].stands() == rig.mark);
         if !whole {
             let places: Vec<usize> = rig
                 .cells(mark)
                 .filter_map(|(x, y)| self.cell_at(x, y))
                 .collect();
             for at in places {
-                if self.cells[at].material == rig.mark {
+                if self.cells[at].under == Some(rig.mark) {
+                    self.cells[at].under = None;
+                    self.wake(at);
+                } else if self.cells[at].material == rig.mark {
                     self.fill(at, Empty);
                 }
             }
@@ -393,6 +415,10 @@ impl World {
             .string()
             .map(|x| self.cell_at(left + x, y))
             .collect::<Option<_>>()?;
+        // The string would take the place of a melt, and its ore with it.
+        if below.iter().any(|&at| self.cells[at].material.is_molten()) {
+            return None;
+        }
         for &at in &below {
             let material = self.cells[at].material;
             // Liquids and gases are no more than in the way of the string.
@@ -580,7 +606,9 @@ mod tests {
         world.build((5, 5), (5, 5), Material::Wall);
         world.build((2 * BLOCK, 5), (2 * BLOCK, 5), Material::Wall);
         assert_eq!(world.cells[stone].material, Material::Stone);
-        assert_eq!(count(&world, Material::Wall), 25);
+        // The water stays where it is, in the second wall.
+        assert_eq!(count(&world, Material::Wall), 24);
+        assert_eq!(world.cells[water].material, Material::Water);
         world.build((5, 5), (5, 5), Material::Drill);
         assert!(world.rigs.is_empty());
         world.build((60, 60), (60, 60), Material::Lift);

@@ -30,6 +30,8 @@ uniform ivec4 plan;
 uniform uint planned;
 // Cells drawn past each edge of the screen.
 uniform int margin;
+// How far in from the screen's edges a mark starts to thin out, in cells.
+uniform float fade;
 out vec4 colour;
 
 uvec4 cell(ivec2 at) {
@@ -127,15 +129,12 @@ bool marked(ivec2 at) {
     return (cell(at).b & 128u) != 0u;
 }
 
-// How far in from the screen's edges a mark starts to thin out, in cells.
-const float FADE = 48.0;
-
 // Whether a mark shows at a cell: everywhere but near the screen's edges, where
 // it is dithered away, never altogether, so that a thing there still shows.
 bool dithered(ivec2 at) {
     ivec2 size = textureSize(cells, 0);
     ivec2 inside = min(at, size - 1 - at) - margin;
-    float share = mix(0.15, 1.0, smoothstep(0.0, FADE, float(min(inside.x, inside.y))));
+    float share = mix(0.15, 1.0, smoothstep(0.0, fade, float(min(inside.x, inside.y))));
     // A 4 by 4 Bayer matrix, from its 2 by 2 one.
     ivec2 low = at & 1;
     ivec2 high = (at >> 1) & 1;
@@ -151,6 +150,11 @@ vec3 pointed(ivec2 at, vec3 base) {
     bool rim = !marked(at - ivec2(1, 0)) || !marked(at + ivec2(1, 0))
         || !marked(at - ivec2(0, 1)) || !marked(at + ivec2(0, 1));
     return rim ? vec3(1.0, 0.84, 0.3) : mix(base, vec3(1.0), 0.18);
+}
+
+// Whether a material gives off light.
+bool glows(uint material) {
+    return material == FIRE || material == LAVA || (material >= FIRST_GLOWING && material <= LAST_GLOWING);
 }
 
 // The rows of the world between which the open air turns into the dark of
@@ -239,7 +243,8 @@ void main() {
         base = drills[(material == DRILL ? 0 : 4) + int(part)];
     } else if (material != 0u) {
         // Ore shows in flecks of the stone it is in.
-        if (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT && here.g % 5u < 2u) {
+        bool deposit = (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT) || material == LAST_GLOWING;
+        if (deposit && here.g % 5u < 2u) {
             base = palette[STONE];
         }
         base += (float(here.g % 25u) - 12.0) / 255.0;
@@ -258,28 +263,30 @@ void main() {
         vec3 lift = tiled(inside, at, in_block, ends);
         base = material == 0u ? lift : mix(base, lift, ends || inside != LIFT ? 0.6 : 0.25);
     }
-    // Light from the fire and lava around, and from the open sky, the nearer
-    // the brighter.
+    // Light from the fire, lava, melts and burning coal around, and from the
+    // open sky, the nearer the brighter.
     float light = 0.0;
     float sun = 0.0;
     for (int dy = -6; dy <= 6; dy += 2) {
         for (int dx = -6; dx <= 6; dx += 2) {
             uint other = cell(at + ivec2(dx, dy)).r & 63u;
             float near = 1.0 / (6.0 + float(dx * dx + dy * dy));
-            if (other == FIRE || other == LAVA) {
+            if (glows(other)) {
                 light += near;
             } else if (other == 0u || other == STEAM || other == SMOKE) {
                 sun += near * day(float(at.y + dy + corner.y));
             }
         }
     }
-    // The sun warms what is open to it, and what is deep is dimmer. Fire and
-    // lava make their own light, and machines stay easy to tell apart.
-    if (sky && material != 0u && material != FIRE && material != LAVA && tile(material) < 0) {
+    // The sun warms what is open to it, and what is deep is dimmer. What glows
+    // makes its own light, and machines stay easy to tell apart.
+    if (sky && material != 0u && !glows(material) && tile(material) < 0) {
         base *= mix(1.0, 0.75, smoothstep(DUSK, 800.0, float(at.y + corner.y)));
         base += vec3(0.2, 0.16, 0.08) * min(sun * 0.6, 1.0);
     }
-    vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6);
+    // Less on a melt, or they would all look like lava.
+    float share = material >= FIRST_GLOWING && material < FIRST_GLOWING + 4u ? 0.2 : 1.0;
+    vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6) * share;
     if (grid && edge) {
         lit += 0.05;
     }

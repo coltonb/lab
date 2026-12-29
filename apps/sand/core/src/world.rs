@@ -5,6 +5,7 @@ mod body;
 mod drill;
 mod inspect;
 mod materials;
+mod melt;
 mod motion;
 mod pipe;
 
@@ -72,32 +73,59 @@ const WITHIN: u8 = 0xc0;
 const MATERIAL: u8 = !WITHIN;
 /// Where in a code, above that byte, it says what pipework the cell is in.
 const PIPEWORK: u32 = 8;
+/// The bits of the upper byte that say that.
+const PIPES: u8 = 0b11;
+/// And where in it, above those, which machine is under what is loose.
+const UNDER: u32 = 2;
+/// What can be under something, numbered from one in a code.
+const BURIABLE: [Material; 10] = [
+    Wall,
+    Material::BeltLeft,
+    Material::BeltRight,
+    Heater,
+    Cooler,
+    Drain,
+    Material::WaterSpout,
+    SandSpout,
+    Drill,
+    DrillMk2,
+];
 
 use Material::{
-    Acid, Coal, Cooler, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes,
-    DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight,
-    Ice, Intake, IronOre, Lava, Lift, Metal, Obsidian, Oil, Plant, Powder, Rubble, Sand, SandSpout,
-    Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
+    Acid, BurningCoal, BurningCoalDeposit, Coal, Cooler, CopperOre, Deconstruct,
+    DeconstructLogistics, DeconstructPipes, DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire,
+    Glass, Heater, HopperLeft, HopperRight, Ice, Intake, IronOre, Lava, Lift, Metal, Obsidian, Oil,
+    Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout,
+    Wood,
 };
 
 /// Whether it is a material's id, with or without what the cell is in.
 #[must_use]
 pub fn is_code(code: u16) -> bool {
     let [low, high] = code.to_le_bytes();
-    Material::from_id(low & MATERIAL).is_some() && (high == 0 || pipe::of(high).is_some())
+    Material::from_id(low & MATERIAL).is_some() && usize::from(high >> UNDER) <= BURIABLE.len()
 }
 
-/// The material in a code, and the lift or hopper and the pipework it is in.
-fn unpack(code: u16) -> (Material, Within, Option<Material>) {
+/// The machine that a code's upper byte says is under its material.
+fn buried(high: u8) -> Option<Material> {
+    let nth = usize::from(high >> UNDER).checked_sub(1)?;
+    BURIABLE.get(nth).copied()
+}
+
+/// The material in a code, the lift or hopper and the pipework it is in, and the
+/// machine under it.
+fn unpack(code: u16) -> (Material, Within, Option<Material>, Option<Material>) {
     let [low, high] = code.to_le_bytes();
     let material = Material::from_id(low & MATERIAL).unwrap_or(Empty);
-    (material, Within::of(low & WITHIN), pipe::of(high))
+    let (within, pipework) = (Within::of(low & WITHIN), pipe::of(high & PIPES));
+    (material, within, pipework, buried(high))
 }
 
 #[derive(Clone, Copy)]
 struct Cell {
     material: Material,
-    /// Ticks left, for fire and smoke. Cells left, for a deposit.
+    /// Ticks left, for fire and smoke. Cells left, for a deposit or a melt of
+    /// ore.
     life: u8,
     /// A fixed random number, for the grain in the colour.
     shade: u8,
@@ -109,6 +137,9 @@ struct Cell {
     /// The pipe, intake or outlet this place is in, which stays likewise, and
     /// is in nothing's way.
     pipework: Option<Material>,
+    /// A machine built here over something loose, which isn't there for that
+    /// until it has gone. It stays with the place.
+    under: Option<Material>,
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
@@ -124,10 +155,21 @@ impl Cell {
         self.within != Within::Nothing && self.material.kind() == Kind::Grain
     }
 
-    /// The material, and what it is in: what there is to see.
+    /// The material of what stands here, or would but for what is loose in it.
+    fn stands(self) -> Material {
+        self.under.unwrap_or(self.material)
+    }
+
+    /// The material, and what it is in and over: what there is to see.
     fn shown(self) -> u16 {
         u16::from(self.material as u8 | self.within.code())
             | u16::from(pipe::bits(self.pipework)) << PIPEWORK
+            | self.under.map_or(0, |under| {
+                let nth = BURIABLE.iter().position(|&machine| machine == under);
+                // There are only a few.
+                let nth = nth.map_or(0, |nth| u16::try_from(nth + 1).unwrap_or_default());
+                nth << (PIPEWORK + UNDER)
+            })
     }
 }
 
@@ -138,6 +180,7 @@ const NOTHING: Cell = Cell {
     moved: 0,
     within: Within::Nothing,
     pipework: None,
+    under: None,
     velocity: (0, 0),
     leftward: false,
 };
@@ -391,7 +434,7 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.within, cell.pipework) = unpack(exact.code);
+            (cell.material, cell.within, cell.pipework, cell.under) = unpack(exact.code);
             cell.leftward = exact.leftward;
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
@@ -417,10 +460,11 @@ impl World {
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, within, pipework) = unpack(saved.code);
+            let (material, within, pipework, under) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
             self.cells[at].within = within;
             self.cells[at].pipework = pipework;
+            self.cells[at].under = under;
             self.cells[at].leftward = saved.leftward;
             self.cells[at].life = saved.life;
             self.cells[at].velocity = saved.velocity;
@@ -503,10 +547,44 @@ impl World {
         self.cells[at] = self.fresh(material);
         self.cells[at].within = old.within;
         self.cells[at].pipework = old.pipework;
+        self.cells[at].under = old.under;
         // What turns into something else goes on the way it was headed.
         if old.material.moves() && material.moves() {
             self.cells[at].leftward = old.leftward;
         }
+        self.uncover(at);
+    }
+
+    /// Put back the machine under a place that has nothing loose in it any more.
+    fn uncover(&mut self, at: usize) {
+        let old = self.cells[at];
+        let Some(machine) = old.under.filter(|_| old.material == Empty) else {
+            return;
+        };
+        self.cells[at] = Cell {
+            within: old.within,
+            pipework: old.pipework,
+            ..self.fresh(machine)
+        };
+        if let Some(part) = self.drill_part(machine, at) {
+            self.cells[at].life = part;
+        }
+        self.heat[at] = machine.starts_at();
+        self.wake(at);
+    }
+
+    /// Whether the block that a place is in still has something loose over its
+    /// machine, which can then move about the whole of it.
+    fn open(&self, at: usize) -> bool {
+        // A grid has far fewer cells than an `i32` counts.
+        let [x, y] = [at % self.width, at / self.width].map(|n| i32::try_from(n).unwrap_or(0));
+        self.block(x, y).any(|at| self.cells[at].under.is_some())
+    }
+
+    /// Whether what is at `from` was built over, so that the machine at `to`, of
+    /// the same building, isn't there for it.
+    fn passes(&self, from: usize, to: usize) -> bool {
+        self.cells[from].under.is_some() && self.cells[to].material.is_machine() && self.open(to)
     }
 
     /// `fresh`, for a cell that nothing else is being drawn for.
@@ -530,6 +608,7 @@ impl World {
             moved: self.tick,
             within: Within::Nothing,
             pipework: None,
+            under: None,
             velocity: (0, 0),
             leftward: material.moves() && way & 1 != 0,
         }
@@ -719,7 +798,9 @@ impl World {
                 cell.pipework
                     .is_some_and(|there| there != what && !what.is_fitting())
             } else {
-                cell.material != what && cell.material.kind() == Kind::Solid
+                // A belt can be turned round where it is.
+                let turned = what.is_belt() && cell.stands().is_belt();
+                !turned && cell.stands() != what && cell.stands().kind() == Kind::Solid
             }
         };
         if !what.is_deconstruction() && self.block(x, y).any(taken) {
@@ -727,7 +808,25 @@ impl World {
         }
         for at in self.block(x, y) {
             let cell = self.cells[at];
+            // A machine under something loose goes without touching that.
+            let under = match what {
+                Deconstruct => cell.under.filter(|under| under.is_belt()),
+                DeconstructLogistics => cell.under.filter(|under| !under.is_belt()),
+                DeconstructPipes => cell.under,
+                _ if within != Within::Nothing => None,
+                _ if what.is_pipework() => cell.under,
+                // What is loose stays, with the machine under it.
+                _ => {
+                    let loose = cell.material != Empty && cell.material.kind() != Kind::Solid;
+                    loose.then_some(what)
+                }
+            };
+            if cell.under != under {
+                self.cells[at].under = under;
+                self.wake(at);
+            }
             let new = match what {
+                _ if under.is_some() && !what.is_deconstruction() => None,
                 Deconstruct => {
                     let material = cell.material;
                     (material.is_machine() && !material.is_belt()).then_some(Empty)
@@ -940,6 +1039,9 @@ impl World {
         if material == Water && self.quench(at) {
             return false;
         }
+        if self.change_state(at) {
+            return false;
+        }
         let becomes = match material {
             Water if heat > 100.0 => Some(Steam),
             Water if heat < 0.0 => Some(Ice),
@@ -976,6 +1078,7 @@ impl World {
 
         match material {
             Lava => self.bake_around(at, RIM - 1),
+            BurningCoal | BurningCoalDeposit => return self.smoulder(at),
             // What it has left of the rim goes on outwards, once.
             Obsidian if self.cells[at].life > 0 => {
                 let life = std::mem::take(&mut self.cells[at].life);
@@ -1013,6 +1116,7 @@ impl World {
                             | IronOre
                             | CopperOre
                             | Coal
+                            | BurningCoal
                     );
                     if eats {
                         self.wake(at);
@@ -1053,17 +1157,22 @@ impl World {
         self.cells[at].moved = self.tick;
     }
 
-    /// Set lava that the water at `at` touches to stone, and boil the water off.
-    /// Not lava in flight, which would leave stone hanging in the air.
+    /// Set lava that the water at `at` touches to stone, or a melt to what it
+    /// was, and boil the water off. Not what is in flight, which would leave it
+    /// hanging in the air.
     fn quench(&mut self, at: usize) -> bool {
-        let lava = self
+        let hot = self
             .neighbours(at)
-            .find(|&other| self.cells[other].material == Lava && self.rests(other));
-        let Some(lava) = lava else {
+            .find(|&other| self.cells[other].material.is_thick() && self.rests(other));
+        let Some(hot) = hot else {
             return false;
         };
-        self.set(lava, Stone);
-        self.heat[lava] = QUENCHED;
+        if self.cells[hot].material == Lava {
+            self.set(hot, Stone);
+        } else {
+            self.freeze_cell(hot);
+        }
+        self.heat[hot] = QUENCHED;
         self.set(at, Steam);
         self.heat[at] = Steam.starts_at();
         true
@@ -1155,8 +1264,16 @@ impl World {
         true
     }
 
-    /// Whether a cell of `material` can change places with the one at `to`.
-    fn gives_way(&self, to: usize, material: Material) -> bool {
+    /// Whether the cell at `from` can change places with the one at `to`.
+    fn gives_way(&self, from: usize, to: usize) -> bool {
+        // Nothing goes where a machine is waiting but what was there before it.
+        if self.cells[to].under.is_some() && self.cells[from].under.is_none() {
+            return false;
+        }
+        if self.passes(from, to) {
+            return true;
+        }
+        let material = self.cells[from].material;
         let other = self.cells[to].material;
         other.kind() != Kind::Solid
             && other.kind() != Kind::Grain
@@ -1170,7 +1287,7 @@ impl World {
     /// Move a cell to another place, unless it is lava, which is thick: it
     /// often waits, awake to try again.
     fn shift(&mut self, at: usize, to: usize) {
-        if self.cells[at].material == Lava && !self.chance(3) {
+        if self.cells[at].material.is_thick() && !self.chance(3) {
             self.wake(at);
             return;
         }
@@ -1182,11 +1299,20 @@ impl World {
     fn swap(&mut self, at: usize, to: usize) {
         let lifts = (self.cells[at].within, self.cells[to].within);
         let pipes = (self.cells[at].pipework, self.cells[to].pipework);
+        // What was built over goes on into the rest of its building, which is
+        // then the one waiting.
+        if self.passes(at, to) {
+            let under = Some(self.cells[to].material);
+            (self.cells[to].material, self.cells[to].under) = (Empty, under);
+        }
+        let under = (self.cells[at].under, self.cells[to].under);
         self.cells.swap(at, to);
+        (self.cells[at].under, self.cells[to].under) = under;
         (self.cells[at].within, self.cells[to].within) = lifts;
         (self.cells[at].pipework, self.cells[to].pipework) = pipes;
         self.heat.swap(at, to);
         self.cells[to].moved = self.tick;
+        self.uncover(at);
         self.wake(at);
         self.wake(to);
     }
@@ -1219,7 +1345,7 @@ pub fn pixel(code: u16, shade: u8, temperature: f32) -> [u8; 4] {
     let [high, low] = heat.to_be_bytes();
     let [code, pipework] = code.to_le_bytes();
     // The temperature leaves room above it for the pipework.
-    [code, shade, high | pipework << 5, low]
+    [code, shade, high | (pipework & PIPES) << 5, low]
 }
 
 #[cfg(test)]
@@ -1384,6 +1510,12 @@ mod tests {
             Material::Obsidian,
             Material::DiamondDeposit,
             Material::Diamond,
+            Material::MoltenIron,
+            Material::MoltenCopper,
+            Material::MoltenMetal,
+            Material::MoltenGlass,
+            Material::BurningCoal,
+            Material::BurningCoalDeposit,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1584,6 +1716,16 @@ mod tests {
     }
 
     #[test]
+    fn a_belt_is_turned_round_by_building_over_it() {
+        let mut world = World::new(40, 20);
+        world.build((2, 2), (2, 2), Material::BeltLeft);
+        world.build((2, 2), (2, 2), Material::BeltRight);
+        assert_eq!(count(&world, Material::BeltRight), 25);
+        world.build((2, 2), (2, 2), Material::BeltLeft);
+        assert_eq!(count(&world, Material::BeltLeft), 25);
+    }
+
+    #[test]
     fn pipes_have_a_deconstruction_of_their_own() {
         let mut world = World::new(40, 20);
         world.build((2, 2), (2, 2), Material::Lift);
@@ -1619,6 +1761,62 @@ mod tests {
         world.build((0, 0), (39, 19), Material::Deconstruct);
         assert_eq!(count(&world, Wall), 0);
         assert_eq!(count(&world, Sand), 1);
+    }
+
+    #[test]
+    fn what_was_built_over_falls_out_and_the_machine_fills_in() {
+        let mut world = World::new(20, 30);
+        world.paint(7, 7, 2, Sand);
+        let sand = count(&world, Sand);
+        world.build((7, 7), (7, 7), Wall);
+        assert_eq!(count(&world, Sand), sand);
+        assert_eq!(count(&world, Wall), 25 - sand);
+        settle(&mut world);
+        assert_eq!(count(&world, Sand), sand);
+        assert_eq!(count(&world, Wall), 25);
+        // None of it is left in the wall's block.
+        assert!(world.block(7, 7).all(|at| world.cells[at].material == Wall));
+    }
+
+    #[test]
+    fn what_cannot_get_out_stays_in_a_machine_until_it_is_taken_away() {
+        let mut world = World::new(5, 10);
+        for at in 5 * 5..10 * 5 {
+            world.set(at, Sand);
+        }
+        world.build((2, 7), (2, 7), Material::BeltLeft);
+        settle(&mut world);
+        assert_eq!(count(&world, Sand), 25);
+        world.paint(2, 7, 9, Empty);
+        assert_eq!(count(&world, Material::BeltLeft), 25);
+    }
+
+    #[test]
+    fn a_belt_over_loose_things_can_be_turned_round() {
+        let mut world = World::new(5, 10);
+        for at in 5 * 5..10 * 5 {
+            world.set(at, Sand);
+        }
+        world.build((2, 7), (2, 7), Material::BeltLeft);
+        world.build((2, 7), (2, 7), Material::BeltRight);
+        world.paint(2, 7, 9, Empty);
+        assert_eq!(count(&world, Material::BeltRight), 25);
+    }
+
+    #[test]
+    fn taking_down_a_machine_leaves_what_it_was_built_over() {
+        let mut world = World::new(40, 40);
+        for at in 0..40 * 40 {
+            world.set(at, Sand);
+        }
+        world.build((7, 7), (7, 7), Wall);
+        world.build((20, 20), (20, 20), Material::Drill);
+        let under = |world: &World| world.cells.iter().filter(|c| c.under.is_some()).count();
+        assert!(under(&world) > 25);
+        world.build((0, 0), (39, 39), Material::Deconstruct);
+        world.step();
+        assert_eq!(under(&world), 0);
+        assert_eq!(count(&world, Sand), 40 * 40);
     }
 
     #[test]
@@ -2055,7 +2253,8 @@ mod tests {
     #[test]
     fn sand_dropped_on_glass_does_not_break_it() {
         for when in [0, 200] {
-            let mut world = with_glass(block(30, 80, 30, 4));
+            // Resting on the floor, as a fall of its own would break it.
+            let mut world = with_glass(block(30, 86, 30, 4));
             run(&mut world, when);
             for _ in 0..60 {
                 world.paint(45, 4, 3, Sand);
@@ -2125,9 +2324,10 @@ mod tests {
 
     #[test]
     fn a_modest_stack_holds() {
-        let pieces = block(40, 84, 12, 4)
-            .chain(block(40, 78, 12, 4))
-            .chain(block(40, 72, 12, 4));
+        // Close above each other, so that none falls far.
+        let pieces = block(40, 86, 12, 4)
+            .chain(block(40, 81, 12, 4))
+            .chain(block(40, 76, 12, 4));
         let mut world = with_glass(pieces);
         run(&mut world, 400);
         assert_eq!(world.bodies(), 3);

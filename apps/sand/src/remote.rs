@@ -69,7 +69,7 @@ fn blank() -> World {
             let chunk = Chunk::generate(|x, y| {
                 let (x, y) = (column * CHUNK + x, row * CHUNK + y);
                 let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
-                (Material::Empty, shade, 0)
+                (Material::Empty, shade, 0, None)
             });
             world.put(column, row, &chunk, false);
         }

@@ -3,8 +3,9 @@
 //! a time, for lifts to take away.
 
 use super::Material::{
-    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Drill, DrillMk2, Empty, Glass, Ice,
-    IronDeposit, IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
+    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond, DiamondDeposit, Drill, DrillMk2,
+    Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian, Plant, Powder, Rubble, Sand, Shards,
+    Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
 
@@ -226,13 +227,17 @@ impl Rig {
 /// drill can't cut it.
 fn cut(material: Material, pace: u8) -> Option<(Material, u8)> {
     match material {
-        Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal => Some((material, pace)),
+        Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal | Diamond => {
+            Some((material, pace))
+        }
         Glass => Some((Shards, pace)),
         Wood | Plant | Ice => Some((Rubble, pace)),
         Stone | Metal => Some((Rubble, pace * 2)),
         IronDeposit => Some((IronOre, pace * 2)),
         CopperDeposit => Some((CopperOre, pace * 2)),
         CoalDeposit => Some((Coal, pace * 2)),
+        DiamondDeposit => Some((Diamond, pace * 4)),
+        Obsidian => Some((Rubble, pace * 4)),
         _ => None,
     }
 }

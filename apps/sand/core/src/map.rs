@@ -214,7 +214,7 @@ fn material_at(x: i32, y: i32) -> Material {
 fn terrain((column, row): (i32, i32)) -> Chunk {
     Chunk::generate(|x, y| {
         let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
-            return (Material::Empty, 0, 0);
+            return (Material::Empty, 0, 0, None);
         };
         let (x, y) = (
             column.wrapping_mul(SIDE).wrapping_add(x),
@@ -226,7 +226,7 @@ fn terrain((column, row): (i32, i32)) -> Chunk {
         } else {
             0
         };
-        (material, hash(x, y, 7).to_le_bytes()[0], life)
+        (material, hash(x, y, 7).to_le_bytes()[0], life, None)
     })
 }
 

@@ -1,8 +1,8 @@
 import type { View } from "./view.ts";
 
 type Point = { x: number; y: number };
-/** How much to zoom by, keeping what is at `at`, in CSS pixels, in place. */
-export type Pinch = { by: number; at: Point };
+/** How much to zoom by, taking what is at `from`, in CSS pixels, to `at`. */
+export type Pinch = { by: number; from: Point; at: Point };
 /** One finger's drag, in cells of the view. */
 export type Stroke = { from: Point; to: Point };
 
@@ -16,8 +16,8 @@ export class Fingers {
   #down = new Map<number, Point>();
   // How far they have dragged the world, in cells, short of a whole one.
   #drag: Point = { x: 0, y: 0 };
+  // What two fingers have done since last asked.
   #pinch: Pinch | undefined;
-  #pinched: Pinch | undefined;
   // Set from a second finger until all are lifted, so that the last one doesn't
   // pour on its way up.
   #gesture = false;
@@ -43,15 +43,15 @@ export class Fingers {
       const from = this.#down.get(event.pointerId) ?? locate(event);
       const to = locate(event);
       this.#down.set(event.pointerId, to);
-      if (this.moveAlone() || this.#down.size > 1) {
-        const scale = this.#view().scale * (this.#down.size || 1);
+      if (this.moveAlone() && this.#down.size === 1) {
+        const { scale } = this.#view();
         this.#drag.x += (from.x - to.x) / scale;
         this.#drag.y += (from.y - to.y) / scale;
       }
       const after = this.#two();
       if (before && after && before.apart > 0) {
         const by = (this.#pinch?.by ?? 1) * (after.apart / before.apart);
-        this.#pinch = { by, at: after.middle };
+        this.#pinch = { by, from: this.#pinch?.from ?? before.middle, at: after.middle };
       }
     });
     for (const end of ["pointerup", "pointercancel"] as const) {
@@ -66,10 +66,6 @@ export class Fingers {
         }
         this.#down.delete(event.pointerId);
         this.#poured.delete(event.pointerId);
-        if (this.#down.size < 2 && this.#pinch) {
-          this.#pinched = this.#pinch;
-          this.#pinch = undefined;
-        }
         if (this.#down.size === 0) this.#gesture = false;
       });
     }
@@ -84,15 +80,10 @@ export class Fingers {
     };
   }
 
-  /** The pinch under way. */
-  get pinching(): Pinch | undefined {
-    return this.#pinch;
-  }
-
-  /** The pinch that has just ended, once. */
+  /** How two fingers have moved since last asked. */
   takePinch(): Pinch | undefined {
-    const pinch = this.#pinched;
-    this.#pinched = undefined;
+    const pinch = this.#pinch;
+    this.#pinch = undefined;
     return pinch;
   }
 
@@ -104,8 +95,8 @@ export class Fingers {
   }
 
   #cell({ x, y }: Point): Point {
-    const { scale, margin } = this.#view();
-    return { x: Math.floor(x / scale) + margin, y: Math.floor(y / scale) + margin };
+    const { scale, margin, off } = this.#view();
+    return { x: Math.floor(x / scale + off.x) + margin, y: Math.floor(y / scale + off.y) + margin };
   }
 
   /** The cells of the view to pour at. */

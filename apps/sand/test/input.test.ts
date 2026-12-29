@@ -59,13 +59,18 @@ test("two fingers pinch, and pour nothing until both are lifted", () => {
   send("down", 1, 100, 200);
   send("down", 2, 200, 200);
   send("move", 2, 300, 200);
-  expect(fingers.pinching).toStrictEqual({ by: 2, at: { x: 200, y: 200 } });
+  expect(fingers.takePinch()).toStrictEqual({
+    by: 2,
+    from: { x: 150, y: 200 },
+    at: { x: 200, y: 200 },
+  });
+  // Only what is new since.
+  expect(fingers.takePinch()).toBeUndefined();
+  send("move", 2, 300, 300);
+  expect(fingers.takePinch()?.from).toStrictEqual({ x: 200, y: 200 });
   expect(fingers.pouring()).toStrictEqual([]);
   send("up", 2);
   expect(fingers.pouring()).toStrictEqual([]);
-  expect(fingers.pinching).toBeUndefined();
-  expect(fingers.takePinch()?.by).toBe(2);
-  expect(fingers.takePinch()).toBeUndefined();
   send("up", 1);
   send("down", 3);
   expect(fingers.pouring().length).toBe(1);

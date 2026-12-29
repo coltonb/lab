@@ -12,7 +12,7 @@ import { Players } from "./players.ts";
 import { playerId, saveName, savedName } from "./profile.ts";
 import { Timing } from "./timing.ts";
 import { clampZoom, fit } from "./view.ts";
-import { previewTransform, zoomShift } from "./zoom.ts";
+import { zoomShift } from "./zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);
@@ -24,6 +24,9 @@ const reset = element("reset", HTMLButtonElement);
 const switchMode = element("switch", HTMLButtonElement);
 const showStats = element("show-stats", HTMLButtonElement);
 const stats = element("stats", HTMLElement);
+
+/** How far in from the screen's edges a mark thins out, in CSS pixels. */
+const FADE = 12;
 
 const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed") === "true";
 const press = (button: HTMLElement, on: boolean) => button.setAttribute("aria-pressed", String(on));
@@ -39,11 +42,12 @@ async function main() {
   const stretch = () => {
     canvas.style.width = `${view.width * view.scale}px`;
     canvas.style.height = `${view.height * view.scale}px`;
-    canvas.style.left = canvas.style.top = `${-view.margin * view.scale}px`;
+    canvas.style.left = `${-(view.margin + view.off.x) * view.scale}px`;
+    canvas.style.top = `${-(view.margin + view.off.y) * view.scale}px`;
+    // As wide on screen at every zoom.
+    sandbox.set_edges(view.margin, Math.ceil(FADE / view.scale));
   };
   stretch();
-  // The same at every size and zoom.
-  sandbox.set_margin(view.margin);
   const own = new OwnWorld(sandbox, Sandbox.settling_ticks());
   await own.open();
 
@@ -107,7 +111,7 @@ async function main() {
 
   /** Show the screen at a new size or zoom, around the same place. */
   function refit(zoom: number) {
-    const next = fit(window.innerWidth, window.innerHeight, zoom);
+    const next = { ...fit(window.innerWidth, window.innerHeight, zoom), off: view.off };
     const same = next.width === view.width && next.height === view.height;
     // The same place on the screen may now be another in the world.
     if (!same || next.scale !== view.scale) fingers.restroke();
@@ -117,11 +121,14 @@ async function main() {
   }
   window.addEventListener("resize", () => refit(view.zoom));
 
-  /** Zoom, keeping what is under a point of the screen there. */
-  function zoom({ by, at }: Pinch) {
+  /** Zoom and move, taking what is under one point of the screen to another. */
+  function zoom(pinch: Pinch) {
     const before = view;
-    refit(clampZoom(before.zoom * by));
-    online.send(sandbox.pan(...zoomShift(before, view, at)));
+    refit(clampZoom(before.zoom * pinch.by));
+    const { pan, off } = zoomShift(before, view, pinch);
+    view = { ...view, off };
+    stretch();
+    online.send(sandbox.pan(...pan));
   }
   // A trackpad's pinch comes as a wheel with Ctrl.
   canvas.addEventListener(
@@ -129,21 +136,11 @@ async function main() {
     (event) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      zoom({ by: Math.exp(-event.deltaY / 100), at: { x: event.clientX, y: event.clientY } });
+      const at = { x: event.clientX, y: event.clientY };
+      zoom({ by: Math.exp(-event.deltaY / 100), from: at, at });
     },
     { passive: false },
   );
-
-  /** While fingers pinch, only stretch the picture: resizing the world is slow. */
-  function preview(pinch: Pinch | undefined) {
-    if (!pinch) {
-      canvas.style.transform = "";
-      return;
-    }
-    const { origin, transform } = previewTransform(view, pinch);
-    canvas.style.transformOrigin = origin;
-    canvas.style.transform = transform;
-  }
 
   /** What stands for a thing to pick: in its menu, or small on the toolbar. */
   function swatch(material: string, small = false): Element {
@@ -295,7 +292,6 @@ async function main() {
     last = now;
     const pinched = fingers.takePinch();
     if (pinched) zoom(pinched);
-    preview(fingers.pinching);
     const [dx, dy] = fingers.takeDrag();
     if (dx || dy) online.send(sandbox.pan(dx, dy));
     look();

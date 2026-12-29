@@ -21,7 +21,7 @@ export class Sandbox {
   name = vi.fn();
   look = vi.fn(() => message("look"));
   receive = vi.fn((_data: Uint8Array) => false);
-  set_margin = vi.fn();
+  set_edges = vi.fn();
   resize = vi.fn(() => message("resize"));
   pan = vi.fn(() => message("pan"));
   paint = vi.fn(() => message("paint"));

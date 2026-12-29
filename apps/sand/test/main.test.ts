@@ -135,7 +135,7 @@ test("with Move, one finger drags the world", () => {
   expect(sand.paint).not.toHaveBeenCalled();
 });
 
-test("two fingers zoom the sandbox once lifted, stretching it meanwhile", () => {
+test("two fingers zoom the sandbox as they move", () => {
   const canvas = $("#canvas");
   const fitted = canvas.style.width;
   const pinch = (from: number, to: number) => {
@@ -144,12 +144,18 @@ test("two fingers zoom the sandbox once lifted, stretching it meanwhile", () => 
     finger("move", 100 - to, 100, 1);
     finger("move", 100 + to, 100, 2);
     frames();
-    expect(canvas.style.transform).toMatch(/^scale/);
     finger("up", 100 - to, 100, 1);
     finger("up", 100 + to, 100, 2);
-    frames();
-    expect(canvas.style.transform).toBe("");
   };
+  // Before either lifts.
+  finger("down", 90, 100, 1);
+  finger("down", 110, 100, 2);
+  finger("move", 80, 100, 1);
+  frames();
+  expect(sand.resize).toHaveBeenCalled();
+  finger("up", 80, 100, 1);
+  finger("up", 110, 100, 2);
+  sand.resize.mockClear();
   pinch(10, 30);
   expect(sand.resize).toHaveBeenCalled();
   expect(canvas.style.width).not.toBe(fitted);

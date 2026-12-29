@@ -72,6 +72,7 @@ pub struct Screen {
     plan: Option<WebGlUniformLocation>,
     planned: Option<WebGlUniformLocation>,
     margin: Option<WebGlUniformLocation>,
+    fade: Option<WebGlUniformLocation>,
 }
 
 impl Screen {
@@ -148,7 +149,7 @@ impl Screen {
         let thermal = location("thermal");
         let (grid, corner, ticks) = (location("grid"), location("corner"), location("ticks"));
         let (plan, planned) = (location("plan"), location("planned"));
-        let margin = location("margin");
+        let (margin, fade) = (location("margin"), location("fade"));
         let mut screen = Self {
             canvas,
             gl,
@@ -161,6 +162,7 @@ impl Screen {
             plan,
             planned,
             margin,
+            fade,
         };
         screen.resize(size);
         Ok(screen)
@@ -176,9 +178,11 @@ impl Screen {
         self.gl.viewport(0, 0, self.width, self.height);
     }
 
-    /// Say how many cells are drawn past each edge of the screen.
-    pub fn set_margin(&self, margin: u16) {
+    /// Say how many cells are drawn past each edge of the screen, and how many
+    /// inside it a mark thins out over.
+    pub fn set_edges(&self, margin: u16, fade: u16) {
         self.gl.uniform1i(self.margin.as_ref(), margin.into());
+        self.gl.uniform1f(self.fade.as_ref(), fade.into());
     }
 
     pub fn draw(

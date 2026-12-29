@@ -423,9 +423,10 @@ impl Sandbox {
         u16::try_from(icon::SIDE).unwrap_or_default()
     }
 
-    /// Say how many cells of the view are past each edge of the screen.
-    pub fn set_margin(&self, margin: u16) {
-        self.screen.set_margin(margin);
+    /// Say how many cells of the view are past each edge of the screen, and how
+    /// many inside it what marks the inspected thins out over.
+    pub fn set_edges(&self, margin: u16, fade: u16) {
+        self.screen.set_edges(margin, fade);
     }
 
     /// Draw the materials, or with `heat` their temperatures, and with `grid`

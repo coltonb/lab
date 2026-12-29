@@ -1,37 +1,29 @@
 import { expect, test } from "vitest";
 
-import { fit, MAX_ZOOM, type View } from "../web/src/view.ts";
-import { previewTransform, zoomShift } from "../web/src/zoom.ts";
+import { fit, type View } from "../web/src/view.ts";
+import { zoomShift } from "../web/src/zoom.ts";
 
 /** The cell under a point, counted from where the world's view starts. */
-const under = (view: View, camera: number, point: number) =>
-  camera + point / view.scale + view.margin;
+const under = (view: View, camera: number, point: number, axis: "x" | "y") =>
+  camera + point / view.scale + view.margin + view.off[axis];
 
-test("what is under the fingers stays there", () => {
-  for (const [from, to] of [
-    [1, 2],
-    [3, 1],
-    [1.3, 1.4],
-  ] as const) {
-    const before = fit(390, 844, from);
-    const after = fit(390, 844, to);
-    const at = { x: 61, y: 700 };
-    const [dx, dy] = zoomShift(before, after, at);
+test("what is under the fingers goes with them, however small the steps", () => {
+  const from = { x: 61, y: 700 };
+  const at = { x: 64, y: 690 };
+  let view = fit(390, 844, 1);
+  const camera = { x: 0, y: 0 };
+  const start = { x: under(view, 0, from.x, "x"), y: under(view, 0, from.y, "y") };
+  let finger = from;
+  for (let step = 1; step <= 50; step++) {
+    const next = { x: from.x + ((at.x - from.x) * step) / 50, y: from.y - step / 5 };
+    const after = fit(390, 844, 1 + step / 10);
+    const { pan, off } = zoomShift(view, after, { by: 1, from: finger, at: next });
     // Resizing keeps the middle cell, and then the view moves.
-    const x = Math.trunc((before.width - after.width) / 2) + dx;
-    const y = Math.trunc((before.height - after.height) / 2) + dy;
-    expect(Math.abs(under(after, x, at.x) - under(before, 0, at.x)) <= 0.5).toBeTruthy();
-    expect(Math.abs(under(after, y, at.y) - under(before, 0, at.y)) <= 0.5).toBeTruthy();
+    camera.x += Math.trunc((view.width - after.width) / 2) + pan[0];
+    camera.y += Math.trunc((view.height - after.height) / 2) + pan[1];
+    view = { ...after, off };
+    finger = next;
   }
-});
-
-test("the preview stretches no further than the zoom goes", () => {
-  const view = fit(390, 844, 1);
-  const edge = view.margin * view.scale;
-  const at = { x: 10, y: 20 };
-  expect(previewTransform(view, { by: 0.5, at })).toStrictEqual({
-    origin: `${10 + edge}px ${20 + edge}px`,
-    transform: "scale(1)",
-  });
-  expect(previewTransform(view, { by: 100, at }).transform).toBe(`scale(${MAX_ZOOM})`);
+  expect(under(view, camera.x, at.x, "x")).toBeCloseTo(start.x);
+  expect(under(view, camera.y, at.y, "y")).toBeCloseTo(start.y);
 });

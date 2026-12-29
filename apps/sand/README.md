@@ -98,8 +98,9 @@ the server stays out of reach.
 A change to how the world is simulated has to raise the protocol's `VERSION` too,
 or old and new will keep correcting each other.
 
-Anyone can join, so it limits players, message sizes and pouring. It logs joins,
-refusals, errors and ticks that run over.
+Anyone can join, so it limits players, message sizes and pouring, and counts a
+large rectangle as more than one pour. It logs joins, refusals, errors and ticks
+that run over.
 
 It also serves [metrics](server/src/metrics.rs) at `/metrics`, on a port of their
 own that nginx doesn't pass on, so only what shares a network with the server can

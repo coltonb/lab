@@ -27,7 +27,7 @@ use sand_core::protocol::{
     push_pour, snapshot, update,
 };
 use sand_core::save::{load, save};
-use sand_core::world::{Frozen, Material, World};
+use sand_core::world::{BLOCK, Frozen, Material, World};
 use tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
@@ -52,6 +52,9 @@ const FRESH: u32 = 60;
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// Pours allowed a second, a little over one a tick.
 const PAINTS: u32 = 90;
+/// The blocks that one building may work for each pour it counts as, more than
+/// any line across a view.
+const BLOCKS_A_POUR: u32 = 1000;
 /// With ticks taking longer than this to simulate, only erasing is allowed until
 /// things settle. Half a tick, to leave room for sending, and for the pages that
 /// run the same world on slower devices.
@@ -473,6 +476,13 @@ fn allowed(
     }
 }
 
+/// How many pours a building counts as: a large rectangle takes long, for the
+/// server and for every page that repeats it.
+fn cost((x, y): (u16, u16), (to_x, to_y): (u16, u16)) -> u32 {
+    let blocks = |from: u16, to: u16| u32::from(from.abs_diff(to)) / BLOCK.unsigned_abs() + 1;
+    1 + blocks(x, to_x) * blocks(y, to_y) / BLOCKS_A_POUR
+}
+
 /// Pour or build, if both ends of it are allowed.
 fn act(
     world: &Shared,
@@ -608,13 +618,13 @@ fn play(
     // The others, as this player was last told of them.
     let mut told = Vec::new();
     let (mut heard, mut sent_at) = (Instant::now(), Instant::now());
-    let (mut second, mut paints) = (Instant::now(), 0);
+    let (mut second, mut paints) = (Instant::now(), 0_u32);
     // Whether there is room for another pour or building this second.
-    let mut another = move || {
+    let mut another = move |cost: u32| {
         if second.elapsed() >= Duration::from_secs(1) {
             (second, paints) = (Instant::now(), 0);
         }
-        paints += 1;
+        paints = paints.saturating_add(cost);
         (paints <= PAINTS).then_some(()).ok_or(Pouring::TooFast)
     };
 
@@ -640,7 +650,7 @@ fn play(
                         material,
                     }) => {
                         let ends = [(x, y), (to_x, to_y)];
-                        metrics.acted(another().and_then(|()| {
+                        metrics.acted(another(1).and_then(|()| {
                             act(world, view, ends, material, |game| {
                                 game.pour(ends[0], ends[1], radius, material);
                             })
@@ -654,7 +664,7 @@ fn play(
                         material,
                     }) => {
                         let ends = [(x, y), (to_x, to_y)];
-                        metrics.acted(another().and_then(|()| {
+                        metrics.acted(another(cost(ends[0], ends[1])).and_then(|()| {
                             act(world, view, ends, material, |game| {
                                 game.build(ends[0], ends[1], material);
                             })
@@ -724,7 +734,7 @@ mod tests {
 
     use flate2::read::GzDecoder;
     use sand_core::protocol::{
-        Player, Record, Request, WORLD, decode_players, decode_update, load_snapshot,
+        MAX_VIEW, Player, Record, Request, WORLD, decode_players, decode_update, load_snapshot,
     };
     use sand_core::world::{Frozen, Material, World};
     use tungstenite::client::IntoClientRequest;
@@ -733,7 +743,7 @@ mod tests {
     use sand_core::map::shared;
 
     use super::metrics::{Metrics, Pouring};
-    use super::{Game, Sent, TICK, WORLD_EVERY, allowed, lock, open, serve, write};
+    use super::{Game, PAINTS, Sent, TICK, WORLD_EVERY, allowed, cost, lock, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
         start_measured(origin, Metrics::new())
@@ -1021,6 +1031,14 @@ mod tests {
             assert!(text.lines().any(|l| l == line), "no {line} in {text}");
         }
         assert!(!text.contains("sand_tick_seconds_count 0"), "{text}");
+    }
+
+    #[test]
+    fn large_rectangles_count_for_more() {
+        // A line, however long, is one pour, as the page builds them.
+        assert_eq!(cost((0, 0), (MAX_VIEW - 1, 0)), 1);
+        let all = cost((0, 0), (MAX_VIEW - 1, MAX_VIEW - 1));
+        assert!(all > 10 && all < PAINTS);
     }
 
     #[test]

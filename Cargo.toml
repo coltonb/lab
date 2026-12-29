@@ -13,6 +13,9 @@ wasm-bindgen = "=0.2.131"
 # The shared sandbox's WebSocket server, and the gzip of the world it sends.
 flate2 = "1"
 tungstenite = "0.30"
+# Its metrics, and the HTTP server they are scraped from.
+prometheus-client = "0.26"
+tiny_http = "0.12"
 # Rigid bodies. Every copy of a world has to get the same, on any machine.
 rapier2d = { version = "0.36", features = ["enhanced-determinism"] }
 # Released along with wasm-bindgen.

@@ -8,6 +8,8 @@ publish.workspace = true
 sand-core = { path = "../core" }
 flate2.workspace = true
 tungstenite.workspace = true
+prometheus-client.workspace = true
+tiny_http.workspace = true
 
 [lints]
 workspace = true

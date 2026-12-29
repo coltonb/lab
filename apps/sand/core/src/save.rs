@@ -118,6 +118,10 @@ mod tests {
     fn a_saved_world_comes_back() {
         let mut world = shared();
         world.paint(100, 100, 0, Material::Lift);
+        // A tank, so that the water stays where it is, and awake.
+        world.build((95, 110), (125, 110), Material::Wall);
+        world.build((95, 100), (95, 105), Material::Wall);
+        world.build((125, 100), (125, 105), Material::Wall);
         world.paint(100, 100, 5, Material::Water);
         world.paint(200, 100, 5, Material::Glass);
         // Long enough for the glass to set and be on its way down.

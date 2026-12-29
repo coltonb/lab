@@ -112,7 +112,7 @@ fn approach(speed: i8, target: i8, step: i8) -> i8 {
 }
 
 impl World {
-    /// Move a loose cell or a gas. A cell in a lift only goes up.
+    /// Move a loose cell or a gas. A grain in a lift only goes up.
     pub(super) fn fall(&mut self, at: usize) {
         let material = self.cells[at].material;
         if material.kind() == Kind::Gas {
@@ -122,7 +122,7 @@ impl World {
         if !loose(material) {
             return;
         }
-        if self.cells[at].within != Within::Nothing {
+        if self.cells[at].lifted() {
             self.cells[at].velocity = (0, 0);
             self.rise(at);
             return;
@@ -166,11 +166,13 @@ impl World {
             return On::Ground;
         };
         let cell = self.cells[below];
-        if cell.within == Within::Lift {
+        // To a liquid a lift isn't there.
+        let grain = self.cells[at].material.kind() == Kind::Grain;
+        if grain && cell.within == Within::Lift {
             On::Lift
-        } else if cell.within == Within::HopperLeft {
+        } else if grain && cell.within == Within::HopperLeft {
             On::Hopper(-1)
-        } else if cell.within == Within::HopperRight {
+        } else if grain && cell.within == Within::HopperRight {
             On::Hopper(1)
         } else if matches!(cell.material, BeltLeft | BeltRight) {
             On::Belt
@@ -358,7 +360,7 @@ impl World {
             let cell = self.cells[at];
             let kind = cell.material.kind();
             let rides = kind == Kind::Grain || (at == base && kind == Kind::Liquid);
-            if !rides || cell.within != Within::Nothing || cell.velocity.1 != 0 {
+            if !rides || cell.lifted() || cell.velocity.1 != 0 {
                 return;
             }
             next = self.offset(at, 0, -1);
@@ -419,13 +421,14 @@ impl World {
                 self.plunge(to, here);
             }
             here = to;
-            // A lift catches it.
+            // A lift catches a grain.
             let lifts = |world: &Self, at: usize| world.cells[at].within != Within::Nothing;
-            if lifts(self, here)
-                || (sy > 0
-                    && self
-                        .offset(here, 0, 1)
-                        .is_some_and(|below| lifts(self, below)))
+            if material.kind() == Kind::Grain
+                && (lifts(self, here)
+                    || (sy > 0
+                        && self
+                            .offset(here, 0, 1)
+                            .is_some_and(|below| lifts(self, below))))
             {
                 return;
             }
@@ -515,11 +518,13 @@ impl World {
         }
     }
 
-    /// Take a loose cell up its lift, drifting across it so that the whole
-    /// width gets used. It only moves into air and gas, so that what is lifted
-    /// doesn't churn.
+    /// Take a grain up its lift, drifting across it so that the whole width
+    /// gets used. It moves into air, gas and liquid, but not other grains, so
+    /// that what is lifted doesn't churn.
     fn rise(&mut self, at: usize) {
-        let free = |world: &Self, to: usize| world.cells[to].material.kind() == Kind::Gas;
+        let free = |world: &Self, to: usize| {
+            matches!(world.cells[to].material.kind(), Kind::Gas | Kind::Liquid)
+        };
         let drift = [-1, 0, 1][(self.random() % 3) as usize];
         let aslant = self
             .offset(at, drift, -1)
@@ -529,5 +534,37 @@ impl World {
         if let Some(to) = up {
             self.shift(at, to);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Material::{Lift, Sand, Water};
+    use super::super::World;
+
+    fn count(world: &World, material: super::Material, rows: std::ops::Range<usize>) -> usize {
+        let is = |&at: &usize| {
+            rows.contains(&(at / world.width)) && world.cells[at].material == material
+        };
+        (0..world.cells.len()).filter(is).count()
+    }
+
+    #[test]
+    fn a_lift_takes_grains_and_leaves_liquid_to_fall_through() {
+        let mut world = World::new(32, 64);
+        world.build((10, 20), (10, 60), Lift);
+        world.paint(12, 30, 2, Water);
+        world.paint(12, 50, 2, Sand);
+        let (water, sand) = (count(&world, Water, 0..64), count(&world, Sand, 0..64));
+        let mut highest = 64;
+        for _ in 0..200 {
+            world.step();
+            let top = (0..world.cells.len()).find(|&at| world.cells[at].material == Sand);
+            highest = highest.min(top.map_or(64, |at| at / world.width));
+        }
+        // Up past the top of the lift, and the water down to the floor.
+        assert!(highest < 20);
+        assert_eq!(count(&world, Water, 55..64), water);
+        assert_eq!(count(&world, Sand, 0..64), sand);
     }
 }

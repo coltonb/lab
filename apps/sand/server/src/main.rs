@@ -437,7 +437,13 @@ impl Drop for Seat {
 fn allowed(game: &Game, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
     let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
     view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
-        && (matches!(material, Material::Empty | Material::Deconstruct) || game.load <= BUSY)
+        && (matches!(
+            material,
+            Material::Empty
+                | Material::Deconstruct
+                | Material::DeconstructLogistics
+                | Material::DeconstructPipes
+        ) || game.load <= BUSY)
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {

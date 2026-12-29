@@ -74,15 +74,22 @@ test("the tools and menus work offline", async ({ open, shot }) => {
   assert.equal(await machines.isVisible(), false);
   assert.equal(await isPressed(builder), "true");
   await shot(phone, "phone-unpicked");
-  await builder.click();
+  // Belts are in Logistics, which has a menu of its own.
+  const logistics = phone.locator("#open-logistics");
+  await logistics.click();
+  await shot(phone, "phone-logistics");
   await phone.locator("[data-pick=belt-left]").click();
   await shot(phone, "phone-picked");
   // Each tool keeps what it picked, through Move and the other one.
   await move.click();
-  assert.equal(await isPressed(builder), "false");
-  await builder.click();
-  assert.equal(await machines.isVisible(), false);
-  assert.equal(await builder.getAttribute("aria-label"), "Build: ◀ Belt");
+  assert.equal(await isPressed(logistics), "false");
+  await logistics.click();
+  assert.equal(await phone.locator("#logistics").isVisible(), false);
+  assert.equal(await logistics.getAttribute("aria-label"), "Logistics: ◀ Belt");
+  // Pipes have a menu of their own too.
+  await phone.locator("#open-pipes").click();
+  await shot(phone, "phone-pipes");
+  await phone.locator("[data-pick=pipe]").click();
   await builder.click();
   await phone.locator("[data-pick=wall]").click();
   // A drag shows the line it would build, and builds it when let go.
@@ -96,7 +103,23 @@ test("the tools and menus work offline", async ({ open, shot }) => {
   await phone.mouse.up();
   await wait(100);
   await shot(phone, "phone-built");
-  // And deconstruction takes it down, a rectangle at a time.
+  // A belt under the wall, which the Logistics deconstruction takes down alone.
+  const sweep = async (x: number, y: number, to: number, down: number) => {
+    await phone.mouse.move(x, y);
+    await phone.mouse.down();
+    await phone.mouse.move(to, down, { steps: 5 });
+    await phone.mouse.up();
+    await wait(100);
+  };
+  await logistics.click();
+  await sweep(60, 420, 320, 420);
+  await shot(phone, "phone-belt");
+  await logistics.click();
+  await phone.locator("[data-pick=deconstruct-logistics]").click();
+  await sweep(40, 270, 340, 450);
+  await shot(phone, "phone-belt-deconstructed");
+  // And the Machines one takes the wall down, a rectangle at a time.
+  await builder.click();
   await builder.click();
   await phone.locator("[data-pick=deconstruct]").click();
   await phone.mouse.move(40, 270);

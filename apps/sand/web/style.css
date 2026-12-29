@@ -206,7 +206,9 @@ dialog :is(h1, h2, p) {
 /* The menus of things to pick are sheets above the toolbar, so that a second tap
    on the button that opened one lands outside it, and closes it. */
 #picker,
-#builder {
+#builder,
+#logistics,
+#pipes {
   width: min(30rem, 100% - 1rem);
   max-height: calc(100% - 6rem - env(safe-area-inset-bottom));
   margin-bottom: calc(5.5rem + env(safe-area-inset-bottom));
@@ -230,7 +232,9 @@ dialog :is(h1, h2, p) {
 }
 
 /* Machines have more to show than a colour: 15 cells, 3 pixels each. */
-#builder .cell {
+#builder .cell,
+#logistics .cell,
+#pipes .cell {
   width: 45px;
   height: 45px;
 }
@@ -245,7 +249,10 @@ dialog :is(h1, h2, p) {
     [data-material="cooler"],
     [data-material="drain"],
     [data-material$="spout"],
-    [data-material="deconstruct"]
+    [data-material="pipe"],
+    [data-material="intake"],
+    [data-material="outlet"],
+    [data-material^="deconstruct"]
   ) {
   width: 15px;
   height: 15px;

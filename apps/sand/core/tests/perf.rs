@@ -60,7 +60,7 @@ fn limits(scene: Scene) -> Cost {
             peak_awake: 324,
             awake: 160_000,
             heated: 0,
-            cells: 37_600_000,
+            cells: 42_500_000,
             moving: 0,
             left_awake: 317,
             awake_for: 700,

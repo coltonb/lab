@@ -6,7 +6,7 @@
   "scripts": {
     "bundle": "node build.ts",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "dom": "workspace:*"
@@ -14,7 +14,9 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "esbuild": "catalog:",
+    "happy-dom": "catalog:",
     "typescript": "catalog:",
-    "ui-test": "workspace:*"
+    "ui-test": "workspace:*",
+    "vitest": "catalog:"
   }
 }

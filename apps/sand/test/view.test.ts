@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import { test } from "node:test";
+import { expect, test } from "vitest";
 
 import { clampZoom, fit, mark, MAX_ZOOM } from "../web/src/view.ts";
 
@@ -18,19 +17,19 @@ test("the view covers the screen and its margins, within what the server sends",
         [view.width, width],
         [view.height, height],
       ] as const) {
-        assert.ok(cells <= 720, `${cells} cells`);
-        assert.ok((cells - 2 * view.margin) * view.scale >= pixels - 1e-6);
+        expect(cells <= 720, `${cells} cells`).toBeTruthy();
+        expect((cells - 2 * view.margin) * view.scale >= pixels - 1e-6).toBeTruthy();
       }
     }
   }
 });
 
 test("zooming in shows less", () => {
-  assert.ok(fit(390, 844, 2).width < fit(390, 844, 1).width);
+  expect(fit(390, 844, 2).width < fit(390, 844, 1).width).toBeTruthy();
 });
 
 test("zoom keeps to its range", () => {
-  assert.deepEqual([0.5, 2, 100].map(clampZoom), [1, 2, MAX_ZOOM]);
+  expect([0.5, 2, 100].map(clampZoom)).toStrictEqual([1, 2, MAX_ZOOM]);
 });
 
 test("a mark keeps to the screen, and says when it is for something off it", () => {
@@ -38,9 +37,17 @@ test("a mark keeps to the screen, and says when it is for something off it", () 
   const screen = { width: 390, height: 844 };
   const edges = { top: 70, right: 20, bottom: 110, left: 20 };
   const middle = mark(view, { x: view.width / 2, y: view.height / 2 }, screen, edges);
-  assert.ok(!middle.away);
-  assert.ok(Math.abs(middle.x - 195) < 2 * view.scale);
-  assert.ok(Math.abs(middle.y - 422) < 2 * view.scale);
-  assert.deepEqual(mark(view, { x: -1000, y: 5000 }, screen, edges), { x: 20, y: 734, away: true });
-  assert.deepEqual(mark(view, { x: 5000, y: -1000 }, screen, edges), { x: 370, y: 70, away: true });
+  expect(!middle.away).toBeTruthy();
+  expect(Math.abs(middle.x - 195) < 2 * view.scale).toBeTruthy();
+  expect(Math.abs(middle.y - 422) < 2 * view.scale).toBeTruthy();
+  expect(mark(view, { x: -1000, y: 5000 }, screen, edges)).toStrictEqual({
+    x: 20,
+    y: 734,
+    away: true,
+  });
+  expect(mark(view, { x: 5000, y: -1000 }, screen, edges)).toStrictEqual({
+    x: 370,
+    y: 70,
+    away: true,
+  });
 });

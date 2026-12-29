@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.ts",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "age-encryption": "0.4.0",
@@ -16,6 +16,7 @@
     "@types/node": "catalog:",
     "esbuild": "catalog:",
     "typescript": "catalog:",
-    "ui-test": "workspace:*"
+    "ui-test": "workspace:*",
+    "vitest": "catalog:"
   }
 }

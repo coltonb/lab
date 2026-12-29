@@ -121,7 +121,8 @@ const NOTHING: Cell = Cell {
     leftward: false,
 };
 
-/// All that the next tick takes from a cell.
+/// All that the next tick takes from a cell. A saved world keeps the same, with
+/// the temperature rounded.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
     /// The material's id, with `LIFTED` or a hopper's bits added.

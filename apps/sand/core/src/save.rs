@@ -4,9 +4,10 @@
 //! velocity across, velocity down]`, and last the rigid bodies, exactly. A code is a material's id, with `LIFTED` added in a
 //! lift, or a hopper's bits in one of those. Temperatures are in steps of 8 degrees from -100.
 //!
-//! The protocol's chunks look alike, but the two share no code, so that either
-//! can change alone. To change this format, write it under a new tag. Only the
-//! latest is read: the server puts any other file aside and starts afresh.
+//! The protocol's chunks look alike, and both take cells as `Exact`, but each
+//! lays out its own bytes, so that either can change alone. To change this
+//! format, write it under a new tag. Only the latest is read: the server puts any
+//! other file aside and starts afresh.
 
 use std::collections::HashSet;
 

@@ -34,7 +34,8 @@ it is TypeScript:
   drawn or melted sets for a moment, then falls, turns and tips over. A hard
   landing or a blast cracks it into smaller bodies and shards. To the rest of
   the world a body is ordinary cells. A fast body ploughs through grains, and a
-  slow one rests on them. A piece crushes to shards under enough glass and grains. Belts don't carry bodies and lifts don't hold them.
+  slow one rests on them. A piece crushes to shards under enough glass and
+  grains. Belts don't carry bodies and lifts don't hold them.
 - [`core/src/world/pipe.rs`](core/src/world/pipe.rs) works the pipes. An intake
   moves the liquid that touches it to an empty place next to an outlet that pipe
   joins it to, at any distance and height. Nothing holds anything on the way, so
@@ -81,14 +82,14 @@ that can't keep up with the server leaves the shared world.
 
 Each of the others shows as a dot where the middle of their view is, with their
 nickname, or at the edge of the screen towards them. It is faint, so as not to
-hide the world. The page asks for a
-nickname before joining, and the menu changes it. The browser remembers it, with
-a number made up once that gives the dot its colour. Names are cut short, to letters,
-digits and a little punctuation, by the same code in the page and the server,
-and are only ever shown as text. Nothing checks who anyone is: two can share a
-name, or copy a colour. The server takes the middle from what each page already
-says it sees, and tells the others at a limited rate. It forgets a
-player when they leave, and hides one who has been quiet for a while.
+hide the world. The page asks for a nickname before joining, and the menu
+changes it. The browser remembers it, with a number made up once that gives the
+dot its colour. Names are kept short, and to letters, digits and a little
+punctuation, by the same code in the page and the server, and are only ever
+shown as text. Nothing checks who anyone is: two can share a name, or copy a
+colour. The server takes the middle from what each page already says it sees,
+and tells the others at a limited rate. It forgets a player when they leave, and
+hides one who has been quiet for a while.
 
 A page that loses its connection, or was hidden for more than a few seconds,
 connects again and gets the world afresh. It goes back to its own world only if
@@ -97,8 +98,8 @@ the server stays out of reach.
 A change to how the world is simulated has to raise the protocol's `VERSION` too,
 or old and new will keep correcting each other.
 
-Anyone can join, so it limits players, message sizes and pouring. It logs joins, refusals, errors and ticks
-that run over.
+Anyone can join, so it limits players, message sizes and pouring. It logs joins,
+refusals, errors and ticks that run over.
 
 It also serves [metrics](server/src/metrics.rs) at `/metrics`, on a port of their
 own that nginx doesn't pass on, so only what shares a network with the server can

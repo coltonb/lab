@@ -20,9 +20,7 @@ void main() {
 fn fragment() -> String {
     format!(
         "#version 300 es\n#define MATERIALS {}\n#define LAVA {}u\n#define FIRE {}u\n\
-         #define LIFT {}u\n\
-         #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n\
-         \
+         #define LIFT {}u\n#define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n\
          #define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
          #define LAST_DEPOSIT {}u\n#define DRILL {}u\n\
          #define DRILL_MK2 {}u\n#define PIPE {}u\n#define INTAKE {}u\n#define OUTLET {}u\n\

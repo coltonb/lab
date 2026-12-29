@@ -36,8 +36,8 @@ float temperature(uvec4 c) {
     return float((c.b & 127u) * 256u + c.a) - 1000.0;
 }
 
-// The row of tiles in `art` for a machine, or -1.
-// The row of the art that a machine's tile is, or -1, from `art::MACHINES`.
+// `tile(material)` is the row of tiles in `art` for a machine, or -1. screen.rs
+// writes it here, from `art::MACHINES`.
 //TILE
 
 // What a cell that is in a lift or a hopper is in, or none.

@@ -115,10 +115,19 @@ test_pinned_versions if {
 		with data.files as files
 }
 
+test_missing_pins if {
+	document := dockerfile("rust:1.2.3-alpine", "npm install --global pnpm@1.2.3")
+	count(repo.deny) == 2 with input as [document]
+		with data.files as files
+}
+
 test_other_versions if {
 	every document in [
 		dockerfile("rust:1.2.4-alpine", "true"),
+		dockerfile("docker.io/library/rust:alpine", "true"),
 		dockerfile("alpine", "npm install --global pnpm@1.2.4"),
+		dockerfile("alpine", "npm install --global pnpm@latest"),
+		dockerfile("alpine", "npm install --global pnpm && pnpm install"),
 	] {
 		count(repo.deny) == 1 with input as array.concat(pins, [document])
 			with data.files as files

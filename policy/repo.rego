@@ -142,7 +142,11 @@ deny contains msg if {
 }
 
 # Dockerfiles name the versions of tools that another file pins, so keep them
-# the same.
+# the same. A pin that isn't found matches no Dockerfile, rather than every one.
+default pnpm_version := "(no pin found)"
+
+default rust_version := "(no pin found)"
+
 pnpm_version := version if {
 	some document in input
 	document.path == "aqua.yaml"
@@ -167,7 +171,9 @@ deny contains msg if {
 	some [path, command] in instructions
 	command.Cmd == "run"
 	some value in command.Value
-	some [_, version] in regex.find_all_string_submatch_n(`\bpnpm@([0-9.]+)`, value, -1)
+
+	# Also a global install that names no version, or a tag such as latest.
+	some [_, version] in regex.find_all_string_submatch_n(`(?:\bpnpm@|(?:--global|-g) +pnpm\b@?)([^\s;&|]*)`, value, -1)
 	version != pnpm_version
 	msg := sprintf("%s: use pnpm@%s, as aqua.yaml does", [path, pnpm_version])
 }
@@ -176,8 +182,8 @@ deny contains msg if {
 	some [path, command] in instructions
 	command.Cmd == "from"
 	image := command.Value[0]
-	startswith(image, "rust:")
-	not startswith(image, sprintf("rust:%s-", [rust_version]))
+	regex.match(`(^|/)rust(:|@|$)`, image)
+	not startswith(trim_prefix(image, "docker.io/library/"), sprintf("rust:%s-", [rust_version]))
 	msg := sprintf("%s: use rust %s, as rust-toolchain.toml does", [path, rust_version])
 }
 

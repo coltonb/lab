@@ -60,6 +60,7 @@ jobs:
           tests=$(moon query tasks 'task=[test,ui]' ${AFFECTED:+"$AFFECTED"} </dev/null |
             jq -c '[.tasks[][] | .target as $target | (.env.SHARDS // "1" | tonumber) as $shards |
               range($shards) | {target: $target, shard: "\(. + 1)/\($shards)"}]')
+          tests="[]"
           echo "$tests"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
 

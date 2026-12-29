@@ -5,12 +5,12 @@
 
 use std::collections::VecDeque;
 
-use sand_core::map::SIZE;
+use sand_core::map;
 use sand_core::protocol::{
     MAX_RADIUS, Player, Pour, Record, Request, VERSION, WORLD, decode_players, decode_update,
     digest, load_snapshot, version_of,
 };
-use sand_core::world::{CHUNK, Material, World, pixel};
+use sand_core::world::{Material, World, pixel};
 
 use crate::camera::Camera;
 use crate::place::Place;
@@ -58,17 +58,12 @@ pub struct Remote {
     version: Option<u8>,
 }
 
-/// A world to load the shared one into.
-pub fn blank() -> World {
-    World::blank(usize::from(SIZE.0) * CHUNK, usize::from(SIZE.1) * CHUNK)
-}
-
 impl Remote {
     /// A view of `size`, around where everyone starts.
     pub fn new(size: (u16, u16)) -> Self {
         Self {
             camera: Camera::new(size),
-            world: blank(),
+            world: map::blank(),
             queue: VecDeque::new(),
             arrived: false,
             synced: false,

@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use crate::map::SIZE;
+use crate::map::{self, SIZE};
 use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
 const SAND7: &[u8] = b"sand7";
@@ -71,7 +71,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
     let chunks = usize::from(SIZE.0) * usize::from(SIZE.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
-    let mut world = World::new(usize::from(SIZE.0) * CHUNK, usize::from(SIZE.1) * CHUNK);
+    let mut world = map::blank();
     let mut seen = HashSet::new();
     for _ in 0..chunks {
         let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;

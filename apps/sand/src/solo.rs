@@ -6,7 +6,6 @@ use sand_core::world::{Frozen, Material, World};
 
 use crate::camera::Camera;
 use crate::place::Place;
-use crate::remote::blank;
 
 pub struct Solo {
     camera: Camera,
@@ -20,7 +19,7 @@ impl Solo {
     pub fn new(size: (u16, u16)) -> Self {
         Self {
             camera: Camera::new(size),
-            world: blank(),
+            world: map::blank(),
             settling: false,
         }
     }

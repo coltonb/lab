@@ -14,17 +14,28 @@ pub const SETTLING: u32 = 2400;
 const MIDDLE: i32 = 512;
 const _: () = assert!(MIDDLE as usize == SIZE.1 as usize * CHUNK / 2);
 
-/// A new world, not yet settled: `wake_all`, step it `SETTLING` times, and
-/// `sleep_all`. The edges are like walls.
+/// The world's size in cells, across then down.
+const CELLS: (usize, usize) = (SIZE.0 as usize * CHUNK, SIZE.1 as usize * CHUNK);
+
+/// A world's worth of empty grid, for a copy of a world to be taken up into.
+#[must_use]
+pub fn blank() -> World {
+    World::blank(CELLS.0, CELLS.1)
+}
+
+/// A new world, to `settle` before anyone plays in it. The edges are like walls.
 #[must_use]
 pub fn generate(seed: u32) -> World {
-    let mut world = World::new(usize::from(SIZE.0) * CHUNK, usize::from(SIZE.1) * CHUNK);
+    let mut world = World::new(CELLS.0, CELLS.1);
+    // Once for each column, as it costs much more than looking it up.
+    let surface: Vec<i32> = (0..).take(CELLS.0).map(|x| ground(seed, x)).collect();
     world.fill_with(|x, y| {
-        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
+        let depth = surface.get(x).copied();
+        let (Some(surface), Ok(x), Ok(y)) = (depth, i32::try_from(x), i32::try_from(y)) else {
             return (Material::Empty, 0, 0);
         };
         let y = y - MIDDLE;
-        let material = material_at(seed, x, y);
+        let material = material_at(seed, x, y, y - surface);
         let life = if ORES.iter().any(|&(ore, _)| ore == material) {
             richness(hash(seed, x, y, 8))
         } else {
@@ -90,8 +101,8 @@ const ORES: [(Material, u32); 3] = [
 /// How high the noise has to be for a vein: the higher, the fewer and smaller.
 const VEIN: i32 = 210;
 
-fn material_at(seed: u32, x: i32, y: i32) -> Material {
-    let depth = y - ground(seed, x);
+/// What is at a place so far below the surface.
+fn material_at(seed: u32, x: i32, y: i32, depth: i32) -> Material {
     if depth < 0 {
         Material::Empty
     } else if depth < 10 + noise(seed, x, y, 16, 3) / 32 {

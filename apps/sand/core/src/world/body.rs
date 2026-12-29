@@ -87,8 +87,7 @@ pub struct Body {
     /// Ticks it has been still, and where it was when they started.
     still: u8,
     was: (Vector, f32),
-    /// While asleep, the places under it that hold it up, in the world, so that
-    /// they still are after the grid has moved.
+    /// While asleep, the cells under it that hold it up.
     rests_on: Option<Vec<(i32, i32)>>,
     /// How far its furthest cell is from its middle.
     reach: f32,
@@ -304,15 +303,12 @@ fn cells<T: TryInto<i32>>(n: T) -> f32 {
 impl World {
     /// Where the middle of a cell is in the world.
     fn middle(&self, at: usize) -> Vector {
-        let (x, y) = (at % self.width, at / self.width);
-        Vector::new(
-            cells(i32::try_from(x).unwrap_or_default()) + 0.5,
-            cells(i32::try_from(y).unwrap_or_default()) + 0.5,
-        )
+        let (x, y) = self.xy(at);
+        Vector::new(cells(x) + 0.5, cells(y) + 0.5)
     }
 
     /// The cell of the world at a place in the grid.
-    fn world_place(&self, at: usize) -> (i32, i32) {
+    pub(super) fn xy(&self, at: usize) -> (i32, i32) {
         let (x, y) = (at % self.width, at / self.width);
         (
             i32::try_from(x).unwrap_or_default(),
@@ -551,7 +547,7 @@ impl World {
                     .flat_map(|&at| [-1, 0, 1].map(|dx| self.offset(at, dx, 1)))
                     .flatten()
                     .filter(|at| !body.stamped.contains_key(at) && self.holds(*at))
-                    .map(|at| self.world_place(at))
+                    .map(|at| self.xy(at))
                     .collect();
                 self.bodies[i].rests_on = Some(under);
             }

@@ -288,7 +288,6 @@ impl World {
             .iter()
             .filter(|rig| rig.mark == material)
             .find_map(|&rig| {
-                // One partly off the grid still shows what is on it.
                 let places: Vec<usize> = rig
                     .cells(Mark::of(rig.mark)?)
                     .filter_map(|(x, y)| self.place_of(x, y))
@@ -356,7 +355,7 @@ impl World {
         let Some(mark) = Mark::of(rig.mark) else {
             return false;
         };
-        // One that is partly off the grid waits.
+        // Only a saved one could be partly off the grid.
         let Some(places) = rig
             .cells(mark)
             .map(|(x, y)| self.place_of(x, y))

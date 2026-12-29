@@ -1,6 +1,8 @@
 // This page's own world, as this browser remembers it. It is gzipped to fit in
 // what a site may store.
 
+import { piped } from "./gzip.ts";
+
 const WORLD = "sand.world";
 
 export interface Saved {
@@ -9,13 +11,6 @@ export interface Saved {
   x: number;
   y: number;
 }
-
-const piped = async (bytes: Uint8Array, through: ReadableWritablePair<Uint8Array, BufferSource>) =>
-  new Uint8Array(
-    await new Response(
-      new Blob([new Uint8Array(bytes)]).stream().pipeThrough(through),
-    ).arrayBuffer(),
-  );
 
 interface Stored {
   world: string;
@@ -58,9 +53,10 @@ export async function saveWorld({ world, x, y }: Saved): Promise<boolean> {
   try {
     const zipped = await piped(world, new CompressionStream("gzip"));
     if (from !== forgotten) return true;
-    // Too many bytes to spread into one call.
+    // In parts, as too many bytes to spread into one call.
     let letters = "";
-    for (const byte of zipped) letters += String.fromCharCode(byte);
+    for (let at = 0; at < zipped.length; at += 0x8000)
+      letters += String.fromCharCode(...zipped.subarray(at, at + 0x8000));
     localStorage.setItem(WORLD, JSON.stringify({ world: btoa(letters), x, y }));
     return true;
   } catch {

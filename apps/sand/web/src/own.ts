@@ -12,6 +12,7 @@ const BURST = 50;
 export class OwnWorld {
   #sandbox: Sandbox;
   #settling = false;
+  #playing = false;
   #loading = element("loading", HTMLElement);
   #progress = element("progress", HTMLProgressElement);
   #total: number;
@@ -19,7 +20,10 @@ export class OwnWorld {
   constructor(sandbox: Sandbox, total: number) {
     this.#sandbox = sandbox;
     this.#total = total;
-    setInterval(() => void this.#save(), SAVE_EVERY);
+    // Only while played in, as it can't change otherwise.
+    setInterval(() => {
+      if (this.#playing) void this.#save();
+    }, SAVE_EVERY);
     // The last chance: a phone may close a hidden page without a word.
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) void this.#save();
@@ -46,6 +50,9 @@ export class OwnWorld {
 
   /** Settle a new world some more, if `playing` in it, and show how far it is. */
   frame(playing: boolean): void {
+    // As it was left, on going to the shared world.
+    if (this.#playing && !playing) void this.#save();
+    this.#playing = playing;
     this.#loading.hidden = !(this.#settling && playing);
     if (this.#loading.hidden) return;
     const start = performance.now();

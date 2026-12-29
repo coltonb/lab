@@ -63,15 +63,7 @@ impl World {
                 .map(|&at| u32::from(self.cells[at].life))
                 .sum()
         });
-        let width = self.width;
-        let cells = places
-            .into_iter()
-            .filter_map(|at| {
-                let x = i32::try_from(at % width).ok()?;
-                let y = i32::try_from(at / width).ok()?;
-                Some((x, y))
-            })
-            .collect();
+        let cells = places.into_iter().map(|at| self.xy(at)).collect();
         Some(Group {
             material,
             cells,

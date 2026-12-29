@@ -455,12 +455,12 @@ impl World {
     }
 
     /// Simulate every chunk next tick.
-    pub fn wake_all(&mut self) {
+    pub(crate) fn wake_all(&mut self) {
         self.woken.fill(true);
     }
 
     /// Leave every chunk be until something happens in it.
-    pub fn sleep_all(&mut self) {
+    pub(crate) fn sleep_all(&mut self) {
         self.woken.fill(false);
     }
 
@@ -877,6 +877,10 @@ impl World {
         let material = self.cells[at].material;
         let own = material.conducts();
         let temperature = self.heat[at];
+        // Lava stays as hot as it is, whatever it gives off.
+        if material == Lava {
+            return temperature;
+        }
         let mut change = 0.0;
         let mut from = |other: usize| {
             let share = own.min(self.cells[other].material.conducts());
@@ -894,10 +898,6 @@ impl World {
         }
         if y > 0 {
             from(at - self.width);
-        }
-        // Lava stays as hot as it is, whatever it gives off.
-        if material == Lava {
-            return temperature;
         }
         let loses = match material {
             Empty => 0.01,

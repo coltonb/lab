@@ -448,3 +448,30 @@ test("inspecting says what is there", async ({ open, shot }) => {
   await wait(400);
   assert.equal(await bubble.isVisible(), false);
 });
+
+test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
+  const phone = await open("phone");
+  await phone.locator("[data-play=offline]:enabled").click();
+  // Held still, so that it stays to be looked at.
+  await phone.locator("#open-menu").click();
+  await phone.locator("#pause").click();
+  await phone.locator("#menu [data-close]").click();
+  const picker = phone.locator("#open-picker");
+  for (const [material, name, x] of [
+    ["ice", "Ice", 90],
+    ["lava", "Lava", 280],
+  ] as const) {
+    await picker.click();
+    if (!(await phone.locator("#picker").isVisible())) await picker.click();
+    await phone.locator(`[data-pick=${material}]`).click();
+    // Held long enough for a tick to pour it.
+    await phone.mouse.move(x, 300);
+    await phone.mouse.down();
+    await wait(200);
+    await phone.mouse.up();
+    await phone.locator("#inspect").click();
+    await phone.mouse.click(x, 300);
+    await phone.locator("#bubble", { hasText: name }).waitFor();
+    await shot(phone, `phone-inspect-${material}`);
+  }
+});

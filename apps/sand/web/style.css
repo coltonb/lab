@@ -134,11 +134,11 @@ footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.2rem;
-  padding: 0.3rem 0.5rem;
+  gap: 0.1rem;
+  padding: 0.2rem 0.35rem;
   background: color-mix(in srgb, var(--panel) 68%, transparent);
   box-shadow: none;
-  font-size: 0.62rem;
+  font-size: 0.5rem;
   white-space: nowrap;
   transform: translate(-50%, calc(-100% - 2rem));
   pointer-events: none;
@@ -152,10 +152,10 @@ footer {
   display: none;
 }
 
-#bubble :is(.name, .facts, .ore) {
+#bubble :is(.facts, .ore) {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.2rem;
 }
 
 #bubble .name {
@@ -163,17 +163,32 @@ footer {
 }
 
 #bubble .facts {
-  gap: 0.6rem;
-}
-
-#bubble .swatch {
-  width: 0.55rem;
-  height: 0.55rem;
-  box-shadow: 0 0 0 1px var(--ink);
+  gap: 0.45rem;
 }
 
 #bubble .temperature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
   font-weight: bold;
+}
+
+/* Cold to hot, as `readout.ts` colours it, with a mark where this is. */
+#bubble .scale {
+  position: relative;
+  width: 2.5rem;
+  height: 3px;
+  background: linear-gradient(90deg, rgb(60 140 255), rgb(185 100 230), rgb(255 65 55));
+}
+
+#bubble .mark {
+  position: absolute;
+  top: -1px;
+  width: 2px;
+  height: 5px;
+  translate: -50%;
+  background: var(--text);
 }
 
 .toolbar {

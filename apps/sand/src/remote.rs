@@ -308,6 +308,10 @@ impl Place for Remote {
         )
     }
 
+    fn world(&self) -> Option<&World> {
+        self.arrived.then_some(&self.world)
+    }
+
     fn pixels(&self, pixels: &mut [u8]) {
         if self.arrived {
             let (x, y) = (usize::from(self.camera.at.0), usize::from(self.camera.at.1));

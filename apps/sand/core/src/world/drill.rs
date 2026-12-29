@@ -280,6 +280,23 @@ impl World {
         }
     }
 
+    /// The cells of the grid that the drill with a cell there is made of.
+    pub(super) fn drill_at(&self, at: usize) -> Option<Vec<usize>> {
+        let material = self.cells[at].material;
+        Mark::of(material)?;
+        self.rigs
+            .iter()
+            .filter(|rig| rig.mark == material)
+            .find_map(|&rig| {
+                // One partly off the grid still shows what is on it.
+                let places: Vec<usize> = rig
+                    .cells(Mark::of(rig.mark)?)
+                    .filter_map(|(x, y)| self.place_of(x, y))
+                    .collect();
+                places.contains(&at).then_some(places)
+            })
+    }
+
     /// Build a drill around a cell of the grid, if nothing that stands still is
     /// where it or the inside of its pan would be.
     pub(super) fn place_drill(&mut self, material: Material, (x, y): (i32, i32)) {

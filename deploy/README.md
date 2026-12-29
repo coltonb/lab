@@ -18,6 +18,13 @@ applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
 
+## Old images
+
+After a run with no failures, the poller removes every image that no container
+uses (`docker image prune --all`), so that updates don't fill the boot volume. A
+failed run removes nothing, so its retry need not download again. A
+[roll back](../docs/runbooks/roll-back.md) pulls the old image from its registry.
+
 ## Reboots
 
 `unattended-upgrades` installs updates but does not reboot. `lab-reboot.timer`
@@ -108,6 +115,13 @@ Each run writes `status.json`, which `nginx` serves at
 | `waiting_since`   | when the `waiting` one was first found so                                  |
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
+
+## Logs and metrics
+
+On `lab`, containers log to the journal, which `fluent-bit` ships to
+VictoriaLogs, and VictoriaMetrics scrapes the targets in
+[its config](hosts/lab/victoriametrics/scrape.yml).
+[Read both](../docs/runbooks/read-logs.md).
 
 ## Failed runs
 

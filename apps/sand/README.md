@@ -47,6 +47,9 @@ it is TypeScript:
   end cuts comes up into the pan on top, for lifts to take away, and they wait
   while the pan is full. An ore deposit gives as many cells as it was made with.
   The second mark is wider, faster and deeper than the first.
+- [`core/src/world/inspect.rs`](core/src/world/inspect.rs) answers the inspect
+  tool: a tap takes all that touches it of one material, or a whole drill. The
+  search stops a way past the view, and says so.
 - [`core/src/map.rs`](core/src/map.rs) makes the world from a random seed, as
   large for one player as for all, and then runs it for a while before anyone
   plays, so that liquids have come to rest and the rock by the lava has baked.
@@ -100,6 +103,10 @@ or old and new will keep correcting each other.
 
 Anyone can join, so it limits players, message sizes and pouring. It logs joins, refusals, errors and ticks
 that run over.
+
+It also serves [metrics](server/src/metrics.rs) at `/metrics`, on a port of their
+own that nginx doesn't pass on, so only what shares a network with the server can
+read them. Refusals that nginx makes are not among them.
 
 The page is published when a change merges, but the server only once its image is
 built and pinned, a few minutes later. So the server says which version of the protocol it speaks, and the page

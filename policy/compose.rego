@@ -37,11 +37,13 @@ deny contains msg if {
 	msg := sprintf("%s: set mem_limit", [name])
 }
 
+# journald limits its own size, and takes neither option.
 deny contains msg if {
 	some name, service in input.services
+	object.get(service, ["logging", "driver"], "") != "journald"
 	some option in ["max-size", "max-file"]
 	object.get(service, ["logging", "options", option], "") == ""
-	msg := sprintf("%s: set logging.options.%s, so that logs can't fill the disk", [name, option])
+	msg := sprintf("%s: log to journald or set logging.options.%s, so that logs can't fill the disk", [name, option])
 }
 
 deny contains msg if {

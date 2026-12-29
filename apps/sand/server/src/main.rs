@@ -5,6 +5,8 @@
 // A panic takes the shared world away from everyone, so handle the error.
 #![warn(clippy::unwrap_used, clippy::indexing_slicing)]
 
+mod metrics;
+
 use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, VecDeque};
 use std::env;
@@ -20,6 +22,7 @@ use std::{process, thread};
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use metrics::{Metrics, Pouring, Turned};
 use sand_core::map::{SETTLING, SIZE, generate, settle};
 use sand_core::protocol::{
     CHECKED, MAX_REQUEST, Player, Pour, Request, WORLD, digest, hello, players, push_digest,
@@ -32,6 +35,8 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Bytes, Error, Message, WebSocket};
 
 const PORT: u16 = 8081;
+/// Where the metrics are scraped. nginx doesn't pass this one on.
+const METRICS_PORT: u16 = 8082;
 const PLAYERS: usize = 16;
 const TICK: Duration = Duration::from_micros(16_667);
 const SEND_EVERY: Duration = Duration::from_millis(50);
@@ -158,14 +163,16 @@ impl Game {
     }
 
     /// Simulate a tick, and keep an average of how long they take, so that one
-    /// slow one doesn't count for much.
-    fn step(&mut self) {
+    /// slow one doesn't count for much. Returns how long this one took.
+    fn step(&mut self) -> Duration {
         let started = Instant::now();
         self.world.step();
         if self.world.tick().is_multiple_of(CHECK_EVERY) {
             self.check();
         }
-        self.took(started.elapsed());
+        let took = started.elapsed();
+        self.took(took);
+        took
     }
 
     /// Take the digest of the next chunks, for the players to check.
@@ -307,12 +314,15 @@ fn main() -> Result<()> {
         return TcpStream::connect(("127.0.0.1", PORT)).map(drop);
     }
     let listener = TcpListener::bind(("0.0.0.0", PORT))?;
+    let metrics = Metrics::new();
+    metrics.serve(TcpListener::bind(("0.0.0.0", METRICS_PORT))?)?;
     let file = env::var_os("SAND_WORLD").map(PathBuf::from);
     let world: Shared = Arc::new(Mutex::new(Game::new(open(file.as_deref(), new_world)?)));
     if let Some(file) = file {
-        keep(Arc::clone(&world), file);
+        keep(Arc::clone(&world), file, metrics.clone());
     }
-    serve(&listener, env::var("SAND_ORIGIN").ok().as_deref(), &world);
+    let origin = env::var("SAND_ORIGIN").ok();
+    serve(&listener, origin.as_deref(), &world, &metrics);
     Ok(())
 }
 
@@ -382,21 +392,24 @@ fn write(world: &Shared, frozen: &mut Frozen, file: &Path) -> Result<()> {
     fs::rename(next, file)
 }
 
-fn keep(world: Shared, file: PathBuf) {
+fn keep(world: Shared, file: PathBuf, metrics: Metrics) {
     thread::spawn(move || {
         // Kept from one save to the next, so as not to allocate it each time.
         let mut frozen = Frozen::default();
         loop {
             thread::sleep(SAVE_EVERY);
-            if let Err(error) = write(&world, &mut frozen, &file) {
+            let started = Instant::now();
+            let saved = write(&world, &mut frozen, &file);
+            metrics.saved(started.elapsed(), saved.is_ok());
+            if let Err(error) = saved {
                 eprintln!("could not save to {}: {error}", file.display());
             }
         }
     });
 }
 
-fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
-    simulate(Arc::clone(world));
+fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared, metrics: &Metrics) {
+    simulate(Arc::clone(world), metrics.clone());
     let players = Arc::new(AtomicUsize::new(0));
     let roster = Roster::default();
     for stream in listener.incoming().flatten() {
@@ -404,26 +417,30 @@ fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared) {
         let local = stream.peer_addr().is_ok_and(|from| from.ip().is_loopback());
         let Some(seat) = Seat::take(&players) else {
             if !local {
+                metrics.turned_away(Turned::Full);
                 eprintln!("refused a player: all {PLAYERS} seats are taken");
             }
             continue;
         };
         let (world, origin) = (Arc::clone(world), origin.map(String::from));
         let (players, roster) = (Arc::clone(&players), Arc::clone(&roster));
+        let metrics = metrics.clone();
         thread::spawn(move || {
             let _seat = seat;
             let socket = match accept(stream, origin.as_deref()) {
                 Ok(socket) => socket,
                 Err(why) => {
                     if !local {
+                        metrics.turned_away(Turned::Handshake);
                         eprintln!("refused a connection: {why}");
                     }
                     return;
                 }
             };
             eprintln!("a player joined, making {}", players.load(Ordering::SeqCst));
+            let _playing = metrics.playing();
             // A player leaving, or sending nonsense, only ends their thread.
-            match play(socket, &world, &roster) {
+            match play(socket, &world, &roster, &metrics) {
                 Ok(()) => eprintln!("a player left"),
                 Err(error) => eprintln!("lost a player: {error}"),
             }
@@ -447,17 +464,48 @@ impl Drop for Seat {
     }
 }
 
-/// Whether to pour: only where the player is looking, and not while busy.
-fn allowed(game: &Game, view: Option<View>, x: u16, y: u16, material: Material) -> bool {
+/// Whether to pour, or why not: only where the player is looking, and not while
+/// busy.
+fn allowed(
+    game: &Game,
+    view: Option<View>,
+    x: u16,
+    y: u16,
+    material: Material,
+) -> std::result::Result<(), Pouring> {
     let seen = |from: u16, at: u16, length: u16| at >= from && at - from < length;
-    view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
-        && (matches!(
-            material,
-            Material::Empty
-                | Material::Deconstruct
-                | Material::DeconstructLogistics
-                | Material::DeconstructPipes
-        ) || game.load <= BUSY)
+    if !view.is_some_and(|(left, top, width, height)| seen(left, x, width) && seen(top, y, height))
+    {
+        return Err(Pouring::Unseen);
+    }
+    let erasing = matches!(
+        material,
+        Material::Empty
+            | Material::Deconstruct
+            | Material::DeconstructLogistics
+            | Material::DeconstructPipes
+    );
+    if erasing || game.load <= BUSY {
+        Ok(())
+    } else {
+        Err(Pouring::Busy)
+    }
+}
+
+/// Pour or build, if both ends of it are allowed.
+fn act(
+    world: &Shared,
+    view: Option<View>,
+    ends: [(u16, u16); 2],
+    material: Material,
+    make: impl FnOnce(&mut Game),
+) -> std::result::Result<(), Pouring> {
+    let mut game = lock(world);
+    for (x, y) in ends {
+        allowed(&game, view, x, y, material)?;
+    }
+    make(&mut game);
+    Ok(())
 }
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -499,12 +547,13 @@ impl Late {
     }
 }
 
-fn simulate(world: Shared) {
+fn simulate(world: Shared, metrics: Metrics) {
     let simulation = thread::spawn(move || {
         let mut next = Instant::now();
         let mut late = Late::new();
         loop {
-            lock(&world).step();
+            let took = lock(&world).step();
+            metrics.ticked(took);
             next += TICK;
             let now = Instant::now();
             if let Some(wait) = next.checked_duration_since(now) {
@@ -512,6 +561,7 @@ fn simulate(world: Shared) {
             } else {
                 // Too slow: run slower rather than fall further behind.
                 late.add(now - next);
+                metrics.ran_late();
                 next = now;
                 thread::yield_now();
             }
@@ -567,6 +617,7 @@ fn play(
     mut socket: WebSocket<TcpStream>,
     world: &Shared,
     roster: &Roster,
+    metrics: &Metrics,
 ) -> tungstenite::Result<()> {
     socket.send(Message::binary(hello().to_vec()))?;
     let mut view = None;
@@ -583,7 +634,7 @@ fn play(
             (second, paints) = (Instant::now(), 0);
         }
         paints += 1;
-        paints <= PAINTS
+        (paints <= PAINTS).then_some(()).ok_or(Pouring::TooFast)
     };
 
     while heard.elapsed() < SILENCE {
@@ -607,13 +658,12 @@ fn play(
                         radius,
                         material,
                     }) => {
-                        if another() {
-                            let mut game = lock(world);
-                            let seen = |x, y| allowed(&game, view, x, y, material);
-                            if seen(x, y) && seen(to_x, to_y) {
-                                game.pour((x, y), (to_x, to_y), radius, material);
-                            }
-                        }
+                        let ends = [(x, y), (to_x, to_y)];
+                        metrics.acted(another().and_then(|()| {
+                            act(world, view, ends, material, |game| {
+                                game.pour(ends[0], ends[1], radius, material);
+                            })
+                        }));
                     }
                     Some(Request::Build {
                         x,
@@ -622,13 +672,12 @@ fn play(
                         to_y,
                         material,
                     }) => {
-                        if another() {
-                            let mut game = lock(world);
-                            let seen = |x, y| allowed(&game, view, x, y, material);
-                            if seen(x, y) && seen(to_x, to_y) {
-                                game.build((x, y), (to_x, to_y), material);
-                            }
-                        }
+                        let ends = [(x, y), (to_x, to_y)];
+                        metrics.acted(another().and_then(|()| {
+                            act(world, view, ends, material, |game| {
+                                game.build(ends[0], ends[1], material);
+                            })
+                        }));
                     }
                     Some(Request::Reload) => sent.pours = None,
                     // One name a connection.
@@ -669,9 +718,13 @@ fn play(
 
         // Looked for every time round, so as to send each digest as it is taken.
         // Sent even with no pours: it says how far the world has got.
+        let had_world = sent.world_at.is_some();
         if view.is_some()
             && let Some(message) = sent.message(world)?
         {
+            if had_world && message.first() == Some(&WORLD) {
+                metrics.resent();
+            }
             socket.send(Message::binary(message))?;
             // Sending the world can take a while, with nothing read.
             heard = heard.max(Instant::now());
@@ -682,7 +735,7 @@ fn play(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read;
+    use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex};
     use std::thread;
@@ -698,14 +751,19 @@ mod tests {
 
     use sand_core::map::generate;
 
-    use super::{Game, Sent, TICK, allowed, lock, open, serve, write};
+    use super::metrics::{Metrics, Pouring};
+    use super::{Game, Sent, TICK, WORLD_EVERY, allowed, lock, open, serve, write};
 
     fn start(origin: Option<&str>) -> String {
+        start_measured(origin, Metrics::new())
+    }
+
+    fn start_measured(origin: Option<&str>, metrics: Metrics) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let origin = origin.map(String::from);
         let world = Arc::new(Mutex::new(Game::new(generate(0))));
-        thread::spawn(move || serve(&listener, origin.as_deref(), &world));
+        thread::spawn(move || serve(&listener, origin.as_deref(), &world, &metrics));
         address
     }
 
@@ -881,17 +939,23 @@ mod tests {
     fn pours_only_in_view_and_while_calm() {
         let mut game = Game::new(generate(0));
         let view = Some((100, 100, 200, 240));
-        assert!(allowed(&game, view, 100, 339, Material::Sand));
-        assert!(!allowed(&game, view, 300, 100, Material::Sand));
-        assert!(!allowed(&game, None, 100, 100, Material::Sand));
+        assert!(allowed(&game, view, 100, 339, Material::Sand).is_ok());
+        assert_eq!(
+            allowed(&game, view, 300, 100, Material::Sand),
+            Err(Pouring::Unseen)
+        );
+        assert!(allowed(&game, None, 100, 100, Material::Sand).is_err());
         // One slow tick is nothing, but many are.
         game.took(TICK);
-        assert!(allowed(&game, view, 100, 100, Material::Sand));
+        assert!(allowed(&game, view, 100, 100, Material::Sand).is_ok());
         for _ in 0..100 {
             game.took(TICK);
         }
-        assert!(!allowed(&game, view, 100, 100, Material::Sand));
-        assert!(allowed(&game, view, 100, 100, Material::Empty));
+        assert_eq!(
+            allowed(&game, view, 100, 100, Material::Sand),
+            Err(Pouring::Busy)
+        );
+        assert!(allowed(&game, view, 100, 100, Material::Empty).is_ok());
     }
 
     #[test]
@@ -920,6 +984,62 @@ mod tests {
         assert!(open(Some(&file), || generate(0)).is_ok());
         assert!(open(Some(&dir), || generate(0)).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_metrics_are_scraped() {
+        let metrics = Metrics::new();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let scrape_at = listener.local_addr().unwrap();
+        metrics.serve(listener).unwrap();
+        let address = start_measured(None, metrics);
+        let mut one = join(&address, "a").unwrap();
+        // Out of view, then asked for the world again.
+        let look = Request::Look {
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 240,
+        };
+        send(&mut one, &look);
+        send(
+            &mut one,
+            &Request::Paint {
+                x: 900,
+                y: 16,
+                to_x: 900,
+                to_y: 16,
+                radius: 3,
+                material: Material::Wall,
+            },
+        );
+        send(&mut one, &Request::Reload);
+        // The world is sent again only after a while.
+        let wait = Some(WORLD_EVERY * 2);
+        one.get_ref().set_read_timeout(wait).unwrap();
+        let mut worlds = 0;
+        while worlds < 2 {
+            worlds += u32::from(one.read().unwrap().into_data().first() == Some(&WORLD));
+        }
+        let scraped = || {
+            let mut stream = TcpStream::connect(scrape_at).unwrap();
+            stream.write_all(b"GET /metrics HTTP/1.0\r\n\r\n").unwrap();
+            let mut text = String::new();
+            stream.read_to_string(&mut text).unwrap();
+            text
+        };
+        let text = scraped();
+        for line in [
+            "sand_players 1",
+            "sand_refused_connections_total{reason=\"Handshake\"} 0",
+            "sand_refused_pours_total{reason=\"Unseen\"} 1",
+            "sand_world_resends_total 1",
+            "sand_save_failures_total 0",
+            "sand_save_seconds_count 0",
+        ] {
+            assert!(text.lines().any(|l| l == line), "no {line} in {text}");
+        }
+        assert!(!text.contains("sand_tick_seconds_count 0"), "{text}");
     }
 
     #[test]

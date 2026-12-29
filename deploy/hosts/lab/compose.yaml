@@ -8,7 +8,7 @@ services:
       - "127.0.0.1:8080:80"
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     tmpfs:
       - /var/cache/nginx
@@ -34,7 +34,7 @@ services:
 
   # Source in apps/adonis. No ports: it only connects out to Discord.
   adonis:
-    image: ghcr.io/coltonb/adonis:8e5bd4f3cb95f3d6e4d0cea5d6245fdbbdca3555@sha256:0a58648acd49a54984da9e069d45bdcba3f953a60a1a031894a206f8df889eac
+    image: ghcr.io/coltonb/adonis:a0b94a9bd796ba93badbed43aef1c4a36ad81612@sha256:6f0f2aad9dd0ab16a64c7928f0905ce57748387d24b7de857a0537cf7499d17c
     # Assembled by the poller from secrets/adonis/. Optional, so that a box
     # without it still gets its other apps.
     env_file:
@@ -43,7 +43,7 @@ services:
         required: false
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     # For the healthcheck's heartbeat file.
     tmpfs:
@@ -52,18 +52,63 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
 
+  # The model behind adonis's /ask. No ports: only the other services reach it.
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13741@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    # The model is downloaded once, to the volume. The URL names a commit, so
+    # that only a merge changes it.
+    command:
+      - --model-url
+      - "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf"
+      - --model
+      - "/models/Qwen3.5-0.8B-Q4_0.gguf"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --threads
+      - "1"
+      # Answers straight away, rather than thinking first.
+      - --reasoning
+      - "off"
+      - --no-ui
+      # It would otherwise keep old prompts, up to more than the memory limit.
+      - --cache-ram
+      - "0"
+    volumes:
+      - llm-models:/models
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    # One core at most, and the other services go first.
+    cpus: 1
+    cpu_shares: 256
+    healthcheck:
+      test: [CMD, curl, -f, "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # Time for the first download.
+      start_period: 3m
+
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
-    image: ghcr.io/coltonb/sand-server:25749946f5f0f803385c79857311e5aef2d5f5cd@sha256:f0f1c9b2676bdb84b4ee2fa8becd270591b3cdb6674d3e9c4aad18bb9a2b1d8a
+    image: ghcr.io/coltonb/sand-server:ae0c33b1dedcc5a454751d3eaa781f196c19fd73@sha256:37638fb9773b842d82968e27de2132892c48286178a01b0136d386b56533a749
     environment:
       SAND_ORIGIN: https://lab-pages.coltonb.net
       # The shared world. Change the number to start a new one.
       SAND_WORLD: /data/world-1
     volumes:
       - sand-world:/data
+    # default, for nginx, and metrics, for victoriametrics to scrape it.
+    networks: [default, metrics]
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -73,5 +118,97 @@ services:
     # Leaves a core for the rest.
     cpus: 1
 
+  # The box's logs. Only the tunnel reaches it, on localhost, and passes on
+  # only queries: see terraform/observe.tf. The apps aren't on its network.
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.57.0@sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=30d
+      # The disk also holds the apps and the sand world.
+      - -retention.maxDiskSpaceUsageBytes=5GiB
+    ports:
+      - "127.0.0.1:9428:9428"
+    networks: [logs]
+    volumes:
+      - logs:/data
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, /victoria-logs-prod, -healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Metrics, read like the logs: only the tunnel reaches it, on localhost, and
+  # passes on only queries: see terraform/observe.tf.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.159.0@sha256:96d3d5b7f49e031b9fab57f4972ac792486fa0efa562bcc3b3113dffb6e1ea14
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=1y
+      # The disk also holds the apps and the sand world.
+      - -storage.minFreeDiskSpaceBytes=2GiB
+      - -promscrape.config=/etc/victoriametrics/scrape.yml
+      - -vmui.customDashboardsPath=/etc/victoriametrics/dashboards
+    ports:
+      - "127.0.0.1:8428:8428"
+    networks: [metrics]
+    volumes:
+      - metrics:/data
+      - ./victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro
+      - ./victoriametrics/dashboards/sand.json:/etc/victoriametrics/dashboards/sand.json:ro
+    labels:
+      # The hashes of the two files above, so that a change to them is deployed.
+      scrape: "9240ad667692"
+      dashboard: "d263ea9daee0"
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, /victoria-metrics-prod, -healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # No healthcheck: the image has nothing to run one with.
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
+    command: [/fluent-bit/bin/fluent-bit, -c, /fluent-bit/etc/fluent-bit.yaml]
+    networks: [logs]
+    volumes:
+      # Root reads it as its owner, so it needs no capability.
+      - /var/log/journal:/var/log/journal:ro
+      - fluent-bit:/var/lib/fluent-bit
+      - ./fluent-bit/fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
+    labels:
+      # The hash of fluent-bit/fluent-bit.yaml, so that a change to it is deployed.
+      config: "d0438a3e550c"
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+
+networks:
+  # Compose puts a service with no networks on the default one.
+  logs:
+  metrics:
+
 volumes:
   sand-world:
+  llm-models:
+  logs:
+  fluent-bit:
+  metrics:

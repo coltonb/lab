@@ -28,7 +28,7 @@ variable "admin_ssh_cidr" {
 }
 
 variable "ssh_access_email" {
-  description = "Email allowed to SSH in through Cloudflare Access. Empty disables SSH hostnames."
+  description = "The owner, allowed to SSH in and read the logs through Cloudflare Access. Empty disables those hostnames."
   type        = string
   default     = ""
 }

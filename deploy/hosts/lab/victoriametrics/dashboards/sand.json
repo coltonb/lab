@@ -1,0 +1,88 @@
+{
+  "title": "sand",
+  "rows": [
+    {
+      "title": "Players",
+      "panels": [
+        {
+          "title": "Players",
+          "expr": ["sand_players"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["players"]
+        }
+      ]
+    },
+    {
+      "title": "Performance",
+      "panels": [
+        {
+          "title": "Tick time, ms (a tick has 16.7, and pouring stops above 8.3)",
+          "expr": [
+            "histogram_quantile(0.5, sum(rate(sand_tick_seconds_bucket[5m])) by (le)) * 1000",
+            "histogram_quantile(0.99, sum(rate(sand_tick_seconds_bucket[5m])) by (le)) * 1000"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["median", "99th percentile"],
+          "unit": "ms"
+        },
+        {
+          "title": "Late ticks, each 5 minutes",
+          "expr": ["increase(sand_late_ticks_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["late"]
+        },
+        {
+          "title": "Save time, ms",
+          "expr": ["rate(sand_save_seconds_sum[5m]) / rate(sand_save_seconds_count[5m]) * 1000"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["save"],
+          "unit": "ms"
+        }
+      ]
+    },
+    {
+      "title": "Problems, each 5 minutes",
+      "panels": [
+        {
+          "title": "Refused connections",
+          "expr": ["increase(sand_refused_connections_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{reason}}"]
+        },
+        {
+          "title": "Refused pours and buildings",
+          "expr": ["increase(sand_refused_pours_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{reason}}"]
+        },
+        {
+          "title": "Worlds sent again",
+          "expr": ["increase(sand_world_resends_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["resends"]
+        },
+        {
+          "title": "Failed saves",
+          "expr": ["increase(sand_save_failures_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["failures"]
+        },
+        {
+          "title": "Server answering (1) or not (0)",
+          "expr": ["up{job=\"sand\"}"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["up"]
+        }
+      ]
+    }
+  ]
+}

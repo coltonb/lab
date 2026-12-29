@@ -138,6 +138,10 @@ impl Place for Solo {
         format!("at {x}, {y}\nchunks {}/{chunks}", self.world.awake())
     }
 
+    fn world(&self) -> Option<&World> {
+        Some(&self.world)
+    }
+
     fn pixels(&self, pixels: &mut [u8]) {
         let (left, top) = self.camera.at;
         self.world

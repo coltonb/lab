@@ -23,6 +23,9 @@
       <progress id="progress" max="1"></progress>
     </div>
 
+    <!-- What is being inspected, beside it. -->
+    <div id="bubble" class="panel" role="status" hidden></div>
+
     <header class="hud">
       <button id="open-menu" type="button" class="panel" aria-label="Menu">
         <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
@@ -39,6 +42,13 @@
           <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
             <path
               d="M4 0h1v1h-1zM3 1h3v1h-3zM4 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM7 3h1v1h-1zM0 4h9v1h-9zM1 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1zM4 6h1v1h-1zM3 7h3v1h-3zM4 8h1v1h-1z"
+            />
+          </svg>
+        </button>
+        <button id="inspect" type="button" aria-label="Inspect" aria-pressed="false">
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path
+              d="M2 0h3v1h-3zM1 1h1v1h-1zM5 1h1v1h-1zM0 2h1v3h-1zM6 2h1v3h-1zM1 5h1v1h-1zM5 5h1v1h-1zM2 6h3v1h-3zM6 6h2v1h-2zM7 7h2v1h-2zM8 8h1v1h-1z"
             />
           </svg>
         </button>

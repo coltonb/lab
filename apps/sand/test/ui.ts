@@ -24,9 +24,29 @@ const online = test.extend<{ server: void }>({
   ],
 });
 
+/**
+ * Keep a finger down until it has surely poured. It pours only as frames are
+ * drawn, which a busy machine may not do for a while, and each pour of a loose
+ * material fills only some of the brush's cells, so wait for several frames.
+ */
+const hold = (page: Page) =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 8; frame++) await new Promise(requestAnimationFrame);
+  });
+
 /** Wait for a new world to settle, which nothing can be done in until then. */
 const settled = (page: Page) =>
   page.locator("#loading").waitFor({ state: "hidden", timeout: 150_000 });
+
+/** Play offline in the same world each time, to tap what is at known places. */
+async function playSeeded(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => array;
+  });
+  await page.reload();
+  await page.locator("[data-play=offline]:enabled").click();
+  await settled(page);
+}
 
 test("the tools and menus work offline", async ({ open, shot }) => {
   // For a world to settle.
@@ -238,7 +258,7 @@ online("the shared world shows what others do, and resyncs", async ({ open, shot
   assert.ok(size);
   await phone.mouse.move(size.width / 2, size.height / 2 - 100);
   await phone.mouse.down();
-  await wait(500);
+  await hold(phone);
   await phone.mouse.up();
   await wait(500);
   await shot(phone, "phone-online");
@@ -268,6 +288,12 @@ online("the shared world shows what others do, and resyncs", async ({ open, shot
   await online();
   await wait(1000);
   await shot(phone, "phone-back");
+  // Inspecting reads this page's copy of the shared world.
+  await phone.locator("#inspect").click();
+  await phone.mouse.click(60, 540);
+  // Whatever is there: every new shared world differs.
+  await phone.locator("#bubble").waitFor();
+  await shot(phone, "phone-online-inspect");
 });
 
 online("players online see where each other looks", async ({ open, shot }) => {
@@ -355,7 +381,7 @@ async function dropGlass(phone: Page) {
   await phone.mouse.move(80, 180);
   await phone.mouse.down();
   await phone.mouse.move(310, 200, { steps: 10 });
-  await wait(100);
+  await hold(phone);
   await phone.mouse.up();
   await wait(500);
 }
@@ -424,4 +450,66 @@ test("the machines that pour, heat and drain work", async ({ open, shot }) => {
   await phone.locator("[data-play=offline]:enabled").click();
   assert.equal(await phone.locator("#loading").isVisible(), false);
   await shot(phone, "phone-kept");
+});
+
+test("inspecting says what is there", async ({ open, shot }) => {
+  test.slow();
+  const phone = await open("phone");
+  await playSeeded(phone);
+  const inspect = phone.locator("#inspect");
+  const bubble = phone.locator("#bubble");
+  const tap = async (x: number, y: number) => {
+    await phone.mouse.click(x, y);
+    await wait(400);
+  };
+  // A drill just above the ground, with time to drill down to it.
+  await phone.locator("#open-builder").click();
+  await phone.locator("[data-pick=drill]").click();
+  await tap(100, 360);
+  await wait(4000);
+  await inspect.click();
+  assert.equal(await inspect.getAttribute("aria-pressed"), "true");
+  await tap(100, 360);
+  await bubble.getByText("Drill mk I").waitFor();
+  await shot(phone, "phone-inspect-drill");
+  await tap(250, 420);
+  await bubble.getByText("Stone").waitFor();
+  await shot(phone, "phone-inspect-ground");
+  // A vein of ore.
+  await tap(355, 415);
+  await bubble.getByText("Copper deposit").waitFor();
+  await shot(phone, "phone-inspect-vein");
+  await tap(200, 150);
+  await bubble.getByText("Air").waitFor();
+  // Another tool puts it away.
+  await phone.locator("#move").click();
+  await wait(400);
+  assert.equal(await bubble.isVisible(), false);
+});
+
+test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
+  test.slow();
+  const phone = await open("phone");
+  await playSeeded(phone);
+  // Held still, so that it stays to be looked at.
+  await phone.locator("#open-menu").click();
+  await phone.locator("#pause").click();
+  await phone.locator("#menu [data-close]").click();
+  const picker = phone.locator("#open-picker");
+  for (const [material, name, x] of [
+    ["ice", "Ice", 90],
+    ["lava", "Lava", 280],
+  ] as const) {
+    await picker.click();
+    if (!(await phone.locator("#picker").isVisible())) await picker.click();
+    await phone.locator(`[data-pick=${material}]`).click();
+    await phone.mouse.move(x, 300);
+    await phone.mouse.down();
+    await hold(phone);
+    await phone.mouse.up();
+    await phone.locator("#inspect").click();
+    await phone.mouse.click(x, 300);
+    await phone.locator("#bubble", { hasText: name }).waitFor();
+    await shot(phone, `phone-inspect-${material}`);
+  }
 });

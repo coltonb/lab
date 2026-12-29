@@ -72,10 +72,10 @@ test("a tool with nothing picked opens its menu, and keeps what it picked", () =
   $("#open-logistics").click();
   expect($<HTMLDialogElement>("#logistics").open).toBe(true);
   expect(pressed("#open-logistics")).toBe(true);
-  $("[data-pick=belt-left]").click();
+  $("[data-pick=belt]").click();
   expect($<HTMLDialogElement>("#logistics").open).toBe(false);
-  expect($("#open-logistics").getAttribute("aria-label")).toBe("Logistics: ◀ Belt");
-  expect($("#open-logistics .cell").dataset["material"]).toBe("belt-left");
+  expect($("#open-logistics").getAttribute("aria-label")).toBe("Logistics: Belt");
+  expect($("#open-logistics .cell").dataset["material"]).toBe("belt");
   $("#move").click();
   expect(pressed("#open-logistics")).toBe(false);
   $("#open-logistics").click();

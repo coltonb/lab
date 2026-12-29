@@ -719,7 +719,9 @@ impl World {
                 cell.pipework
                     .is_some_and(|there| there != what && !what.is_fitting())
             } else {
-                cell.material != what && cell.material.kind() == Kind::Solid
+                // A belt can be turned round where it is.
+                let turned = what.is_belt() && cell.material.is_belt();
+                !turned && cell.material != what && cell.material.kind() == Kind::Solid
             }
         };
         if !what.is_deconstruction() && self.block(x, y).any(taken) {
@@ -1581,6 +1583,16 @@ mod tests {
         world.build((0, 0), (39, 19), Material::DeconstructLogistics);
         assert_eq!(count(&world, Material::BeltLeft), 0);
         assert_eq!(lifts(&world), 0);
+    }
+
+    #[test]
+    fn a_belt_is_turned_round_by_building_over_it() {
+        let mut world = World::new(40, 20);
+        world.build((2, 2), (2, 2), Material::BeltLeft);
+        world.build((2, 2), (2, 2), Material::BeltRight);
+        assert_eq!(count(&world, Material::BeltRight), 25);
+        world.build((2, 2), (2, 2), Material::BeltLeft);
+        assert_eq!(count(&world, Material::BeltLeft), 25);
     }
 
     #[test]

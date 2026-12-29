@@ -333,7 +333,7 @@ const TABLE: [Properties; COUNT] = [
     },
     Properties {
         material: BeltLeft,
-        name: Some("belt-left"),
+        name: None,
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,
@@ -343,7 +343,7 @@ const TABLE: [Properties; COUNT] = [
     },
     Properties {
         material: BeltRight,
-        name: Some("belt-right"),
+        name: Some("belt"),
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,

@@ -14,7 +14,7 @@
 // This reads what anyone on the internet sends.
 #![warn(clippy::indexing_slicing)]
 
-use crate::map::SHARED;
+use crate::map::SIZE;
 use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
@@ -332,8 +332,8 @@ pub fn push_digest(message: &mut Vec<u8>, first: u16, digest: u32) {
 
 /// The chunks of the shared world, counted along each row.
 fn places() -> impl Iterator<Item = (usize, usize)> {
-    (0..usize::from(SHARED.1))
-        .flat_map(|row| (0..usize::from(SHARED.0)).map(move |column| (column, row)))
+    (0..usize::from(SIZE.1))
+        .flat_map(|row| (0..usize::from(SIZE.0)).map(move |column| (column, row)))
 }
 
 /// The same for two copies of the shared world that are alike in the `CHECKED`
@@ -481,7 +481,7 @@ mod tests {
         decode_update, digest, hello, load_snapshot, players, push_digest, push_pour, snapshot,
         update, version_of,
     };
-    use crate::map::shared;
+    use crate::map::generate;
     use crate::world::{Material, World};
 
     #[test]
@@ -623,7 +623,7 @@ mod tests {
             world.paint(930, 540, 4, Material::Fire);
             world.step();
         };
-        let mut world = shared();
+        let mut world = generate(0);
         // Slabs of glass, to be in the air when the copy is made.
         for x in [870, 900, 930] {
             world.stroke((x - 12, 440), (x + 12, 446), 3, Material::Glass);

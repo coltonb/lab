@@ -306,8 +306,8 @@ impl World {
     fn middle(&self, at: usize) -> Vector {
         let (x, y) = (at % self.width, at / self.width);
         Vector::new(
-            cells(self.anchor.0 + i32::try_from(x).unwrap_or_default()) + 0.5,
-            cells(self.anchor.1 + i32::try_from(y).unwrap_or_default()) + 0.5,
+            cells(i32::try_from(x).unwrap_or_default()) + 0.5,
+            cells(i32::try_from(y).unwrap_or_default()) + 0.5,
         )
     }
 
@@ -315,15 +315,15 @@ impl World {
     fn world_place(&self, at: usize) -> (i32, i32) {
         let (x, y) = (at % self.width, at / self.width);
         (
-            self.anchor.0 + i32::try_from(x).unwrap_or_default(),
-            self.anchor.1 + i32::try_from(y).unwrap_or_default(),
+            i32::try_from(x).unwrap_or_default(),
+            i32::try_from(y).unwrap_or_default(),
         )
     }
 
     /// The place in the grid of a cell of the world.
     pub(super) fn place_of(&self, x: i32, y: i32) -> Option<usize> {
-        let x = usize::try_from(x - self.anchor.0).ok()?;
-        let y = usize::try_from(y - self.anchor.1).ok()?;
+        let x = usize::try_from(x).ok()?;
+        let y = usize::try_from(y).ok()?;
         (x < self.width && y < self.height).then_some(y * self.width + x)
     }
 
@@ -338,31 +338,6 @@ impl World {
         );
         let beyond = self.middle(0) + size;
         least.x >= first.x && least.y >= first.y && most.x < beyond.x && most.y < beyond.y
-    }
-
-    /// Take the bodies out of the grid, to change what it covers.
-    pub fn take_bodies(&mut self) -> Vec<Body> {
-        // What was changed since the last tick has to be seen first.
-        self.wear();
-        let mut bodies = std::mem::take(&mut self.bodies);
-        for body in &mut bodies {
-            for &at in body.stamped.keys() {
-                self.set(at, Empty);
-                self.owned[at] = false;
-            }
-            body.stamped.clear();
-        }
-        bodies
-    }
-
-    /// Put back what `take_bodies` gave, for this grid or another.
-    pub fn put_bodies(&mut self, bodies: Vec<Body>) {
-        self.bodies = bodies;
-        for i in 0..self.bodies.len() {
-            if self.present(&self.bodies[i]) {
-                self.stamp(i);
-            }
-        }
     }
 
     /// Replace the bodies with what `encode_bodies` gave for another copy of

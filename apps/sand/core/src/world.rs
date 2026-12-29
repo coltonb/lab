@@ -158,41 +158,6 @@ pub struct Work {
     pub heated: u32,
 }
 
-/// The contents of one chunk, to keep while it is out of the grid.
-pub struct Chunk {
-    cells: Vec<Cell>,
-    heat: Vec<f32>,
-    awake: bool,
-}
-
-impl Chunk {
-    /// A new chunk, asleep, of what `material` says is at each of its cells.
-    /// Each cell has its material, its grain, what a deposit holds, and how hot
-    /// it is, if not as its material starts.
-    pub fn generate(
-        mut material: impl FnMut(usize, usize) -> (Material, u8, u8, Option<f32>),
-    ) -> Self {
-        let (cells, heat): (Vec<Cell>, Vec<f32>) = (0..CHUNK * CHUNK)
-            .map(|at| {
-                let (material, shade, life, heat) = material(at % CHUNK, at / CHUNK);
-                let cell = Cell {
-                    material,
-                    shade,
-                    life,
-                    leftward: material.moves() && shade & 1 != 0,
-                    ..NOTHING
-                };
-                (cell, heat.unwrap_or_else(|| material.starts_at()))
-            })
-            .unzip();
-        Self {
-            cells,
-            heat,
-            awake: false,
-        }
-    }
-}
-
 /// What a saved world keeps of one, copied out of it, so that it can go on while
 /// this is written.
 #[derive(Default)]
@@ -248,8 +213,6 @@ pub struct World {
     /// Chunks to simulate this tick, and those to in the next.
     awake: Vec<bool>,
     woken: Vec<bool>,
-    /// Chunks that are no longer as they were generated.
-    touched: Vec<bool>,
     tick: u32,
     /// The cell that random numbers are being drawn for, and which draw is
     /// next. See `random`.
@@ -266,8 +229,6 @@ pub struct World {
     /// Scratch for a step: the glass to look at, and what hit glass.
     glass: Vec<usize>,
     hits: Vec<usize>,
-    /// Where the top left cell is in the world, to line blocks up by.
-    anchor: (i32, i32),
     work: Work,
 }
 
@@ -300,7 +261,6 @@ impl World {
             next_heat: vec![ROOM; width * height],
             awake: vec![false; chunks],
             woken: vec![false; chunks],
-            touched: vec![false; chunks],
             tick: 0,
             stream: 0,
             draw: 0,
@@ -310,14 +270,8 @@ impl World {
             owned: vec![false; width * height],
             glass: Vec::new(),
             hits: Vec::new(),
-            anchor: (0, 0),
             work: Work::default(),
         }
-    }
-
-    /// Say where in the world the top left cell is.
-    pub fn set_anchor(&mut self, anchor: (i32, i32)) {
-        self.anchor = anchor;
     }
 
     #[must_use]
@@ -353,7 +307,6 @@ impl World {
         for row in y.saturating_sub(1) / CHUNK..=(y + 1).min(self.height - 1) / CHUNK {
             for column in x.saturating_sub(1) / CHUNK..=(x + 1).min(self.width - 1) / CHUNK {
                 self.woken[row * across + column] = true;
-                self.touched[row * across + column] = true;
             }
         }
     }
@@ -436,7 +389,6 @@ impl World {
         }
         let index = row * self.across() + column;
         self.woken[index] = awake;
-        self.touched[index] = true;
     }
 
     /// The same for two chunks that `exact` and `is_awake` say are alike.
@@ -466,33 +418,45 @@ impl World {
         }
         let index = row * self.across() + column;
         self.woken[index] = awake;
-        self.touched[index] = true;
     }
 
-    /// Copy a chunk out, if it has changed since it was generated.
-    #[must_use]
-    pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
-        let chunk = row * self.across() + column;
-        self.touched[chunk].then(|| Chunk {
-            cells: rows(self.width, column, row)
-                .map(|at| self.cells[at])
-                .collect(),
-            heat: rows(self.width, column, row)
-                .map(|at| self.heat[at])
-                .collect(),
-            awake: self.woken[chunk],
-        })
-    }
-
-    /// Replace a chunk. `touched` says that it has to be kept.
-    pub fn put(&mut self, column: usize, row: usize, chunk: &Chunk, touched: bool) {
-        for (i, at) in rows(self.width, column, row).enumerate() {
-            self.cells[at] = chunk.cells[i];
-            self.heat[at] = chunk.heat[i];
+    /// Fill the grid with what `cell` says is at each place, asleep and at the
+    /// temperature its material starts at. Each has its material, its grain,
+    /// and what a deposit holds.
+    pub(crate) fn fill_with(&mut self, mut cell: impl FnMut(usize, usize) -> (Material, u8, u8)) {
+        for at in 0..self.cells.len() {
+            let (material, shade, life) = cell(at % self.width, at / self.width);
+            self.cells[at] = Cell {
+                material,
+                shade,
+                life,
+                leftward: material.moves() && shade & 1 != 0,
+                ..NOTHING
+            };
+            self.heat[at] = material.starts_at();
         }
-        let index = row * self.across() + column;
-        self.woken[index] = chunk.awake;
-        self.touched[index] = touched;
+    }
+
+    /// A world of this size with nothing in it, but each place with its own
+    /// grain, to move with what is put there from then on.
+    #[must_use]
+    pub fn blank(width: usize, height: usize) -> Self {
+        let mut world = Self::new(width, height);
+        world.fill_with(|x, y| {
+            let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
+            (Empty, shade, 0)
+        });
+        world
+    }
+
+    /// Simulate every chunk next tick.
+    pub fn wake_all(&mut self) {
+        self.woken.fill(true);
+    }
+
+    /// Leave every chunk be until something happens in it.
+    pub fn sleep_all(&mut self) {
+        self.woken.fill(false);
     }
 
     /// Draw random numbers for `at`, starting from the `draw`th.
@@ -661,8 +625,8 @@ impl World {
 
     /// The cells on the grid of the block that a cell is in.
     fn block(&self, x: i32, y: i32) -> impl Iterator<Item = usize> + use<> {
-        let left = x - (x + self.anchor.0).rem_euclid(BLOCK);
-        let top = y - (y + self.anchor.1).rem_euclid(BLOCK);
+        let left = x - x.rem_euclid(BLOCK);
+        let top = y - y.rem_euclid(BLOCK);
         let (width, height) = (self.width, self.height);
         (top..top + BLOCK)
             .flat_map(move |y| (left..left + BLOCK).map(move |x| (x, y)))
@@ -682,12 +646,12 @@ impl World {
             return;
         }
         // The first cell of the block, along one side.
-        let start = |at: i32, anchor: i32| at - (at + anchor).rem_euclid(BLOCK);
-        let along = |from: i32, to: i32, anchor: i32| {
-            (start(from.min(to), anchor)..=from.max(to)).step_by(BLOCK.unsigned_abs() as usize)
+        let start = |at: i32| at - at.rem_euclid(BLOCK);
+        let along = |from: i32, to: i32| {
+            (start(from.min(to))..=from.max(to)).step_by(BLOCK.unsigned_abs() as usize)
         };
-        for y in along(from.1, to.1, self.anchor.1) {
-            for x in along(from.0, to.0, self.anchor.0) {
+        for y in along(from.1, to.1) {
+            for x in along(from.0, to.0) {
                 self.build_block(draws, x.max(0), y.max(0), material);
             }
         }
@@ -1527,16 +1491,14 @@ mod tests {
     #[test]
     fn machines_fill_a_square_of_the_world_s_grid() {
         let mut world = World::new(20, 20);
-        world.set_anchor((-32, 3));
-        world.paint(9, 9, 12, Wall);
+        world.paint(7, 7, 12, Wall);
         assert_eq!(count(&world, Wall), 25);
-        // World cells -25 to -21 across and 10 to 14 down.
-        assert_eq!(at(&world, 7, 7), Wall);
-        assert_eq!(at(&world, 11, 11), Wall);
-        world.paint(8, 10, 1, Wall);
+        assert_eq!(at(&world, 5, 5), Wall);
+        assert_eq!(at(&world, 9, 9), Wall);
+        world.paint(8, 9, 1, Wall);
         assert_eq!(count(&world, Wall), 25);
         // Erasing leaves it, and deconstructing any of it takes all of it away.
-        world.paint(9, 9, 12, Empty);
+        world.paint(7, 7, 12, Empty);
         assert_eq!(count(&world, Wall), 25);
         world.paint(7, 7, 0, Material::Deconstruct);
         assert_eq!(count(&world, Wall), 0);
@@ -2141,18 +2103,6 @@ mod tests {
         for at in glass {
             assert!(world.heat[at] > 300.0);
         }
-    }
-
-    #[test]
-    fn a_body_losing_its_floor_out_of_sight_wakes_on_return() {
-        let mut world = with_glass(block(40, 76, 8, 8));
-        world.build((36, 84), (51, 84), Material::Wall);
-        run(&mut world, 200);
-        world.build((36, 84), (51, 84), Empty);
-        let bodies = world.take_bodies();
-        world.put_bodies(bodies);
-        run(&mut world, 100);
-        assert_eq!(bounds_of_glass(&world)[3], 89);
     }
 
     #[test]

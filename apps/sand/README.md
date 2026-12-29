@@ -1,6 +1,6 @@
 # sand
 
-A falling-sand toy with heat, in an endless world, at
+A falling-sand toy with heat, at
 <https://lab-pages.coltonb.net/sand/>. Rust simulates and draws, and the page around
 it is TypeScript:
 
@@ -47,9 +47,12 @@ it is TypeScript:
   end cuts comes up into the pan on top, for lifts to take away, and they wait
   while the pan is full. An ore deposit gives as many cells as it was made with.
   The second mark is wider, faster and deeper than the first.
-- [`core/src/map.rs`](core/src/map.rs) keeps that grid around the view,
-  generates terrain with its ore deposits, and remembers the chunks you change until the page is
-  closed.
+- [`core/src/map.rs`](core/src/map.rs) makes the world from a random seed, as
+  large for one player as for all, and then runs it for a while before anyone
+  plays, so that liquids have come to rest and the rock by the lava has baked.
+  It is run, not worked out, so that the game's own rules say how it looks. Then
+  it is put to sleep, as some water and steam never stop. The page shows how far
+  it has got, and [keeps its world](web/src/store.ts) in the browser.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
   [`src/draw.glsl`](src/draw.glsl) colours it. Each machine is a tile of a
   block's cells in [`src/art.rs`](src/art.rs), and the same shader draws the
@@ -64,7 +67,7 @@ it is TypeScript:
 
 **Play online** connects to `wss://lab.coltonb.net/sand`, which
 [nginx on `lab`](../../deploy/hosts/lab/nginx/default.conf) passes to the server.
-[`server/`](server/src/main.rs) simulates one world, smaller than the solo one.
+[`server/`](server/src/main.rs) simulates one world.
 The page gets all of it when it joins, then runs the same simulation a little
 behind the server, so it moves as smoothly as the solo world
 ([`src/remote.rs`](src/remote.rs)). Over WebSockets, as in

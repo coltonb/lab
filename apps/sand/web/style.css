@@ -296,3 +296,27 @@ dialog :is(h1, h2, p) {
 #brush {
   height: min(12rem, 40vh);
 }
+
+/* Shown while a new world settles, over what has got done of it. */
+#loading {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  display: grid;
+  gap: var(--gap);
+  width: min(16rem, 80vw);
+  padding: 1rem;
+  translate: -50%;
+  text-align: center;
+  pointer-events: none;
+}
+
+#loading[hidden] {
+  display: none;
+}
+
+#progress {
+  width: 100%;
+  height: 0.75rem;
+  accent-color: var(--gold);
+}

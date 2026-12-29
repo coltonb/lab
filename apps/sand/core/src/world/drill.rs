@@ -280,21 +280,13 @@ impl World {
         }
     }
 
-    pub(crate) fn take_rigs(&mut self) -> Vec<Rig> {
-        std::mem::take(&mut self.rigs)
-    }
-
-    pub(crate) fn put_rigs(&mut self, rigs: Vec<Rig>) {
-        self.rigs = rigs;
-    }
-
     /// Build a drill around a cell of the grid, if nothing that stands still is
     /// where it or the inside of its pan would be.
     pub(super) fn place_drill(&mut self, material: Material, (x, y): (i32, i32)) {
         let Some(mark) = Mark::of(material) else {
             return;
         };
-        let at = mark.corner((self.anchor.0 + x, self.anchor.1 + y));
+        let at = mark.corner((x, y));
         let rig = Rig {
             at,
             mark: material,

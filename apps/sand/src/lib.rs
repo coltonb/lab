@@ -1,7 +1,8 @@
-//! A falling-sand toy with heat, in an endless world. `world` and `map` are the
+//! A falling-sand toy with heat. `world` and `map` are the
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
 mod art;
+mod camera;
 mod icon;
 mod place;
 mod plan;
@@ -14,6 +15,7 @@ use web_sys::HtmlCanvasElement;
 
 use place::Place;
 use remote::Remote;
+use sand_core::map::SETTLING;
 use sand_core::protocol::MAX_VIEW;
 use sand_core::world::{Material, World};
 use screen::Screen;
@@ -272,9 +274,44 @@ impl Sandbox {
         self.look()
     }
 
-    /// Start this page's own world again.
-    pub fn reset(&mut self) {
-        self.solo.reset();
+    /// Start this page's own world afresh from a seed, to `settle`.
+    pub fn generate(&mut self, seed: u32) {
+        self.solo.generate(seed);
+    }
+
+    /// Run up to `ticks` of a new world's settling. Returns how many are left.
+    pub fn settle(&mut self, ticks: u32) -> u32 {
+        self.solo.settle(ticks)
+    }
+
+    /// How many ticks a new world settles for.
+    #[must_use]
+    pub fn settling_ticks() -> u32 {
+        SETTLING
+    }
+
+    /// This page's own world, to keep, unless it is still settling.
+    #[must_use]
+    pub fn save(&self) -> Option<Vec<u8>> {
+        self.solo.save()
+    }
+
+    /// Take up what `save` gave. False, and no change, if it isn't a world.
+    pub fn load(&mut self, bytes: &[u8]) -> bool {
+        self.solo.load(bytes)
+    }
+
+    /// The cell in the middle of the view of this page's own world, across then
+    /// down.
+    #[must_use]
+    pub fn middle(&self) -> Vec<i32> {
+        let (x, y) = self.solo.middle();
+        vec![x, y]
+    }
+
+    /// Show this page's own world around a cell.
+    pub fn look_at(&mut self, x: i32, y: i32) {
+        self.solo.look_at((x, y));
     }
 
     /// Whether this device couldn't keep up with the shared world, so should

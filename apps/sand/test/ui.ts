@@ -24,11 +24,19 @@ const online = test.extend<{ server: void }>({
   ],
 });
 
+/** Wait for a new world to settle, which nothing can be done in until then. */
+const settled = (page: Page) =>
+  page.locator("#loading").waitFor({ state: "hidden", timeout: 150_000 });
+
 test("the tools and menus work offline", async ({ open, shot }) => {
+  // For a world to settle.
+  test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await shot(phone, "phone-start");
   await phone.locator("[data-play=offline]").click();
+  await shot(phone, "phone-loading");
+  await settled(phone);
   // Two fingers moving apart zoom the sandbox, not the page.
   const session = await phone.context().newCDPSession(phone);
   const scale = () => phone.locator("#canvas").evaluate((canvas) => canvas.style.width);
@@ -381,8 +389,10 @@ online("one who joins while glass falls gets it as it is", async ({ open, shot }
 });
 
 test("the machines that pour, heat and drain work", async ({ open, shot }) => {
+  test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
+  await settled(phone);
   const builder = phone.locator("#open-builder");
   const machines = phone.locator("#builder");
   // Spouts over a heater, a cooler and a drain.
@@ -408,4 +418,10 @@ test("the machines that pour, heat and drain work", async ({ open, shot }) => {
   await phone.mouse.down();
   await phone.mouse.move(360, 360, { steps: 5 });
   await phone.mouse.up();
+  // The world is still there after the page is closed, so isn't made again.
+  await phone.waitForFunction(() => localStorage.getItem("sand.world"));
+  await phone.reload();
+  await phone.locator("[data-play=offline]:enabled").click();
+  assert.equal(await phone.locator("#loading").isVisible(), false);
+  await shot(phone, "phone-kept");
 });

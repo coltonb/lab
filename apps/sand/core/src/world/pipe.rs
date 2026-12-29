@@ -88,10 +88,7 @@ impl World {
             return;
         }
         self.wake(at);
-        let intake = (
-            x - (x + self.anchor.0).rem_euclid(BLOCK),
-            y - (y + self.anchor.1).rem_euclid(BLOCK),
-        );
+        let intake = (x - x.rem_euclid(BLOCK), y - y.rem_euclid(BLOCK));
         let mut liquid: Vec<usize> = self
             .around(intake)
             .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)

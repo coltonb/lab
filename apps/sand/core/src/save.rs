@@ -10,13 +10,13 @@
 
 use std::collections::HashSet;
 
-use crate::map::SHARED;
+use crate::map::SIZE;
 use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
 const SAND7: &[u8] = b"sand7";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
-    (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
+    (0..SIZE.1).flat_map(|row| (0..SIZE.0).map(move |column| (column, row)))
 }
 
 fn pack_heat(temperature: f32) -> u8 {
@@ -68,17 +68,17 @@ pub fn save(world: &Frozen) -> Vec<u8> {
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
     let mut rest = bytes.strip_prefix(SAND7)?;
-    let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
+    let chunks = usize::from(SIZE.0) * usize::from(SIZE.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
-    let mut world = World::new(usize::from(SHARED.0) * CHUNK, usize::from(SHARED.1) * CHUNK);
+    let mut world = World::new(usize::from(SIZE.0) * CHUNK, usize::from(SIZE.1) * CHUNK);
     let mut seen = HashSet::new();
     for _ in 0..chunks {
         let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;
         let (column, row) = (u16::from_le_bytes([x0, x1]), u16::from_le_bytes([y0, y1]));
         let (runs, after) = after.split_at_checked(u16::from_le_bytes([n0, n1]).into())?;
         rest = after;
-        if column >= SHARED.0 || row >= SHARED.1 || !seen.insert((column, row)) {
+        if column >= SIZE.0 || row >= SIZE.1 || !seen.insert((column, row)) {
             return None;
         }
         let mut cells = Vec::with_capacity(CHUNK * CHUNK);
@@ -95,7 +95,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
         if cells.len() != CHUNK * CHUNK {
             return None;
         }
-        let index = usize::from(row) * usize::from(SHARED.0) + usize::from(column);
+        let index = usize::from(row) * usize::from(SIZE.0) + usize::from(column);
         world.restore(column.into(), row.into(), &cells, awake[index] != 0);
     }
     world.load_bodies(&mut rest)?;
@@ -105,7 +105,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
 #[cfg(test)]
 mod tests {
     use super::{load, save};
-    use crate::map::shared;
+    use crate::map::generate;
     use crate::world::{Frozen, LIFTED, Material, World};
 
     fn saved(world: &World) -> Vec<u8> {
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn a_saved_world_comes_back() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 0, Material::Lift);
         // A tank, so that the water stays where it is, and awake.
         world.build((95, 110), (125, 110), Material::Wall);
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn lifts_are_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 0, Material::Lift);
         let back = load(&saved(&world)).unwrap();
         let lifted = back.chunk(3, 3).filter(|cell| cell.code & LIFTED != 0);
@@ -149,7 +149,7 @@ mod tests {
     /// What is in the air stays on its way.
     #[test]
     fn velocities_are_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 3, Material::Sand);
         for _ in 0..20 {
             world.step();
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn which_way_liquids_flow_is_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 5, Material::Water);
         let back = load(&saved(&world)).unwrap();
         let codes = |world: &World| -> Vec<_> {
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn half_a_file_is_refused() {
-        let bytes = saved(&shared());
+        let bytes = saved(&generate(0));
         assert!(load(&bytes[..bytes.len() / 2]).is_none());
         assert!(load(b"something else").is_none());
     }

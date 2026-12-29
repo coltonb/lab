@@ -37,6 +37,7 @@ export class Inspector {
   #sandbox: Sandbox;
   #bubble = element("bubble", HTMLElement);
   #read = 0;
+  #view: View | undefined;
   // Where the last reading was, in cells of the view, and all that it said.
   #at = { x: 0, y: 0 };
   #said = "";
@@ -68,7 +69,9 @@ export class Inspector {
 
   /** Keep what is said up to date, and over its spot. */
   show(now: number, view: View): void {
-    if (now - this.#read >= EVERY || this.#read === 0) {
+    // At once after a zoom, which moves its cell within the view.
+    if (now - this.#read >= EVERY || this.#read === 0 || view !== this.#view) {
+      this.#view = view;
       this.#read = now;
       this.#write();
     }

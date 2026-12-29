@@ -101,6 +101,10 @@ or old and new will keep correcting each other.
 Anyone can join, so it limits players, message sizes and pouring. It logs joins, refusals, errors and ticks
 that run over.
 
+It also serves [metrics](server/src/metrics.rs) at `/metrics`, on a port of their
+own that nginx doesn't pass on, so only what shares a network with the server can
+read them. Refusals that nginx makes are not among them.
+
 The page is published when a change merges, but the server only once its image is
 built and pinned, a few minutes later. So the server says which version of the protocol it speaks, and the page
 warns when it isn't its own. The saved world has

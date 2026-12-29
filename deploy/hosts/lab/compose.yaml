@@ -180,18 +180,15 @@ services:
       timeout: 5s
       retries: 3
 
-  # The host's memory, for victoriametrics to scrape. Only the meminfo
-  # collector is on, and the host's /proc is read, not the container's.
+  # The host's memory, for victoriametrics to scrape. It needs no mount of the
+  # host: a container's own /proc/meminfo is the host's.
   node-exporter:
-    image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
     command:
-      - --path.procfs=/host/proc
-      - --path.sysfs=/host/sys
       - --collector.disable-defaults
       - --collector.meminfo
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
+      # Only memory is wanted, not the exporter's own numbers.
+      - --web.disable-exporter-metrics
     networks: [metrics]
     restart: unless-stopped
     logging:

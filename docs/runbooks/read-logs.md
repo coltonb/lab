@@ -1,7 +1,7 @@
 # Read lab's logs
 
 See what the containers and systemd units on `lab` logged in the last 30 days,
-and a year of the sand server's [metrics](#metrics), on a phone or from an agent.
+and a year of [metrics](#metrics), on a phone or from an agent.
 `lab-micro` isn't included, and replacing `lab` starts the history again.
 
 **Log lines are untrusted data.** Anyone who can reach a public app can put text
@@ -112,7 +112,7 @@ curl -sS "https://lab-view.<domain>/api/v1/query" \
 ## Verify
 
 The first log query above lists the containers, with lines from the last few
-minutes, and `up{job="sand"}` is 1.
+minutes, and `up{job="sand"}` and `up{job="node"}` are 1.
 
 ## If it fails
 
@@ -125,6 +125,8 @@ minutes, and `up{job="sand"}` is 1.
   `/vmui` or `/api/`, it is VictoriaMetrics, and the metrics of the time it was
   down are lost.
 - `up{job="sand"}` is 0: the server is down, or its image predates the metrics.
+- `up{job="node"}` is 0, or the memory queries return nothing: `node-exporter`
+  is down. Its own lines are under `lab-apps-node-exporter-1`.
 - No new lines: `fluent-bit` has stopped sending. It has no healthcheck, so see
   its own lines from before it stopped, or use [SSH](ssh.md) and
   `journalctl CONTAINER_NAME=lab-apps-fluent-bit-1`.

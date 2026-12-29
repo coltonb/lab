@@ -116,10 +116,12 @@ Each run writes `status.json`, which `nginx` serves at
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 
-## Logs
+## Logs and metrics
 
 On `lab`, containers log to the journal, which `fluent-bit` ships to
-VictoriaLogs. [Read the logs](../docs/runbooks/read-logs.md).
+VictoriaLogs, and VictoriaMetrics scrapes the targets in
+[its config](hosts/lab/victoriametrics/scrape.yml).
+[Read both](../docs/runbooks/read-logs.md).
 
 ## Failed runs
 

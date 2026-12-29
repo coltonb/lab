@@ -5,10 +5,16 @@ locals {
   observe_host    = "lab-view.${var.domain}"
 
   # What the tunnel passes on, by path, so that nothing can be written or
-  # deleted from outside: VictoriaLogs serves those on the same port.
+  # deleted from outside: VictoriaLogs and VictoriaMetrics serve those on the
+  # same ports.
   observe_routes = [
-    # Its index page, which links to the web view, and its query API.
+    # VictoriaLogs' index page, which links to its web view, and its query API.
     { path = "^/(select/.*)?$", service = "http://localhost:9428" },
+    # VictoriaMetrics' web view, and what it and agents query.
+    {
+      path    = "^/(prometheus/)?(vmui(/.*)?|api/v1/(query|query_range|series|labels|label/[^/]+/values))$"
+      service = "http://localhost:8428"
+    },
   ]
 }
 

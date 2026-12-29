@@ -3,7 +3,7 @@
 import type { Reading, Sandbox } from "./sand.js";
 
 import { element } from "./dom.ts";
-import { compact, heat } from "./readout.ts";
+import { compact, warmth } from "./readout.ts";
 import { screenAt, type View } from "./view.ts";
 
 /** Milliseconds between readings, often enough to watch a vein being mined. */
@@ -27,13 +27,9 @@ function describe(reading: Reading): HTMLElement[] {
     gem.style.color = reading.colour;
     facts.append(part("ore", gem, `${compact(ore)}${reading.more ? "+" : ""}`));
   }
-  const { along, colour } = heat(temperature);
-  const degrees = part("degrees", `${Math.round(temperature)}\u00b0`);
-  degrees.style.color = colour;
-  // Where that is on the way from cold to hot.
-  const mark = part("mark");
-  mark.style.left = `${along * 100}%`;
-  facts.append(part("temperature", degrees, part("scale", mark)));
+  const degrees = part("temperature", `${Math.round(temperature)}\u00b0C`);
+  degrees.style.color = warmth(temperature);
+  facts.append(degrees);
   return [name, facts];
 }
 

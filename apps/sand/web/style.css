@@ -167,28 +167,7 @@ footer {
 }
 
 #bubble .temperature {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
   font-weight: bold;
-}
-
-/* Cold to hot, as `readout.ts` colours it, with a mark where this is. */
-#bubble .scale {
-  position: relative;
-  width: 2.5rem;
-  height: 3px;
-  background: linear-gradient(90deg, rgb(60 140 255), rgb(185 100 230), rgb(255 65 55));
-}
-
-#bubble .mark {
-  position: absolute;
-  top: -1px;
-  width: 2px;
-  height: 5px;
-  translate: -50%;
-  background: var(--text);
 }
 
 .toolbar {

@@ -1,8 +1,8 @@
 //! The shared world as bytes, for the server to keep across restarts: a tag for
 //! the format, a byte for each chunk saying whether it was awake, then every
 //! chunk as its place, a length and runs of `[length, code, leftward, life, heat,
-//! velocity across, velocity down]`, and last the rigid bodies, exactly. A code is a material's id, with `LIFTED` added in a
-//! lift, or a hopper's bits in one of those. Temperatures are in steps of 8 degrees from -100.
+//! velocity across, velocity down]`, and last the rigid bodies, exactly. A code is two bytes: a material's id, with `LIFTED` added in a
+//! lift, or a hopper's bits in one of those, then any pipework. Temperatures are in steps of 8 degrees from -100.
 //!
 //! The protocol's chunks look alike, but the two share no code, so that either
 //! can change alone. To change this format, write it under a new tag. Only the
@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use crate::map::SHARED;
 use crate::world::{CHUNK, Frozen, Saved, World, is_code};
 
-const SAND6: &[u8] = b"sand6";
+const SAND7: &[u8] = b"sand7";
 
 fn places() -> impl Iterator<Item = (u16, u16)> {
     (0..SHARED.1).flat_map(|row| (0..SHARED.0).map(move |column| (column, row)))
@@ -35,8 +35,9 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
     for saved in world.chunk(column.into(), row.into()) {
         let [vx, vy] = [saved.velocity.0, saved.velocity.1].map(i8::cast_unsigned);
         let (leftward, heat) = (u8::from(saved.leftward), pack_heat(saved.heat));
-        let cell = [saved.code, leftward, saved.life, heat, vx, vy];
-        match runs.last_chunk_mut::<7>() {
+        let [code, pipework] = saved.code.to_le_bytes();
+        let cell = [code, pipework, leftward, saved.life, heat, vx, vy];
+        match runs.last_chunk_mut::<8>() {
             Some([length, rest @ ..]) if *rest == cell && *length < u8::MAX => *length += 1,
             _ => {
                 runs.push(1);
@@ -49,11 +50,11 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND6.to_vec();
+    let mut bytes = SAND7.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
-        // Seven bytes for each of 1024 cells at most.
+        // Eight bytes for each of 1024 cells at most.
         let length = u16::try_from(runs.len()).unwrap_or_default();
         for number in [column, row, length] {
             bytes.extend(number.to_le_bytes());
@@ -67,7 +68,7 @@ pub fn save(world: &Frozen) -> Vec<u8> {
 /// The world in a saved file, or nothing if it isn't all of one.
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
-    let mut rest = bytes.strip_prefix(SAND6)?;
+    let mut rest = bytes.strip_prefix(SAND7)?;
     let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
@@ -82,7 +83,8 @@ pub fn load(bytes: &[u8]) -> Option<World> {
             return None;
         }
         let mut cells = Vec::with_capacity(CHUNK * CHUNK);
-        for &[length, code, leftward, life, heat, vx, vy] in runs.as_chunks::<7>().0 {
+        for &[length, code, pipework, leftward, life, heat, vx, vy] in runs.as_chunks::<8>().0 {
+            let code = u16::from_le_bytes([code, pipework]);
             let cell = is_code(code).then(|| Saved {
                 code,
                 leftward: leftward != 0,
@@ -142,7 +144,9 @@ mod tests {
         let mut world = shared();
         world.paint(100, 100, 0, Material::Lift);
         let back = load(&saved(&world)).unwrap();
-        let lifted = back.chunk(3, 3).filter(|cell| cell.code & LIFTED != 0);
+        let lifted = back
+            .chunk(3, 3)
+            .filter(|cell| cell.code & u16::from(LIFTED) != 0);
         assert_eq!(lifted.count(), 25);
     }
 
@@ -173,7 +177,7 @@ mod tests {
             let chunk = world.chunk(3, 3);
             chunk.map(|cell| (cell.code, cell.leftward)).collect()
         };
-        assert!(codes(&world).contains(&(Material::Water as u8, true)));
+        assert!(codes(&world).contains(&(Material::Water as u16, true)));
         assert_eq!(codes(&back), codes(&world));
     }
 

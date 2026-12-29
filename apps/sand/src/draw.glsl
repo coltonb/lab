@@ -6,7 +6,7 @@ precision highp int;
 precision highp usampler2D;
 
 // One texel a cell: material (plus 128 in a lift, 64 or 192 in a hopper), shade, and temperature plus 1000 in two bytes,
-// whose top bit marks what is being inspected.
+// whose top bit marks what is being inspected, and the next two say what pipework the cell is in.
 uniform usampler2D cells;
 uniform vec3 palette[MATERIALS];
 // The colours of the drills' parts, four for each mark.
@@ -33,7 +33,7 @@ uvec4 cell(ivec2 at) {
 }
 
 float temperature(uvec4 c) {
-    return float((c.b & 127u) * 256u + c.a) - 1000.0;
+    return float((c.b & 31u) * 256u + c.a) - 1000.0;
 }
 
 // The row of tiles in `art` for a machine, or -1.
@@ -61,6 +61,12 @@ uint within(uint r) {
     return bits == 2u ? LIFT : bits == 1u ? HOPPER_LEFT : bits == 3u ? HOPPER_RIGHT : 0u;
 }
 
+// The pipe, intake or outlet that a cell is in, or none.
+uint pipework(uvec4 c) {
+    uint bits = (c.b >> 5u) & 3u;
+    return bits == 1u ? PIPE : bits == 2u ? INTAKE : bits == 3u ? OUTLET : 0u;
+}
+
 // What machine a cell is part of, or none.
 uint machine(ivec2 at) {
     uint r = cell(at).r;
@@ -84,8 +90,7 @@ vec3 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
 
 // Whether what is at `at` is joined to a pipe beside it.
 bool joins(ivec2 at) {
-    uint other = cell(at).r & 63u;
-    return other == PIPE || other == INTAKE || other == OUTLET;
+    return pipework(cell(at)) != 0u;
 }
 
 // A pipe's colour: a brass tube towards what it joins, closed where it stops,
@@ -117,6 +122,16 @@ vec3 piped(ivec2 at, ivec2 in_block) {
         return vec3(146.0, 100.0, 58.0) / 255.0;
     }
     return palette[PIPE];
+}
+
+// How much of what is behind a material it hides.
+float opacity(uint material) {
+    return material == WATER ? 0.55
+        : material == ACID ? 0.65
+        : material == OIL ? 0.92
+        : material == STEAM || material == SMOKE ? 0.6
+        : material == FIRE ? 0.75
+        : 1.0;
 }
 
 bool marked(ivec2 at) {
@@ -154,6 +169,13 @@ void main() {
     // The first row of the texture is the top of the view.
     ivec2 at = ivec2(gl_FragCoord.x, float(size.y) - gl_FragCoord.y);
     uvec4 here = cell(at);
+    if ((here.r & 63u) == OVERLAY) {
+        // A pipeline's own colour. Steps of the golden ratio round the wheel
+        // keep each well away from the ones before.
+        float hue = fract(float(here.g) * 0.618034);
+        colour = vec4(clamp(abs(fract(hue + vec3(0.0, 2.0, 1.0) / 3.0) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * 0.8 + 0.2, 1.0);
+        return;
+    }
     if (thermal) {
         float t = temperature(here);
         float hot = sqrt(max(t - 20.0, 0.0)) * 22.0;
@@ -168,9 +190,7 @@ void main() {
     bool edge = in_block.x == 0 || in_block.y == 0;
     vec3 base = palette[material];
     bool ends;
-    if (material == PIPE) {
-        base = piped(at, in_block);
-    } else if (tile(material) >= 0) {
+    if (tile(material) >= 0) {
         base = tiled(material, at, in_block, ends);
     } else if (material == DRILL || material == DRILL_MK2) {
         // The shade byte says which part. The string's thread winds down it.
@@ -185,6 +205,13 @@ void main() {
             base = palette[STONE];
         }
         base += (float(here.g % 25u) - 12.0) / 255.0;
+    }
+    // Pipework is behind everything: it shows where there is nothing, and
+    // faintly through what can be seen through.
+    uint fitted = pipework(here);
+    if (fitted != 0u) {
+        vec3 pipe = fitted == PIPE ? piped(at, in_block) : tiled(fitted, at, in_block, ends);
+        base = material == 0u ? pipe : mix(pipe, base, opacity(material));
     }
     uint inside = within(here.r);
     if (inside != 0u) {

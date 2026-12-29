@@ -263,6 +263,7 @@ async function main() {
     ["open-builder", "open-logistics", "open-pipes"].some((id) =>
       pressed(element(id, HTMLButtonElement)),
     );
+  const piping = () => pressed(element("open-pipes", HTMLButtonElement));
   /** Show what a drag would build, and build it once the finger lifts. */
   function drag() {
     // Taken even when pouring, so that an old one isn't built later.
@@ -320,7 +321,7 @@ async function main() {
     }
     // The shared world, to ask for again.
     for (let message; (message = sandbox.outbox());) online.send(message);
-    sandbox.draw(pressed(heat), building());
+    sandbox.draw(pressed(heat), building(), piping());
     players.show(sandbox.others(), view);
     inspector.show(now, view);
     requestAnimationFrame(frame);

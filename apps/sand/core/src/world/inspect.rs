@@ -17,13 +17,13 @@ pub struct Group {
 }
 
 impl World {
-    /// What a cell is, for looking: its material, or the lift or hopper that it
-    /// is in with nothing else.
+    /// What a cell is, for looking: its material, or what it is in with nothing
+    /// else.
     fn looked(&self, at: usize) -> Material {
         let cell = self.cells[at];
         match cell.within {
             _ if cell.material != Material::Empty => cell.material,
-            Within::Nothing => Material::Empty,
+            Within::Nothing => cell.pipework.unwrap_or(Material::Empty),
             Within::Lift => Material::Lift,
             Within::HopperLeft => Material::HopperLeft,
             Within::HopperRight => Material::HopperRight,

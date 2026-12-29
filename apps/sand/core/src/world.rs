@@ -17,6 +17,7 @@ pub use inspect::Group;
 use materials::Kind;
 pub use materials::Material;
 use motion::{Motion, UNMOVING, Within};
+pub use pipe::{Pipeline, piped};
 
 /// Degrees Celsius.
 const ROOM: f32 = 20.0;
@@ -57,6 +58,8 @@ pub const HOPPER_RIGHT: u8 = 0xc0;
 const WITHIN: u8 = 0xc0;
 /// The bits of a code that say what the cell is made of.
 const MATERIAL: u8 = !WITHIN;
+/// Where in a code, above that byte, it says what pipework the cell is in.
+const PIPEWORK: u32 = 8;
 
 use Material::{
     Acid, Coal, Cooler, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes, Drain,
@@ -65,16 +68,18 @@ use Material::{
     Wall, Water, WaterSpout, Wood,
 };
 
-/// Whether a byte is a material's id, with or without what the cell is in.
+/// Whether it is a material's id, with or without what the cell is in.
 #[must_use]
-pub fn is_code(code: u8) -> bool {
-    Material::from_id(code & MATERIAL).is_some()
+pub fn is_code(code: u16) -> bool {
+    let [low, high] = code.to_le_bytes();
+    Material::from_id(low & MATERIAL).is_some() && (high == 0 || pipe::of(high).is_some())
 }
 
-/// The material in a code, and what it is in.
-fn unpack(code: u8) -> (Material, Within) {
-    let material = Material::from_id(code & MATERIAL).unwrap_or(Empty);
-    (material, Within::of(code & WITHIN))
+/// The material in a code, and the lift or hopper and the pipework it is in.
+fn unpack(code: u16) -> (Material, Within, Option<Material>) {
+    let [low, high] = code.to_le_bytes();
+    let material = Material::from_id(low & MATERIAL).unwrap_or(Empty);
+    (material, Within::of(low & WITHIN), pipe::of(high))
 }
 
 #[derive(Clone, Copy)]
@@ -89,6 +94,9 @@ struct Cell {
     /// Whether this place is in a lift or a hopper. It stays when what is in it
     /// moves.
     within: Within,
+    /// The pipe, intake or outlet this place is in, which stays likewise, and
+    /// is in nothing's way.
+    pipework: Option<Material>,
     /// Across and down, in `motion::CELL`ths of a cell a tick. Nothing for a
     /// cell at rest, and for all but grains and liquids.
     velocity: (i8, i8),
@@ -105,8 +113,9 @@ impl Cell {
     }
 
     /// The material, and what it is in: what there is to see.
-    fn shown(self) -> u8 {
-        self.material as u8 | self.within.code()
+    fn shown(self) -> u16 {
+        u16::from(self.material as u8 | self.within.code())
+            | u16::from(pipe::bits(self.pipework)) << PIPEWORK
     }
 }
 
@@ -116,6 +125,7 @@ const NOTHING: Cell = Cell {
     shade: 0,
     moved: 0,
     within: Within::Nothing,
+    pipework: None,
     velocity: (0, 0),
     leftward: false,
 };
@@ -123,8 +133,9 @@ const NOTHING: Cell = Cell {
 /// All that the next tick takes from a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
-    /// The material's id, with `LIFTED` or a hopper's bits added.
-    pub code: u8,
+    /// The material's id, with `LIFTED` or a hopper's bits added, and any
+    /// pipework above that byte.
+    pub code: u16,
     pub leftward: bool,
     /// Ticks left, for fire and smoke. Cells left, for a deposit.
     pub life: u8,
@@ -135,7 +146,7 @@ pub struct Exact {
 /// What a saved world keeps of a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Saved {
-    pub code: u8,
+    pub code: u16,
     pub leftward: bool,
     pub life: u8,
     pub velocity: (i8, i8),
@@ -189,7 +200,7 @@ impl Chunk {
 #[derive(Default)]
 pub struct Frozen {
     width: usize,
-    codes: Vec<u8>,
+    codes: Vec<u16>,
     leftward: Vec<bool>,
     life: Vec<u8>,
     velocities: Vec<(i8, i8)>,
@@ -420,7 +431,7 @@ impl World {
     pub fn load_exact(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &exact) in rows(self.width, column, row).zip(cells) {
             let cell = &mut self.cells[at];
-            (cell.material, cell.within) = unpack(exact.code);
+            (cell.material, cell.within, cell.pipework) = unpack(exact.code);
             cell.leftward = exact.leftward;
             (cell.life, cell.velocity, cell.moved) = (exact.life, exact.velocity, self.tick);
             self.heat[at] = exact.heat;
@@ -438,8 +449,10 @@ impl World {
         let start = mix(0x811c_9dc5, u32::from(self.is_awake(column, row)));
         self.exact(column, row).fold(start, |hash, cell| {
             let [vx, vy] = [cell.velocity.0, cell.velocity.1].map(i8::cast_unsigned);
-            let word = u32::from_le_bytes([cell.code, cell.life, vx, vy]);
-            let hash = mix(mix(hash, word), u32::from(cell.leftward));
+            let [code, pipework] = cell.code.to_le_bytes();
+            let word = u32::from_le_bytes([code, cell.life, vx, vy]);
+            let way = u32::from_le_bytes([u8::from(cell.leftward), pipework, 0, 0]);
+            let hash = mix(mix(hash, word), way);
             mix(hash, cell.heat.to_bits())
         })
     }
@@ -447,9 +460,10 @@ impl World {
     /// Fill a chunk with saved cells, without waking what wasn't awake.
     pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
-            let (material, within) = unpack(saved.code);
+            let (material, within, pipework) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
             self.cells[at].within = within;
+            self.cells[at].pipework = pipework;
             self.cells[at].leftward = saved.leftward;
             self.cells[at].life = saved.life;
             self.cells[at].velocity = saved.velocity;
@@ -519,6 +533,7 @@ impl World {
         let old = self.cells[at];
         self.cells[at] = self.fresh(material);
         self.cells[at].within = old.within;
+        self.cells[at].pipework = old.pipework;
         // What turns into something else goes on the way it was headed.
         if old.material.moves() && material.moves() {
             self.cells[at].leftward = old.leftward;
@@ -545,6 +560,7 @@ impl World {
             },
             moved: self.tick,
             within: Within::Nothing,
+            pipework: None,
             velocity: (0, 0),
             leftward: material.moves() && way & 1 != 0,
         }
@@ -710,8 +726,8 @@ impl World {
     /// Put a machine in place of the block that a cell is in, or with a
     /// deconstruction take away what machines are there: `Deconstruct` the
     /// entities, `DeconstructLogistics` the lifts and belts, `DeconstructPipes` the
-    /// pipes, intakes and outlets. A lift or a hopper
-    /// keeps what is loose, to lift it. Building what is there already changes
+    /// pipes, intakes and outlets. A lift or a hopper keeps what is loose, to
+    /// lift it, and pipework goes behind whatever is there. Building what is there already changes
     /// nothing.
     ///
     /// A hopper is only ever at the top: under a lift it is built as more lift,
@@ -733,11 +749,16 @@ impl World {
             return;
         }
         // Nothing is built into what stands still, only into what is loose.
+        // Pipework is behind it all, so it goes anywhere, and only has other
+        // pipework in its way: an intake or an outlet goes onto a run of pipe.
         let taken = |at: usize| {
-            let there = self.cells[at].material;
-            // An intake or an outlet goes onto a run of pipe.
-            let fitted = what.is_fitting() && there.is_pipework();
-            there != what && !fitted && there.kind() == Kind::Solid
+            let cell = self.cells[at];
+            if what.is_pipework() {
+                cell.pipework
+                    .is_some_and(|there| there != what && !what.is_fitting())
+            } else {
+                cell.material != what && cell.material.kind() == Kind::Solid
+            }
         };
         if !what.is_deconstruction() && self.block(x, y).any(taken) {
             return;
@@ -747,13 +768,11 @@ impl World {
             let new = match what {
                 Deconstruct => {
                     let material = cell.material;
-                    let entity =
-                        material.is_machine() && !material.is_belt() && !material.is_pipework();
-                    entity.then_some(Empty)
+                    (material.is_machine() && !material.is_belt()).then_some(Empty)
                 }
                 DeconstructLogistics => cell.material.is_belt().then_some(Empty),
-                DeconstructPipes => cell.material.is_pipework().then_some(Empty),
-                _ if within != Within::Nothing => None,
+                DeconstructPipes => None,
+                _ if within != Within::Nothing || what.is_pipework() => None,
                 _ => (cell.material != what).then_some(what),
             };
             if let Some(new) = new {
@@ -761,14 +780,24 @@ impl World {
                 self.set(at, new);
                 self.heat[at] = new.starts_at();
             }
-            // Only the logistics take down the lifts, which are not in a cell's material.
-            let within = if matches!(what, Deconstruct | DeconstructPipes) {
+            // Only the logistics take down the lifts, which are not in a cell's material,
+            // and pipework leaves them be.
+            let within = if what == Deconstruct || what == DeconstructPipes || what.is_pipework() {
                 cell.within
             } else {
                 within
             };
             if cell.within != within {
                 self.cells[at].within = within;
+                self.wake(at);
+            }
+            let pipework = match what {
+                DeconstructPipes => None,
+                _ if what.is_pipework() => Some(what),
+                _ => cell.pipework,
+            };
+            if cell.pipework != pipework {
+                self.cells[at].pipework = pipework;
                 self.wake(at);
             }
         }
@@ -814,6 +843,10 @@ impl World {
                         span.end - 1 - j
                     };
                     let at = y * self.width + x;
+                    // Whatever is in it, and whether that has moved.
+                    if self.cells[at].pipework == Some(Intake) {
+                        self.draw_in(at);
+                    }
                     if self.cells[at].moved != self.tick {
                         self.cells[at].moved = self.tick;
                         self.draw_for(at, 0);
@@ -981,7 +1014,6 @@ impl World {
             Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
-            Intake => self.draw_in(at),
             WaterSpout => self.pour_from(at, Water),
             SandSpout => self.pour_from(at, Sand),
             Plant => {
@@ -1136,11 +1168,14 @@ impl World {
         self.swap(at, to);
     }
 
-    /// Change what is in two places round, leaving the lifts where they are.
+    /// Change what is in two places round, leaving the lifts and the pipework
+    /// where they are.
     fn swap(&mut self, at: usize, to: usize) {
         let lifts = (self.cells[at].within, self.cells[to].within);
+        let pipes = (self.cells[at].pipework, self.cells[to].pipework);
         self.cells.swap(at, to);
         (self.cells[at].within, self.cells[to].within) = lifts;
+        (self.cells[at].pipework, self.cells[to].pipework) = pipes;
         self.heat.swap(at, to);
         self.cells[to].moved = self.tick;
         self.wake(at);
@@ -1164,11 +1199,14 @@ impl World {
 /// A cell as the shader takes it: code, shade, and temperature plus 1000 as
 /// a big-endian number.
 #[must_use]
-pub fn pixel(code: u8, shade: u8, temperature: f32) -> [u8; 4] {
+pub fn pixel(code: u16, shade: u8, temperature: f32) -> [u8; 4] {
     // `as` from float to u16 keeps to its range.
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let [high, low] = ((temperature + 1000.0) as u16).to_be_bytes();
-    [code, shade, high, low]
+    let heat = ((temperature + 1000.0) as u16).min(0x1fff);
+    let [high, low] = heat.to_be_bytes();
+    let [code, pipework] = code.to_le_bytes();
+    // The temperature leaves room above it for the pipework.
+    [code, shade, high | pipework << 5, low]
 }
 
 #[cfg(test)]
@@ -1540,13 +1578,20 @@ mod tests {
         world.build((32, 2), (32, 2), Material::Intake);
         world.build((0, 0), (39, 19), Material::Deconstruct);
         world.build((0, 0), (39, 19), Material::DeconstructLogistics);
-        assert_eq!(count(&world, Material::Pipe), 25);
-        assert_eq!(count(&world, Material::Intake), 25);
+        let piped = |world: &World, what| {
+            world
+                .cells
+                .iter()
+                .filter(|c| c.pipework == Some(what))
+                .count()
+        };
+        assert_eq!(piped(&world, Material::Pipe), 25);
+        assert_eq!(piped(&world, Material::Intake), 25);
         world.build((2, 12), (2, 12), Material::Lift);
         world.build((12, 12), (12, 12), Material::BeltLeft);
         world.build((0, 0), (39, 19), Material::DeconstructPipes);
-        assert_eq!(count(&world, Material::Pipe), 0);
-        assert_eq!(count(&world, Material::Intake), 0);
+        assert_eq!(piped(&world, Material::Pipe), 0);
+        assert_eq!(piped(&world, Material::Intake), 0);
         assert_eq!(count(&world, Material::BeltLeft), 25);
         assert!(world.cells.iter().any(|c| c.within == Within::Lift));
     }

@@ -4,6 +4,7 @@
 mod art;
 mod icon;
 mod inspect;
+mod overlay;
 mod place;
 mod plan;
 mod remote;
@@ -14,6 +15,7 @@ use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 use web_sys::HtmlCanvasElement;
 
 use inspect::Inspected;
+use overlay::Overlay;
 use place::Place;
 use remote::Remote;
 use sand_core::protocol::MAX_VIEW;
@@ -32,6 +34,7 @@ pub struct Sandbox {
     /// The building being dragged out, to show.
     plan: Option<(plan::Area, Material)>,
     inspected: Option<Inspected>,
+    overlay: Overlay,
 }
 
 /// Another player of the shared world, to mark where they look.
@@ -118,6 +121,7 @@ impl Sandbox {
             cells: cells_for(size),
             plan: None,
             inspected: None,
+            overlay: Overlay::default(),
         })
     }
 
@@ -380,19 +384,25 @@ impl Sandbox {
     }
 
     /// Draw the materials, or with `heat` their temperatures, and with `grid`
-    /// the lines between the blocks that machines are built in.
+    /// the lines between the blocks that machines are built in, and with
+    /// `pipes` where the pipes run.
     ///
     /// # Errors
     ///
     /// If the GPU rejects the cells.
-    pub fn draw(&mut self, heat: bool, grid: bool) -> Result<(), JsError> {
+    pub fn draw(&mut self, heat: bool, grid: bool, pipes: bool) -> Result<(), JsError> {
         let mut cells = std::mem::take(&mut self.cells);
+        let mut overlay = std::mem::take(&mut self.overlay);
         let place = self.place();
         place.pixels(&mut cells);
         let (corner, ticks) = (place.corner(), place.ticks());
         if let Some(inspected) = &self.inspected {
             inspected.mark(&mut cells, corner, self.size);
         }
+        if pipes && let Some((world, _)) = place.world() {
+            overlay.mark(world, &mut cells, corner, self.size);
+        }
+        self.overlay = overlay;
         self.cells = cells;
         self.screen
             .draw(&self.cells, corner, ticks, heat, grid, self.plan)

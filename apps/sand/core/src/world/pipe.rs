@@ -3,15 +3,49 @@
 //! outlet, however far along the pipes that is, and only if there is such a
 //! place. So the player chooses where liquid goes in and where it comes out.
 //!
-//! All three are blocks, and those that touch are joined.
+//! All three are blocks, and those that touch are joined. Like a lift, each is
+//! something a cell is in: they run behind everything else, and are in nothing's
+//! way.
+
+use std::collections::HashSet;
 
 use super::Material::{self, Intake, Outlet, Pipe};
-use super::{BLOCK, Kind, World};
+use super::{BLOCK, Kind, PIPEWORK, World};
 
 /// The most cells an intake moves in a tick.
 const RATE: usize = 2;
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x1000_0000;
+
+/// The code of an empty place in that pipework.
+#[must_use]
+pub fn piped(what: Material) -> u16 {
+    u16::from(bits(Some(what))) << PIPEWORK
+}
+
+/// The number a code holds for a cell's pipework.
+pub(super) fn bits(pipework: Option<Material>) -> u8 {
+    match pipework {
+        Some(Pipe) => 1,
+        Some(Intake) => 2,
+        Some(Outlet) => 3,
+        _ => 0,
+    }
+}
+
+/// The pipework that has that number.
+pub(super) fn of(bits: u8) -> Option<Material> {
+    match bits {
+        1 => Some(Pipe),
+        2 => Some(Intake),
+        3 => Some(Outlet),
+        _ => None,
+    }
+}
+
+/// Blocks of pipework that are joined: where in the world each one's top left
+/// cell is, and what it is.
+pub type Pipeline = Vec<((i32, i32), Material)>;
 
 /// A block, as the place in the grid of its top left cell, which may be off it.
 type Block = (i32, i32);
@@ -34,48 +68,84 @@ impl World {
         (x < self.width && y < self.height).then_some(y * self.width + x)
     }
 
-    /// What a block is made of, going by its first cell on the grid, or nothing
-    /// if none of it is.
+    /// The pipework a block is, going by its first cell on the grid, if any.
     fn made_of(&self, (x, y): Block) -> Option<Material> {
         if x + BLOCK <= 0 || y + BLOCK <= 0 {
             return None;
         }
         let at = self.cell_at(x.max(0), y.max(0))?;
-        Some(self.cells[at].material)
+        self.cells[at].pipework
     }
 
-    /// The places just outside a block, on all four sides.
-    fn around(&self, (x, y): Block) -> impl Iterator<Item = usize> {
-        (0..BLOCK).flat_map(move |i| {
-            [(-1, i), (BLOCK, i), (i, -1), (i, BLOCK)]
-                .into_iter()
-                .filter_map(move |(dx, dy)| self.cell_at(x + dx, y + dy))
-        })
-    }
-
-    /// The places next to the outlets joined to a block.
-    fn outlets_from(&self, from: Block) -> Vec<usize> {
-        let mut blocks = vec![from];
-        let mut places = Vec::new();
+    /// The pipework blocks joined to one, which comes first.
+    fn joined(&self, from: Block) -> Vec<(Block, Material)> {
+        let Some(material) = self.made_of(from) else {
+            return Vec::new();
+        };
+        let mut blocks = vec![(from, material)];
+        let mut seen = HashSet::from([from]);
         let mut at = 0;
-        while let Some(&(x, y)) = blocks.get(at) {
+        while let Some(&((x, y), _)) = blocks.get(at) {
             at += 1;
             for next in
                 [(-BLOCK, 0), (BLOCK, 0), (0, -BLOCK), (0, BLOCK)].map(|(dx, dy)| (x + dx, y + dy))
             {
-                let Some(material) = self.made_of(next).filter(|m| m.is_pipework()) else {
-                    continue;
-                };
-                if blocks.contains(&next) {
-                    continue;
-                }
-                blocks.push(next);
-                if material == Outlet {
-                    places.extend(self.around(next));
+                if let Some(material) = self.made_of(next)
+                    && seen.insert(next)
+                {
+                    blocks.push((next, material));
                 }
             }
         }
-        places
+        blocks
+    }
+
+    /// Every run of joined pipework on the grid, from the top down.
+    #[must_use]
+    pub fn pipelines(&self) -> Vec<Pipeline> {
+        // Where the first block starts, at or before the grid's edge.
+        let first = |anchor: i32| -anchor.rem_euclid(BLOCK);
+        let (width, height) = (
+            i32::try_from(self.width).unwrap_or_default(),
+            i32::try_from(self.height).unwrap_or_default(),
+        );
+        let step = BLOCK.unsigned_abs() as usize;
+        let mut seen = HashSet::new();
+        let mut lines = Vec::new();
+        for y in (first(self.anchor.1)..height).step_by(step) {
+            for x in (first(self.anchor.0)..width).step_by(step) {
+                if seen.contains(&(x, y)) {
+                    continue;
+                }
+                let blocks = self.joined((x, y));
+                if blocks.is_empty() {
+                    continue;
+                }
+                seen.extend(blocks.iter().map(|&(block, _)| block));
+                let in_world = |((x, y), what)| ((x + self.anchor.0, y + self.anchor.1), what);
+                lines.push(blocks.into_iter().map(in_world).collect());
+            }
+        }
+        lines
+    }
+
+    /// The places in a block, and just outside it on all four sides.
+    fn reach(&self, (x, y): Block) -> impl Iterator<Item = usize> {
+        let inside = (0..BLOCK).flat_map(|dy| (0..BLOCK).map(move |dx| (dx, dy)));
+        let around = (0..BLOCK).flat_map(|i| [(-1, i), (BLOCK, i), (i, -1), (i, BLOCK)]);
+        inside
+            .chain(around)
+            .filter_map(move |(dx, dy)| self.cell_at(x + dx, y + dy))
+    }
+
+    /// The places in and next to the outlets joined to a block.
+    fn outlets_from(&self, from: Block) -> Vec<usize> {
+        self.joined(from)
+            .into_iter()
+            .skip(1)
+            .filter(|&(_, material)| material == Outlet)
+            .flat_map(|(block, _)| self.reach(block))
+            .collect()
     }
 
     /// Work the intake that the cell at `at` is the first of, if it is one. It
@@ -93,7 +163,7 @@ impl World {
             y - (y + self.anchor.1).rem_euclid(BLOCK),
         );
         let mut liquid: Vec<usize> = self
-            .around(intake)
+            .reach(intake)
             .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)
             .collect();
         if liquid.is_empty() {
@@ -117,7 +187,7 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Material::{self, Intake, Outlet, Pipe, Wall, Water};
+    use super::super::Material::{self, Intake, Outlet, Pipe, Sand, Stone, Wall, Water};
     use super::super::World;
 
     /// A tank of water on the left, and a pipe from an intake in it, up over its
@@ -170,10 +240,8 @@ mod tests {
     #[test]
     fn an_outlet_with_no_room_stops_the_intake() {
         let mut world = plumbed();
-        // Wall off all round the outlet.
-        for (x, y) in [(35, 20), (45, 20), (40, 25)] {
-            put(&mut world, x, y, Wall);
-        }
+        // Stone in and all round the outlet.
+        world.paint(40, 20, 8, Stone);
         let before = water(&world, 0..20);
         run(&mut world, 100);
         assert_eq!(water(&world, 0..20), before);
@@ -197,7 +265,57 @@ mod tests {
         world.build((10, 0), (10, 30), Pipe);
         for what in [Intake, Outlet] {
             put(&mut world, 10, 15, what);
-            assert_eq!(world.cells[15 * 32 + 10].material, what);
+            assert_eq!(world.cells[15 * 32 + 10].pipework, Some(what));
+        }
+    }
+
+    #[test]
+    fn pipework_goes_behind_everything() {
+        let mut world = World::new(32, 32);
+        let what = |world: &World| {
+            let cell = world.cells[15 * 32 + 10];
+            (cell.material, cell.within, cell.pipework)
+        };
+        for front in [Wall, Material::BeltLeft, Material::Lift] {
+            put(&mut world, 10, 15, Material::Deconstruct);
+            put(&mut world, 10, 15, Material::DeconstructLogistics);
+            put(&mut world, 10, 15, Material::DeconstructPipes);
+            put(&mut world, 10, 15, front);
+            let before = what(&world);
+            put(&mut world, 10, 15, Pipe);
+            assert_eq!(what(&world), (before.0, before.1, Some(Pipe)), "{front:?}");
+            // And the other way about.
+            put(&mut world, 10, 15, Material::Deconstruct);
+            put(&mut world, 10, 15, Material::DeconstructLogistics);
+            put(&mut world, 10, 15, front);
+            assert_eq!(what(&world), (before.0, before.1, Some(Pipe)), "{front:?}");
+        }
+    }
+
+    #[test]
+    fn pipelines_are_told_apart() {
+        let mut world = World::new(64, 64);
+        world.set_anchor((3, -7));
+        world.build((10, 10), (30, 10), Pipe);
+        world.build((10, 40), (10, 40), Intake);
+        let lines = world.pipelines();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].len() > 1);
+        assert_eq!(lines[1], [((10, 30), Intake)]);
+    }
+
+    #[test]
+    fn loose_things_go_through_pipework() {
+        for what in [Pipe, Intake, Outlet] {
+            for loose in [Sand, Water] {
+                let mut world = World::new(5, 30);
+                world.build((0, 10), (0, 10), what);
+                world.paint(2, 0, 0, loose);
+                world.paint(2, 0, 0, loose);
+                run(&mut world, 100);
+                let low = |c: &super::super::Cell| c.material == loose;
+                assert!(world.cells[25 * 5..].iter().any(low), "{what:?} {loose:?}");
+            }
         }
     }
 }

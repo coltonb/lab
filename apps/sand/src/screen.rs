@@ -6,6 +6,7 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlUniformLocat
 use sand_core::world::{BLOCK, Material, STRING};
 
 use crate::art;
+use crate::overlay;
 use crate::plan::Area;
 
 /// Covers the canvas with one triangle, so that every pixel gets drawn.
@@ -24,6 +25,8 @@ fn fragment() -> String {
          #define SAND_SPOUT {}u\n#define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
          #define LAST_DEPOSIT {}u\n#define DRILL {}u\n\
          #define DRILL_MK2 {}u\n#define PIPE {}u\n#define INTAKE {}u\n#define OUTLET {}u\n\
+         #define WATER {}u\n#define OIL {}u\n#define ACID {}u\n#define SMOKE {}u\n\
+         #define STEAM {}u\n#define OVERLAY {}u\n\
          #define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
@@ -47,6 +50,12 @@ fn fragment() -> String {
         Material::Pipe as u8,
         Material::Intake as u8,
         Material::Outlet as u8,
+        Material::Water as u8,
+        Material::Oil as u8,
+        Material::Acid as u8,
+        Material::Smoke as u8,
+        Material::Steam as u8,
+        overlay::CODE,
         include_str!("draw.glsl"),
     )
 }

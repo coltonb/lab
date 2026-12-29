@@ -484,3 +484,50 @@ test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
     await shot(phone, `phone-inspect-${material}`);
   }
 });
+
+test("pipes run behind what is in front of them", async ({ open, shot }) => {
+  const phone = await open("phone");
+  await phone.locator("[data-play=offline]:enabled").click();
+  const drag = async (x: number, y: number, to: number, down: number) => {
+    await phone.mouse.move(x, y);
+    await phone.mouse.down();
+    await phone.mouse.move(to, down, { steps: 5 });
+    await hold(phone);
+    await phone.mouse.up();
+    await hold(phone);
+  };
+  const take = async (menu: string, pick: string) => {
+    await phone.locator(`#open-${menu}`).click();
+    if (!(await phone.locator(`#${menu}`).isVisible())) {
+      await phone.locator(`#open-${menu}`).click();
+    }
+    await phone.locator(`[data-pick=${pick}]`).click();
+  };
+  // Three tanks, with a pipe through them all and another above.
+  await take("builder", "wall");
+  await drag(30, 420, 360, 420);
+  for (const x of [30, 140, 250, 360]) await drag(x, 300, x, 420);
+  await take("pipes", "pipe");
+  await drag(30, 380, 360, 380);
+  await drag(60, 220, 330, 220);
+  await take("pipes", "intake");
+  await drag(60, 380, 60, 380);
+  await take("pipes", "outlet");
+  await drag(330, 220, 330, 220);
+  // Lifts go in front of pipes too.
+  await take("logistics", "lift");
+  await drag(195, 180, 195, 260);
+  for (const [material, x] of [
+    ["water", 85],
+    ["oil", 195],
+    ["sand", 305],
+  ] as const) {
+    await take("picker", material);
+    for (let pour = 0; pour < 6; pour++) await drag(x - 30, 340, x + 30, 340);
+  }
+  await wait(1500);
+  await shot(phone, "phone-pipes-behind");
+  await phone.locator("#open-pipes").click();
+  await hold(phone);
+  await shot(phone, "phone-pipes-overlay");
+});

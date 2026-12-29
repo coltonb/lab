@@ -1,7 +1,7 @@
 //! The little worlds that the build menu's icons show: each machine with sand,
 //! in the middle of three blocks by three.
 
-use sand_core::world::{BLOCK, DARK, FACE, LIFTED, LIGHT, Material, STRING, TRIM, pixel};
+use sand_core::world::{BLOCK, DARK, FACE, LIFTED, LIGHT, Material, STRING, TRIM, piped, pixel};
 
 /// An icon's cells, across and down.
 pub const SIDE: i32 = 3 * BLOCK;
@@ -126,23 +126,23 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
                 machine
             } else {
                 Material::Empty
-            } as u8;
+            } as u16;
             if inside && lift {
-                code |= LIFTED;
+                code |= u16::from(LIFTED);
             }
             // A grain's own shade.
             let mut shade = u8::try_from((x * 7 + y * 11).rem_euclid(25)).unwrap_or_default();
             if let Some(rows) = plumbing(machine) {
                 let block = |at: i32| usize::try_from(at / BLOCK).unwrap_or_default();
                 code = match rows[block(y)].as_bytes()[block(x)] {
-                    b'p' => Material::Pipe,
-                    b'm' => machine,
-                    b'w' => Material::Water,
-                    _ => Material::Empty,
-                } as u8;
+                    b'p' => piped(Material::Pipe),
+                    b'm' => piped(machine),
+                    b'w' => Material::Water as u16,
+                    _ => Material::Empty as u16,
+                };
             }
             if let Some((material, part)) = drawn(x, y) {
-                code = material as u8;
+                code = material as u16;
                 shade = part.unwrap_or(shade);
             }
             cells.extend(pixel(code, shade, 20.0));

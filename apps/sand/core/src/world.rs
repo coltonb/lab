@@ -10,6 +10,7 @@ mod pipe;
 
 use std::ops::Range;
 
+use crate::wire::{FNV, fnv};
 pub use body::Body;
 pub(crate) use drill::Rig;
 pub use drill::{DARK, FACE, LIGHT, STRING, TRIM, richness};
@@ -120,23 +121,14 @@ const NOTHING: Cell = Cell {
     leftward: false,
 };
 
-/// All that the next tick takes from a cell.
+/// All that the next tick takes from a cell. A saved world keeps the same, with
+/// the temperature rounded.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Exact {
     /// The material's id, with `LIFTED` or a hopper's bits added.
     pub code: u8,
     pub leftward: bool,
     /// Ticks left, for fire and smoke. Cells left, for a deposit.
-    pub life: u8,
-    pub velocity: (i8, i8),
-    pub heat: f32,
-}
-
-/// What a saved world keeps of a cell.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Saved {
-    pub code: u8,
-    pub leftward: bool,
     pub life: u8,
     pub velocity: (i8, i8),
     pub heat: f32,
@@ -201,8 +193,8 @@ pub struct Frozen {
 
 impl Frozen {
     /// Each cell of a chunk.
-    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = Saved> {
-        rows(self.width, column, row).map(|at| Saved {
+    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = Exact> {
+        rows(self.width, column, row).map(|at| Exact {
             code: self.codes[at],
             leftward: self.leftward[at],
             life: self.life[at],
@@ -260,6 +252,13 @@ pub struct World {
     /// Where the top left cell is in the world, to line blocks up by.
     anchor: (i32, i32),
     work: Work,
+}
+
+/// Along one side, the first cell of the block that the cell at `at` is in,
+/// where `anchor` is where the first cell of all is in the world.
+#[must_use]
+pub fn block_start(at: i32, anchor: i32) -> i32 {
+    at - (at + anchor).rem_euclid(BLOCK)
 }
 
 /// Whether `stroke_as` fills a cell.
@@ -333,6 +332,12 @@ impl World {
         self.work
     }
 
+    /// The cell at a place in the grid, unless that is off it.
+    fn cell_at(&self, x: i32, y: i32) -> Option<usize> {
+        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+        (x < self.width && y < self.height).then_some(y * self.width + x)
+    }
+
     fn across(&self) -> usize {
         self.width.div_ceil(CHUNK)
     }
@@ -347,17 +352,6 @@ impl World {
                 self.touched[row * across + column] = true;
             }
         }
-    }
-
-    /// What a saved world keeps of each cell of a chunk.
-    pub fn chunk(&self, column: usize, row: usize) -> impl Iterator<Item = Saved> {
-        rows(self.width, column, row).map(|at| Saved {
-            code: self.cells[at].shown(),
-            leftward: self.cells[at].leftward,
-            life: self.cells[at].life,
-            velocity: self.cells[at].velocity,
-            heat: self.heat[at],
-        })
     }
 
     /// Copy into `frozen` what is to be saved, reusing what it holds.
@@ -433,19 +427,17 @@ impl World {
     /// The same for two chunks that `exact` and `is_awake` say are alike.
     #[must_use]
     pub fn digest(&self, column: usize, row: usize) -> u32 {
-        // FNV-1a, a word at a time.
-        let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
-        let start = mix(0x811c_9dc5, u32::from(self.is_awake(column, row)));
+        let start = fnv(FNV, u32::from(self.is_awake(column, row)));
         self.exact(column, row).fold(start, |hash, cell| {
             let [vx, vy] = [cell.velocity.0, cell.velocity.1].map(i8::cast_unsigned);
             let word = u32::from_le_bytes([cell.code, cell.life, vx, vy]);
-            let hash = mix(mix(hash, word), u32::from(cell.leftward));
-            mix(hash, cell.heat.to_bits())
+            let hash = fnv(fnv(hash, word), u32::from(cell.leftward));
+            fnv(hash, cell.heat.to_bits())
         })
     }
 
     /// Fill a chunk with saved cells, without waking what wasn't awake.
-    pub fn restore(&mut self, column: usize, row: usize, cells: &[Saved], awake: bool) {
+    pub fn restore(&mut self, column: usize, row: usize, cells: &[Exact], awake: bool) {
         for (at, &saved) in rows(self.width, column, row).zip(cells) {
             let (material, within) = unpack(saved.code);
             self.cells[at] = self.fresh_at(at, material);
@@ -571,16 +563,11 @@ impl World {
 
     /// Fill a circle, or with something from the build menu, work the block that
     /// the cell is in, whatever the radius. Returns how many pours came before it this tick, for
-    /// `paint_as` to repeat it in a copy of the world.
+    /// `stroke_as` to repeat it in a copy of the world.
     pub fn paint(&mut self, x: i32, y: i32, radius: i32, material: Material) -> u16 {
         let nth = self.pours;
-        self.paint_as(nth, x, y, radius, material);
-        nth
-    }
-
-    /// Pour as the `nth` pour of this tick.
-    pub fn paint_as(&mut self, nth: u16, x: i32, y: i32, radius: i32, material: Material) {
         self.stroke_as(nth, (x, y), (x, y), radius, material);
+        nth
     }
 
     /// Pour along the line that a brush took from one cell to another, having
@@ -652,8 +639,8 @@ impl World {
 
     /// The cells on the grid of the block that a cell is in.
     fn block(&self, x: i32, y: i32) -> impl Iterator<Item = usize> + use<> {
-        let left = x - (x + self.anchor.0).rem_euclid(BLOCK);
-        let top = y - (y + self.anchor.1).rem_euclid(BLOCK);
+        let left = block_start(x, self.anchor.0);
+        let top = block_start(y, self.anchor.1);
         let (width, height) = (self.width, self.height);
         (top..top + BLOCK)
             .flat_map(move |y| (left..left + BLOCK).map(move |x| (x, y)))
@@ -672,10 +659,9 @@ impl World {
             self.place_drill(material, to);
             return;
         }
-        // The first cell of the block, along one side.
-        let start = |at: i32, anchor: i32| at - (at + anchor).rem_euclid(BLOCK);
         let along = |from: i32, to: i32, anchor: i32| {
-            (start(from.min(to), anchor)..=from.max(to)).step_by(BLOCK.unsigned_abs() as usize)
+            (block_start(from.min(to), anchor)..=from.max(to))
+                .step_by(BLOCK.unsigned_abs() as usize)
         };
         for y in along(from.1, to.1, self.anchor.1) {
             for x in along(from.0, to.0, self.anchor.0) {
@@ -1149,13 +1135,17 @@ impl World {
 
     /// Describe the cells from `left` and `top` for the shader, a `pixel` each.
     pub fn view(&self, left: usize, top: usize, width: usize, pixels: &mut [u8]) {
-        for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let at = (top + i / width) * self.width + left + i % width;
-            let cell = self.cells[at];
-            // A drill is drawn by its parts, where grains have shades.
-            let drill = matches!(cell.material, Material::Drill | Material::DrillMk2);
-            let shade = if drill { cell.life } else { cell.shade };
-            *pixel = self::pixel(cell.shown(), shade, self.heat[at]);
+        // By rows, to spare a divide for every pixel of every frame.
+        for (y, row) in pixels.as_chunks_mut::<4>().0.chunks_mut(width).enumerate() {
+            let from = (top + y) * self.width + left;
+            let cells = &self.cells[from..from + row.len()];
+            let heat = &self.heat[from..from + row.len()];
+            for ((pixel, cell), &temperature) in row.iter_mut().zip(cells).zip(heat) {
+                // A drill is drawn by its parts, where grains have shades.
+                let drill = matches!(cell.material, Material::Drill | Material::DrillMk2);
+                let shade = if drill { cell.life } else { cell.shade };
+                *pixel = self::pixel(cell.shown(), shade, temperature);
+            }
         }
         self.view_heads(left, top, width, pixels);
     }

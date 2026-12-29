@@ -12,7 +12,7 @@ pub const WIDTH: usize = SIDE * SIDE + 2;
 
 /// A machine's tile. A letter is a colour of `colours`, and `.` leaves what is
 /// there.
-struct Tile {
+pub struct Tile {
     colours: &'static [(u8, [u8; 3])],
     face: [&'static str; SIDE],
     /// The cells `face` moves each step, right and down.
@@ -219,40 +219,28 @@ pub const DRILLS: [[u8; 3]; 8] = [
     [236, 200, 110],
 ];
 
-/// The machines in the atlas, a row of tiles each, in the shader's order.
-pub const MACHINES: [Material; 14] = [
-    Material::Wall,
-    Material::Lift,
-    Material::BeltLeft,
-    Material::BeltRight,
-    Material::HopperLeft,
-    Material::HopperRight,
-    Material::Heater,
-    Material::Cooler,
-    Material::Drain,
-    Material::WaterSpout,
-    Material::SandSpout,
-    Material::Pipe,
-    Material::Intake,
-    Material::Outlet,
+/// The machines in the atlas, a row of tiles each, in this order.
+pub const MACHINES: [(Material, &Tile); 14] = [
+    (Material::Wall, &WALL),
+    (Material::Lift, &LIFT),
+    (Material::BeltLeft, &BELT_LEFT),
+    (Material::BeltRight, &BELT_RIGHT),
+    (Material::HopperLeft, &HOPPER_LEFT),
+    (Material::HopperRight, &HOPPER_RIGHT),
+    (Material::Heater, &HEATER),
+    (Material::Cooler, &COOLER),
+    (Material::Drain, &DRAIN),
+    (Material::WaterSpout, &WATER_SPOUT),
+    (Material::SandSpout, &SAND_SPOUT),
+    (Material::Pipe, &PIPE),
+    (Material::Intake, &INTAKE),
+    (Material::Outlet, &OUTLET),
 ];
 
-const TILES: [&Tile; 14] = [
-    &WALL,
-    &LIFT,
-    &BELT_LEFT,
-    &BELT_RIGHT,
-    &HOPPER_LEFT,
-    &HOPPER_RIGHT,
-    &HEATER,
-    &COOLER,
-    &DRAIN,
-    &WATER_SPOUT,
-    &SAND_SPOUT,
-    &PIPE,
-    &INTAKE,
-    &OUTLET,
-];
+/// The row of the atlas that a machine's tile is, if it has one.
+pub fn row(material: Material) -> Option<usize> {
+    MACHINES.iter().position(|&(known, _)| known == material)
+}
 
 impl Tile {
     fn colour(&self, letter: u8) -> [u8; 4] {
@@ -282,9 +270,9 @@ impl Tile {
 
 /// The tiles as RGBA pixels, `WIDTH` across, for the shader.
 pub fn atlas() -> Vec<u8> {
-    TILES
+    MACHINES
         .iter()
-        .flat_map(|tile| {
+        .flat_map(|(_, tile)| {
             (0..SIDE).flat_map(move |row| (0..WIDTH).flat_map(move |x| tile.pixel(x, row)))
         })
         .collect()
@@ -292,11 +280,11 @@ pub fn atlas() -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SIDE, TILES};
+    use super::{MACHINES, SIDE};
 
     #[test]
     fn every_tile_is_a_block_in_colours_it_names() {
-        for tile in TILES {
+        for (_, tile) in MACHINES {
             let sides = [tile.left, tile.right];
             for line in tile.face.iter().chain(&sides) {
                 assert_eq!(line.len(), SIDE, "{line}");

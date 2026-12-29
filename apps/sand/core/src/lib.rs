@@ -6,4 +6,5 @@
 pub mod map;
 pub mod protocol;
 pub mod save;
+mod wire;
 pub mod world;

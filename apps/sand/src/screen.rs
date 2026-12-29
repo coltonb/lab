@@ -1,5 +1,7 @@
 //! Draws the view with the GPU.
 
+use std::fmt::Write as _;
+
 use wasm_bindgen::{JsCast, JsError};
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlUniformLocation};
 
@@ -18,27 +20,17 @@ void main() {
 fn fragment() -> String {
     format!(
         "#version 300 es\n#define MATERIALS {}\n#define LAVA {}u\n#define FIRE {}u\n\
-         #define WALL {}u\n#define LIFT {}u\n#define BELT_LEFT {}u\n#define BELT_RIGHT {}u\n\
-         #define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n#define HEATER {}u\n\
-         #define COOLER {}u\n#define DRAIN {}u\n#define WATER_SPOUT {}u\n\
-         #define SAND_SPOUT {}u\n#define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
+         #define LIFT {}u\n#define HOPPER_LEFT {}u\n#define HOPPER_RIGHT {}u\n\
+         #define STONE {}u\n#define FIRST_DEPOSIT {}u\n\
          #define LAST_DEPOSIT {}u\n#define DRILL {}u\n\
          #define DRILL_MK2 {}u\n#define PIPE {}u\n#define INTAKE {}u\n#define OUTLET {}u\n\
          #define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
-        Material::Wall as u8,
         Material::Lift as u8,
-        Material::BeltLeft as u8,
-        Material::BeltRight as u8,
         Material::HopperLeft as u8,
         Material::HopperRight as u8,
-        Material::Heater as u8,
-        Material::Cooler as u8,
-        Material::Drain as u8,
-        Material::WaterSpout as u8,
-        Material::SandSpout as u8,
         Material::Stone as u8,
         Material::IronDeposit as u8,
         Material::CoalDeposit as u8,
@@ -47,8 +39,16 @@ fn fragment() -> String {
         Material::Pipe as u8,
         Material::Intake as u8,
         Material::Outlet as u8,
-        include_str!("draw.glsl"),
+        include_str!("draw.glsl").replace("//TILE\n", &tile()),
     )
+}
+
+fn tile() -> String {
+    let mut rows = String::new();
+    for (row, &(machine, _)) in art::MACHINES.iter().enumerate() {
+        let _ = write!(rows, "material == {}u ? {row} : ", machine as u8);
+    }
+    format!("int tile(uint material) {{\n    return {rows}-1;\n}}\n")
 }
 
 pub struct Screen {

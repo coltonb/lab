@@ -69,6 +69,8 @@ pub struct Screen {
     grid: Option<WebGlUniformLocation>,
     corner: Option<WebGlUniformLocation>,
     ticks: Option<WebGlUniformLocation>,
+    sky: Option<WebGlUniformLocation>,
+    clock: Option<WebGlUniformLocation>,
     plan: Option<WebGlUniformLocation>,
     planned: Option<WebGlUniformLocation>,
     margin: Option<WebGlUniformLocation>,
@@ -147,6 +149,7 @@ impl Screen {
         gl.uniform3fv_with_f32_array(location("drills").as_ref(), &drills);
         let thermal = location("thermal");
         let (grid, corner, ticks) = (location("grid"), location("corner"), location("ticks"));
+        let (sky, clock) = (location("sky"), location("clock"));
         let (plan, planned) = (location("plan"), location("planned"));
         let margin = location("margin");
         let mut screen = Self {
@@ -158,6 +161,8 @@ impl Screen {
             grid,
             corner,
             ticks,
+            sky,
+            clock,
             plan,
             planned,
             margin,
@@ -194,12 +199,9 @@ impl Screen {
         self.upload(cells, (self.width, self.height))?;
         self.gl.uniform1i(self.thermal.as_ref(), i32::from(thermal));
         self.gl.uniform1i(self.grid.as_ref(), i32::from(grid));
-        // Only where the view is within a block matters.
-        self.gl.uniform2i(
-            self.corner.as_ref(),
-            corner.0.rem_euclid(BLOCK),
-            corner.1.rem_euclid(BLOCK),
-        );
+        self.gl.uniform2i(self.corner.as_ref(), corner.0, corner.1);
+        self.gl.uniform1i(self.sky.as_ref(), 1);
+        self.gl.uniform1i(self.clock.as_ref(), ticks.cast_signed());
         // In steps, round a block, for the machines' patterns to move by.
         let step = (ticks / 6 % BLOCK.unsigned_abs()).cast_signed();
         self.gl.uniform1i(self.ticks.as_ref(), step);
@@ -220,6 +222,7 @@ impl Screen {
         self.gl.uniform1i(self.thermal.as_ref(), 0);
         self.gl.uniform1i(self.grid.as_ref(), 0);
         self.gl.uniform2i(self.corner.as_ref(), 0, 0);
+        self.gl.uniform1i(self.sky.as_ref(), 0);
         self.gl.uniform1i(self.ticks.as_ref(), 0);
         self.gl.uniform4i(self.plan.as_ref(), 0, 0, 0, 0);
         self.gl.draw_arrays(Gl::TRIANGLES, 0, 3);

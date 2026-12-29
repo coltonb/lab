@@ -219,17 +219,6 @@ online("players online share the world, and see where each looks", async ({ open
   await marked(desktop, "Ada");
   // For the first chunks to arrive.
   await wait(1000);
-  // Open sky on the desktop, around where the phone pours.
-  const sky = { x: 440, y: 100, width: 400, height: 300 };
-  const before = await desktop.screenshot({ clip: sky });
-  // The world is there, not only an empty sky.
-  const ground = { ...sky, x: 0, y: 500, height: 100 };
-  const above = { ...ground, y: 100 };
-  assert.ok(
-    !(await desktop.screenshot({ clip: ground })).equals(await desktop.screenshot({ clip: above })),
-    "the shared world's ground does not show",
-  );
-
   // Both views are centred on the same place.
   const size = phone.viewportSize();
   assert.ok(size);
@@ -240,10 +229,12 @@ online("players online share the world, and see where each looks", async ({ open
   await wait(500);
   await shot(phone, "phone-online");
   await shot(desktop, "desktop-online");
-  assert.ok(
-    !before.equals(await desktop.screenshot({ clip: sky })),
-    "the other player saw nothing",
-  );
+  // Looking where the phone poured, as a picture of the sky changes by itself.
+  await desktop.locator("#inspect").click();
+  // The desktop's cells are larger, so it is farther above the middle there.
+  await desktop.mouse.click(640, 214);
+  await desktop.locator("#bubble").getByText("Metal").waitFor();
+  await desktop.locator("#move").click();
 
   // Inspecting reads this page's copy of the shared world.
   await phone.locator("#inspect").click();

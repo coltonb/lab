@@ -61,7 +61,10 @@ it is TypeScript:
   it is put to sleep, as some water and steam never stop. The page shows how far
   it has got, and [keeps its world](web/src/store.ts) in the browser.
 - [`src/screen.rs`](src/screen.rs) sends the view to the GPU, where
-  [`src/draw.glsl`](src/draw.glsl) colours it. Each machine is a tile of a
+  [`src/draw.glsl`](src/draw.glsl) colours it, with the sky, its clouds and
+  the light that open air, fire and lava cast. The sky goes by how high a row of
+  the world is, not by what is over it, so that digging and falling grains cast
+  no shadows. Each machine is a tile of a
   block's cells in [`src/art.rs`](src/art.rs), and the same shader draws the
   build menu's icons from the little worlds in [`src/icon.rs`](src/icon.rs).
 - [`web/`](web/src/main.ts) holds the menus, takes the touches and keeps time.

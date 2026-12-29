@@ -3,8 +3,9 @@
 //! a time, for lifts to take away.
 
 use super::Material::{
-    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Drill, DrillMk2, Empty, Glass, Ice,
-    IronDeposit, IronOre, Metal, Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
+    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond, DiamondDeposit, Drill, DrillMk2,
+    Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian, Plant, Powder, Rubble, Sand, Shards,
+    Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
 use crate::wire::take;
@@ -222,13 +223,17 @@ impl Rig {
 /// drill can't cut it.
 fn cut(material: Material, pace: u8) -> Option<(Material, u8)> {
     match material {
-        Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal => Some((material, pace)),
+        Sand | Shards | Powder | Rubble | IronOre | CopperOre | Coal | Diamond => {
+            Some((material, pace))
+        }
         Glass => Some((Shards, pace)),
         Wood | Plant | Ice => Some((Rubble, pace)),
         Stone | Metal => Some((Rubble, pace * 2)),
         IronDeposit => Some((IronOre, pace * 2)),
         CopperDeposit => Some((CopperOre, pace * 2)),
         CoalDeposit => Some((Coal, pace * 2)),
+        DiamondDeposit => Some((Diamond, pace * 4)),
+        Obsidian => Some((Rubble, pace * 4)),
         _ => None,
     }
 }
@@ -254,7 +259,7 @@ impl World {
             let middle = rig.at.0 + mark.width / 2;
             let end = rig.at.1 + mark.height + i32::from(rig.length);
             for (x, y, part) in mark.head() {
-                let Some(at) = self.place_of(middle + x, end + y) else {
+                let Some(at) = self.cell_at(middle + x, end + y) else {
                     continue;
                 };
                 let across = (at % self.width).checked_sub(left).filter(|&x| x < width);
@@ -279,21 +284,12 @@ impl World {
             .iter()
             .filter(|rig| rig.mark == material)
             .find_map(|&rig| {
-                // One partly off the grid still shows what is on it.
                 let places: Vec<usize> = rig
                     .cells(Mark::of(rig.mark)?)
-                    .filter_map(|(x, y)| self.place_of(x, y))
+                    .filter_map(|(x, y)| self.cell_at(x, y))
                     .collect();
                 places.contains(&at).then_some(places)
             })
-    }
-
-    pub(crate) fn take_rigs(&mut self) -> Vec<Rig> {
-        std::mem::take(&mut self.rigs)
-    }
-
-    pub(crate) fn put_rigs(&mut self, rigs: Vec<Rig>) {
-        self.rigs = rigs;
     }
 
     /// Build a drill around a cell of the grid, if nothing that stands still is
@@ -302,7 +298,7 @@ impl World {
         let Some(mark) = Mark::of(material) else {
             return;
         };
-        let at = mark.corner((self.anchor.0 + x, self.anchor.1 + y));
+        let at = mark.corner((x, y));
         let rig = Rig {
             at,
             mark: material,
@@ -311,7 +307,7 @@ impl World {
         };
         let places = |cells: &mut dyn Iterator<Item = (i32, i32)>| {
             cells
-                .map(|(x, y)| self.place_of(x, y))
+                .map(|(x, y)| self.cell_at(x, y))
                 .collect::<Option<Vec<_>>>()
         };
         let inside = mark.inside().map(|(x, y)| (at.0 + x, at.1 + y));
@@ -355,19 +351,19 @@ impl World {
         let Some(mark) = Mark::of(rig.mark) else {
             return false;
         };
-        // One that is partly off the grid waits.
-        if !rig.cells(mark).all(|(x, y)| self.place_of(x, y).is_some()) {
+        // Only a saved one could be partly off the grid.
+        if !rig.cells(mark).all(|(x, y)| self.cell_at(x, y).is_some()) {
             return true;
         }
         // Taking down any of it takes all of it.
         let whole = rig
             .cells(mark)
-            .filter_map(|(x, y)| self.place_of(x, y))
+            .filter_map(|(x, y)| self.cell_at(x, y))
             .all(|at| self.cells[at].material == rig.mark);
         if !whole {
             let places: Vec<usize> = rig
                 .cells(mark)
-                .filter_map(|(x, y)| self.place_of(x, y))
+                .filter_map(|(x, y)| self.cell_at(x, y))
                 .collect();
             for at in places {
                 if self.cells[at].material == rig.mark {
@@ -395,7 +391,7 @@ impl World {
         let y = top + mark.height + i32::from(rig.length);
         let below: Vec<usize> = mark
             .string()
-            .map(|x| self.place_of(left + x, y))
+            .map(|x| self.cell_at(left + x, y))
             .collect::<Option<_>>()?;
         for &at in &below {
             let material = self.cells[at].material;
@@ -411,7 +407,7 @@ impl World {
             let free: Vec<usize> = mark
                 .inside()
                 .take_while(|&(_, y)| y == 0)
-                .filter_map(|(x, _)| self.place_of(left + x, top))
+                .filter_map(|(x, _)| self.cell_at(left + x, top))
                 .filter(|&at| self.cells[at].material.kind() == Form::Gas)
                 .collect();
             self.draw_for(at, DRAWS);
@@ -461,7 +457,7 @@ mod tests {
         let mut world = World::new(SIZE, 300);
         for y in 40..300 {
             for x in 0..100 {
-                let at = world.place_of(x, y).unwrap();
+                let at = world.cell_at(x, y).unwrap();
                 world.fill(at, ground);
             }
         }
@@ -474,7 +470,7 @@ mod tests {
     /// Where a place from the drill's top left is in the grid.
     fn place(world: &World, x: i32, y: i32) -> usize {
         let (left, top) = world.rigs[0].at;
-        world.place_of(left + x, top + y).unwrap()
+        world.cell_at(left + x, top + y).unwrap()
     }
 
     /// Take away what is in the pan, as a lift does.
@@ -593,6 +589,6 @@ mod tests {
     }
 
     fn place_grid(world: &World, x: i32, y: i32) -> usize {
-        world.place_of(x, y).unwrap()
+        world.cell_at(x, y).unwrap()
     }
 }

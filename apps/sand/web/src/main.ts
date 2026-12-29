@@ -7,6 +7,7 @@ import { drawIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Inspector } from "./inspect.ts";
 import { Online } from "./online.ts";
+import { OwnWorld } from "./own.ts";
 import { Players } from "./players.ts";
 import { playerId, saveName, savedName } from "./profile.ts";
 import { Timing } from "./timing.ts";
@@ -43,6 +44,8 @@ async function main() {
   stretch();
   // The same at every size and zoom.
   sandbox.set_margin(view.margin);
+  const own = new OwnWorld(sandbox, Sandbox.settling_ticks());
+  await own.open();
 
   const online = new Online(sandbox, (state) => {
     // It may be another world from here on.
@@ -230,7 +233,7 @@ async function main() {
   // Often enough to watch, and seldom enough to read.
   setInterval(report, 500);
   reset.addEventListener("click", () => {
-    sandbox.reset();
+    own.restart();
     reset.closest("dialog")?.close();
   });
   switchMode.addEventListener("click", () => {
@@ -296,6 +299,7 @@ async function main() {
     if (dx || dy) online.send(sandbox.pan(dx, dy));
     look();
     drag();
+    own.frame(online.state === "offline");
     while (owed >= step) {
       owed -= step;
       // Painting every tick keeps a held finger pouring.

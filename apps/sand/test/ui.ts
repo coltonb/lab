@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { connect } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { type Page, type Ui, test } from "ui-test";
 
@@ -11,18 +12,35 @@ const server = new URL("../../../target/release/sand-server", import.meta.url).p
 // Where the built page expects the server, and where these tests run it.
 test.use({ replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] });
 
+/** Wait for the server to listen, which it does once its world has settled. */
+async function listening(): Promise<void> {
+  for (;;) {
+    const socket = connect(8081, "127.0.0.1");
+    try {
+      await once(socket, "connect");
+      return;
+    } catch {
+      await wait(200);
+    } finally {
+      socket.destroy();
+    }
+  }
+}
+
 /** A test with the server running, a new one so that its world is empty. */
 const online = test.extend<{ server: void }>({
   server: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
     async ({}, use) => {
       const running = spawn(server, { stdio: "inherit" });
+      await listening();
       await use();
       // Gone before the next test's takes the port.
       running.kill();
       await once(running, "exit");
     },
-    { auto: true },
+    // Settling takes longer than a test is given.
+    { auto: true, timeout: 150_000 },
   ],
 });
 
@@ -36,11 +54,35 @@ const hold = (page: Page) =>
     for (let frame = 0; frame < 8; frame++) await new Promise(requestAnimationFrame);
   });
 
+/** Wait for a new world to settle, which nothing can be done in until then. */
+const settled = (page: Page) =>
+  page.locator("#loading").waitFor({ state: "hidden", timeout: 150_000 });
+
 test("the page works offline, by touch", async ({ open, shot }) => {
+  // For a world to settle.
+  test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await shot(phone, "phone-start");
-  await phone.locator("[data-play=offline]").click();
+  // The same world each time, to tap what is at known places.
+  await phone.addInitScript(() => {
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => array;
+  });
+  await phone.reload();
+  await phone.locator("[data-play=offline]:enabled").click();
+  await shot(phone, "phone-loading");
+  await settled(phone);
+  // Inspecting reads the world, before anything is done to it.
+  const inspect = phone.locator("#inspect");
+  const bubble = phone.locator("#bubble");
+  await inspect.click();
+  await phone.mouse.click(250, 420);
+  await bubble.getByText("Stone").waitFor();
+  await shot(phone, "phone-inspect-ground");
+  await phone.mouse.click(355, 415);
+  await bubble.getByText("Copper deposit").waitFor();
+  await shot(phone, "phone-inspect-vein");
+  await phone.locator("#move").click();
   // Two fingers moving apart zoom the sandbox, not the page.
   const session = await phone.context().newCDPSession(phone);
   const scale = () => phone.locator("#canvas").evaluate((canvas) => canvas.style.width);
@@ -143,15 +185,12 @@ test("the page works offline, by touch", async ({ open, shot }) => {
   await phone.locator("#menu [data-close]").click();
   await phone.locator("#stats", { hasText: "tick" }).waitFor();
   await shot(phone, "phone-stats");
-  // Inspecting reads the world.
-  await phone.locator("#inspect").click();
-  const bubble = phone.locator("#bubble");
-  await phone.mouse.click(60, 540);
-  await bubble.getByText("Stone").waitFor();
-  await shot(phone, "phone-inspect-ground");
-  await phone.mouse.click(347, 527);
-  await bubble.getByText("Copper deposit").waitFor();
-  await shot(phone, "phone-inspect-vein");
+  // The world is still there after the page is closed, so isn't made again.
+  await phone.waitForFunction(() => localStorage.getItem("sand.world"));
+  await phone.reload();
+  await phone.locator("[data-play=offline]:enabled").click();
+  assert.equal(await phone.locator("#loading").isVisible(), false);
+  await shot(phone, "phone-kept");
 });
 
 online("players online share the world, and see where each looks", async ({ open, shot }) => {
@@ -205,7 +244,8 @@ online("players online share the world, and see where each looks", async ({ open
   // Inspecting reads this page's copy of the shared world.
   await phone.locator("#inspect").click();
   await phone.mouse.click(60, 540);
-  await phone.locator("#bubble", { hasText: "Stone" }).waitFor();
+  // Whatever is there: every new shared world differs.
+  await phone.locator("#bubble").waitFor();
   await shot(phone, "phone-online-inspect");
   // Looking far off leaves the other's dot at the edge, pointing back.
   await phone.locator("#move").click();

@@ -32,5 +32,6 @@ FROM scratch
 COPY --from=build /repo/target/release/sand-server /sand-server
 COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532
-HEALTHCHECK --interval=10s --timeout=5s --retries=3 CMD ["/sand-server", "check"]
+# It listens only once a new world has settled, which is slow.
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 --start-period=150s --start-interval=5s CMD ["/sand-server", "check"]
 CMD ["/sand-server"]

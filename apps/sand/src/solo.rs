@@ -1,38 +1,85 @@
-//! This page's own world, which is endless.
+//! This page's own world.
 
-use sand_core::map::Map;
-use sand_core::world::{CHUNK, Material, World};
+use sand_core::map::{self, SIZE};
+use sand_core::save::{load, save};
+use sand_core::world::{Frozen, Material, World};
 
+use crate::camera::Camera;
 use crate::place::Place;
 
 pub struct Solo {
-    map: Map,
-    /// The size of the view, in cells.
-    size: (u16, u16),
+    camera: Camera,
+    world: World,
+    /// Set while a new world is settling, when it can't be played in yet.
+    settling: bool,
 }
 
 impl Solo {
+    /// With nothing in the world until `generate` or `load`.
     pub fn new(size: (u16, u16)) -> Self {
         Self {
-            map: Map::new(size.0.into(), size.1.into()),
-            size,
+            camera: Camera::new(size),
+            world: map::blank(),
+            settling: false,
         }
     }
 
-    /// Start the world again.
-    pub fn reset(&mut self) {
-        *self = Self::new(self.size);
+    /// Start a new world, to `settle`.
+    pub fn generate(&mut self, seed: u32) {
+        self.world = map::generate(seed);
+        self.camera = Camera::new(self.camera.size);
+        self.settling = true;
+    }
+
+    /// Run up to `ticks` of the settling. Returns how many are left.
+    pub fn settle(&mut self, ticks: u32) -> u32 {
+        if !self.settling {
+            return 0;
+        }
+        let left = map::settle(&mut self.world, ticks);
+        self.settling = left > 0;
+        left
+    }
+
+    /// The world, to keep, unless it is still settling.
+    pub fn save(&self) -> Option<Vec<u8>> {
+        (!self.settling).then(|| {
+            let mut frozen = Frozen::default();
+            self.world.freeze(&mut frozen);
+            save(&frozen)
+        })
+    }
+
+    /// Take up a world that `save` gave. False, and no change, if it isn't one.
+    pub fn load(&mut self, bytes: &[u8]) -> bool {
+        let Some(world) = load(bytes) else {
+            return false;
+        };
+        (self.world, self.settling) = (world, false);
+        true
+    }
+
+    /// The cell in the middle of the view, to come back to with `look_at`.
+    pub fn middle(&self) -> (i32, i32) {
+        let (x, y) = self.camera.corner();
+        let (width, height) = self.camera.size;
+        (x + i32::from(width / 2), y + i32::from(height / 2))
+    }
+
+    pub fn look_at(&mut self, (x, y): (i32, i32)) {
+        let (from_x, from_y) = self.middle();
+        self.camera
+            .pan(x.saturating_sub(from_x), y.saturating_sub(from_y));
     }
 }
 
 impl Place for Solo {
     fn resize(&mut self, size: (u16, u16)) {
-        self.size = size;
-        self.map.resize(size.0.into(), size.1.into());
+        self.camera.resize(size);
     }
 
     fn pan(&mut self, dx: i32, dy: i32) {
-        self.map.pan(dx, dy);
+        self.camera.pan(dx, dy);
     }
 
     fn paint(
@@ -42,23 +89,26 @@ impl Place for Solo {
         radius: u8,
         material: Material,
     ) -> Option<Vec<u8>> {
-        let (left, top) = self.map.corner();
-        let cell = |(x, y): (i32, i32)| (left + x, top + y);
-        self.map
-            .world
-            .stroke(cell(from), cell(to), radius.into(), material);
+        if !self.settling {
+            let (from, to) = (self.camera.cell(from), self.camera.cell(to));
+            self.world.stroke(from, to, radius.into(), material);
+        }
         None
     }
 
     fn build(&mut self, from: (i32, i32), to: (i32, i32), material: Material) -> Option<Vec<u8>> {
-        let (left, top) = self.map.corner();
-        let cell = |(x, y): (i32, i32)| (left + x, top + y);
-        self.map.world.build(cell(from), cell(to), material);
+        if !self.settling {
+            let (from, to) = (self.camera.cell(from), self.camera.cell(to));
+            self.world.build(from, to, material);
+        }
         None
     }
 
+    /// Nothing while settling, which `settle` does at its own pace.
     fn step(&mut self) {
-        self.map.world.step();
+        if !self.settling {
+            self.world.step();
+        }
     }
 
     fn look(&self) -> Option<Vec<u8>> {
@@ -74,27 +124,26 @@ impl Place for Solo {
     }
 
     fn corner(&self) -> (i32, i32) {
-        self.map.camera()
+        self.camera.corner()
     }
 
     fn ticks(&self) -> u32 {
-        self.map.world.tick()
+        self.world.tick()
     }
 
     fn status(&self) -> String {
-        let (x, y) = self.map.camera();
-        let chunks = self.map.world.width() * self.map.world.height() / (CHUNK * CHUNK);
-        format!("at {x}, {y}\nchunks {}/{chunks}", self.map.world.awake())
+        let (x, y) = self.camera.at;
+        let chunks = usize::from(SIZE.0) * usize::from(SIZE.1);
+        format!("at {x}, {y}\nchunks {}/{chunks}", self.world.awake())
     }
 
-    fn world(&self) -> Option<(&World, bool)> {
-        Some((&self.map.world, true))
+    fn world(&self) -> Option<&World> {
+        Some(&self.world)
     }
 
     fn pixels(&self, pixels: &mut [u8]) {
-        let (left, top) = self.map.corner();
-        if let (Ok(left), Ok(top)) = (usize::try_from(left), usize::try_from(top)) {
-            self.map.world.view(left, top, self.size.0.into(), pixels);
-        }
+        let (left, top) = self.camera.at;
+        self.world
+            .view(left.into(), top.into(), self.camera.size.0.into(), pixels);
     }
 }

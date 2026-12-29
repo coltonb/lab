@@ -9,6 +9,7 @@ export class Sandbox {
   static made: Sandbox;
   static has_icon = (material: string) => material === "drill";
   static icon_side = () => 24;
+  static settling_ticks = () => 100;
 
   constructor() {
     Sandbox.made = this;
@@ -37,7 +38,13 @@ export class Sandbox {
   others = vi.fn((): Other[] => []);
   draw = vi.fn();
   draw_icon = vi.fn();
-  reset = vi.fn();
+  generate = vi.fn();
+  /** The ticks a new world has left to settle. */
+  settle = vi.fn((_ticks: number) => 0);
+  load = vi.fn((_world: Uint8Array) => true);
+  save = vi.fn((): Uint8Array | undefined => new TextEncoder().encode("world"));
+  look_at = vi.fn();
+  middle = vi.fn(() => new Int32Array([3, 4]));
   status = vi.fn(() => "at 0, 0");
 }
 

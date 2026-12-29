@@ -64,8 +64,7 @@ pub struct Body {
     /// Ticks it has been still, and where it was when they started.
     still: u8,
     was: (Vector, f32),
-    /// While asleep, the places under it that hold it up, in the world, so that
-    /// they still are after the grid has moved.
+    /// While asleep, the cells under it that hold it up.
     rests_on: Option<Vec<(i32, i32)>>,
     /// How far its furthest cell is from its middle.
     reach: f32,
@@ -280,22 +279,17 @@ fn cells<T: TryInto<i32>>(n: T) -> f32 {
 impl World {
     /// Where the middle of a cell is in the world.
     fn middle(&self, at: usize) -> Vector {
-        let (x, y) = self.world_place(at);
+        let (x, y) = self.xy(at);
         Vector::new(cells(x) + 0.5, cells(y) + 0.5)
     }
 
     /// The cell of the world at a place in the grid.
-    pub(super) fn world_place(&self, at: usize) -> (i32, i32) {
+    pub(super) fn xy(&self, at: usize) -> (i32, i32) {
         let (x, y) = (at % self.width, at / self.width);
         (
-            self.anchor.0 + i32::try_from(x).unwrap_or_default(),
-            self.anchor.1 + i32::try_from(y).unwrap_or_default(),
+            i32::try_from(x).unwrap_or_default(),
+            i32::try_from(y).unwrap_or_default(),
         )
-    }
-
-    /// The place in the grid of a cell of the world.
-    pub(super) fn place_of(&self, x: i32, y: i32) -> Option<usize> {
-        self.cell_at(x - self.anchor.0, y - self.anchor.1)
     }
 
     /// Whether all of a body is over the grid, give or take a cell, as one
@@ -309,31 +303,6 @@ impl World {
         );
         let beyond = self.middle(0) + size;
         least.x >= first.x && least.y >= first.y && most.x < beyond.x && most.y < beyond.y
-    }
-
-    /// Take the bodies out of the grid, to change what it covers.
-    pub fn take_bodies(&mut self) -> Vec<Body> {
-        // What was changed since the last tick has to be seen first.
-        self.wear();
-        let mut bodies = std::mem::take(&mut self.bodies);
-        for body in &mut bodies {
-            for &at in body.stamped.keys() {
-                self.set(at, Empty);
-                self.owned[at] = false;
-            }
-            body.stamped.clear();
-        }
-        bodies
-    }
-
-    /// Put back what `take_bodies` gave, for this grid or another.
-    pub fn put_bodies(&mut self, bodies: Vec<Body>) {
-        self.bodies = bodies;
-        for i in 0..self.bodies.len() {
-            if self.present(&self.bodies[i]) {
-                self.stamp(i);
-            }
-        }
     }
 
     /// Replace the bodies with what `encode_bodies` gave for another copy of
@@ -529,7 +498,7 @@ impl World {
             let lost = body.rests_on.as_ref().is_some_and(|under| {
                 under
                     .iter()
-                    .any(|&(x, y)| self.place_of(x, y).is_some_and(|at| !self.holds(at)))
+                    .any(|&(x, y)| self.cell_at(x, y).is_some_and(|at| !self.holds(at)))
             });
             if lost || fast.iter().any(|&f| self.bodies[f].near(body)) {
                 self.bodies[i].wake();
@@ -540,7 +509,7 @@ impl World {
                     .flat_map(|&at| [-1, 0, 1].map(|dx| self.offset(at, dx, 1)))
                     .flatten()
                     .filter(|at| !body.stamped.contains_key(at) && self.holds(*at))
-                    .map(|at| self.world_place(at))
+                    .map(|at| self.xy(at))
                     .collect();
                 self.bodies[i].rests_on = Some(under);
             }
@@ -769,7 +738,7 @@ impl World {
         let (least, most) = (least - margin, most + margin);
         for y in round(least.y)..=round(most.y) {
             for x in round(least.x)..=round(most.x) {
-                let Some(at) = self.place_of(x, y) else {
+                let Some(at) = self.cell_at(x, y) else {
                     solids.insert((x, y));
                     continue;
                 };
@@ -842,7 +811,7 @@ impl World {
         let (least, most) = body.bounds();
         for y in round(least.y) - 1..=round(most.y) + 1 {
             for x in round(least.x) - 1..=round(most.x) + 1 {
-                let Some(at) = self.place_of(x, y) else {
+                let Some(at) = self.cell_at(x, y) else {
                     continue;
                 };
                 // Which of its cells is over the middle of this one, if any.

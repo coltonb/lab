@@ -200,8 +200,9 @@ test("the menu pauses, shows heat and stats, and resets", () => {
   $("#show-stats").click();
   expect($("#stats").hidden).toBe(false);
   expect($("#stats").textContent).toContain("at 0, 0");
+  sand.generate.mockClear();
   $("#reset").click();
-  expect(sand.reset).toHaveBeenCalled();
+  expect(sand.generate).toHaveBeenCalledOnce();
   expect($<HTMLDialogElement>("#menu").open).toBe(false);
 });
 

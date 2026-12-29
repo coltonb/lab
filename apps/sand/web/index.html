@@ -18,6 +18,10 @@
     <canvas id="canvas" aria-label="The sandbox"></canvas>
     <!-- Where the other players look. -->
     <div id="players"></div>
+    <div id="loading" class="panel" hidden>
+      <label for="progress">Making your world…</label>
+      <progress id="progress" max="1"></progress>
+    </div>
 
     <!-- What is being inspected, beside it. -->
     <div id="bubble" class="panel" role="status" hidden></div>

@@ -7,9 +7,11 @@
 
 mod metrics;
 
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, VecDeque};
 use std::env;
 use std::fs::{self, File};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Result, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -21,7 +23,7 @@ use std::{process, thread};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use metrics::{Metrics, Pouring, Turned};
-use sand_core::map::{SHARED, SHARED_CELLS, shared};
+use sand_core::map::{CELLS, SETTLING, SIZE, generate, settle};
 use sand_core::protocol::{
     CHECKED, MAX_REQUEST, Player, Pour, Request, WORLD, digest, hello, players, push_digest,
     push_pour, snapshot, update,
@@ -110,10 +112,7 @@ impl Drop for Listed {
 fn middle((x, y, width, height): View) -> (u16, u16) {
     let within =
         |from: u16, length: u16, cells: u16| from.saturating_add(length / 2).min(cells - 1);
-    (
-        within(x, width, SHARED_CELLS.0),
-        within(y, height, SHARED_CELLS.1),
-    )
+    (within(x, width, CELLS.0), within(y, height, CELLS.1))
 }
 
 /// The world, and the pours lately made in it for players to repeat.
@@ -181,7 +180,7 @@ impl Game {
     fn check(&mut self) {
         let first = self
             .check
-            .map_or(0, |last| (last.first + CHECKED) % (SHARED.0 * SHARED.1));
+            .map_or(0, |last| (last.first + CHECKED) % (SIZE.0 * SIZE.1));
         self.check = Some(Check {
             tick: self.world.tick(),
             pours: self.all_pours(),
@@ -315,11 +314,12 @@ fn main() -> Result<()> {
     if env::args().nth(1).is_some_and(|arg| arg == "check") {
         return TcpStream::connect(("127.0.0.1", PORT)).map(drop);
     }
-    let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     let metrics = Metrics::new();
     metrics.serve(TcpListener::bind(("0.0.0.0", METRICS_PORT))?)?;
     let file = env::var_os("SAND_WORLD").map(PathBuf::from);
-    let world: Shared = Arc::new(Mutex::new(Game::new(open(file.as_deref())?)));
+    let world: Shared = Arc::new(Mutex::new(Game::new(open(file.as_deref(), new_world)?)));
+    // Only now, as the healthcheck passes as soon as the port is bound.
+    let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     if let Some(file) = file {
         keep(Arc::clone(&world), file, metrics.clone());
     }
@@ -331,16 +331,28 @@ fn main() -> Result<()> {
 /// Where a player is looking: the top left cell, and the size.
 type View = (u16, u16, u16, u16);
 
-/// The world saved in `file`, or a new one if there is no file yet. What is
+/// A world no one has seen, settled. That takes a while, so the healthcheck in
+/// the Dockerfile allows for it.
+fn new_world() -> World {
+    // The standard library's only source of random numbers.
+    let random = RandomState::new().build_hasher().finish();
+    // Any 32 of its bits will do.
+    let [a, b, c, d, ..] = random.to_le_bytes();
+    let mut world = generate(u32::from_le_bytes([a, b, c, d]));
+    settle(&mut world, SETTLING);
+    world
+}
+
+/// The world saved in `file`, or one from `new` if there is no file yet. What is
 /// there is never lost: a file that isn't a saved world is moved aside, and one
 /// that can't be read stops the server, before it saves over it.
-fn open(file: Option<&Path>) -> Result<World> {
+fn open(file: Option<&Path>, new: fn() -> World) -> Result<World> {
     let Some(file) = file else {
-        return Ok(shared());
+        return Ok(new());
     };
     let bytes = match fs::read(file) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(shared()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(new()),
         Err(error) => {
             let message = format!("could not read {}: {error}", file.display());
             return Err(std::io::Error::new(error.kind(), message));
@@ -355,7 +367,7 @@ fn open(file: Option<&Path>) -> Result<World> {
         file.display(),
         aside.display()
     );
-    Ok(shared())
+    Ok(new())
 }
 
 /// Move `file` to a new name beside it, one not used before.
@@ -740,7 +752,7 @@ mod tests {
     use tungstenite::client::IntoClientRequest;
     use tungstenite::{Message, WebSocket};
 
-    use sand_core::map::shared;
+    use sand_core::map::generate;
 
     use super::metrics::{Metrics, Pouring};
     use super::{Game, PAINTS, Sent, TICK, WORLD_EVERY, allowed, cost, lock, open, serve, write};
@@ -753,7 +765,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let origin = origin.map(String::from);
-        let world = Arc::new(Mutex::new(Game::new(shared())));
+        let world = Arc::new(Mutex::new(Game::new(generate(0))));
         thread::spawn(move || serve(&listener, origin.as_deref(), &world, &metrics));
         address
     }
@@ -887,14 +899,14 @@ mod tests {
         GzDecoder::new(&message[1..])
             .read_to_end(&mut bytes)
             .unwrap();
-        let mut world = shared();
+        let mut world = generate(0);
         load_snapshot(&mut world, &bytes).unwrap();
         world
     }
 
     #[test]
     fn the_world_is_sent_once_and_then_what_happens() {
-        let game = Arc::new(Mutex::new(Game::new(shared())));
+        let game = Arc::new(Mutex::new(Game::new(generate(0))));
         lock(&game).pour((100, 100), (100, 100), 3, Material::Wall);
         let mut sent = Sent::default();
         let first = sent.message(&game).unwrap().unwrap();
@@ -928,7 +940,7 @@ mod tests {
 
     #[test]
     fn pours_only_in_view_and_while_calm() {
-        let mut game = Game::new(shared());
+        let mut game = Game::new(generate(0));
         let view = Some((100, 100, 200, 240));
         assert!(allowed(&game, view, 100, 339, Material::Sand).is_ok());
         assert_eq!(
@@ -952,11 +964,11 @@ mod tests {
     #[test]
     fn the_world_outlives_the_server() {
         let file = std::env::temp_dir().join(format!("sand-{}", std::process::id()));
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 3, Material::Wall);
         let world = Arc::new(Mutex::new(Game::new(world)));
         write(&world, &mut Frozen::default(), &file).unwrap();
-        let back = open(Some(&file)).unwrap();
+        let back = open(Some(&file), || generate(0)).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert!(back.exact(3, 3).any(|c| c.code == Material::Wall as u8));
     }
@@ -967,13 +979,13 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("world-1");
         std::fs::write(&file, b"another format").unwrap();
-        open(Some(&file)).unwrap();
+        open(Some(&file), || generate(0)).unwrap();
         assert!(!file.exists());
         let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
         assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"another format");
         // No file at all is a new world, and one that can't be read is an error.
-        assert!(open(Some(&file)).is_ok());
-        assert!(open(Some(&dir)).is_err());
+        assert!(open(Some(&file), || generate(0)).is_ok());
+        assert!(open(Some(&dir), || generate(0)).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

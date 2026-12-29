@@ -30,13 +30,7 @@ impl Inspected {
     }
 
     /// Read it again. Nothing once none of it is left, or it is off the grid.
-    pub fn read(
-        &mut self,
-        world: &World,
-        endless: bool,
-        corner: (i32, i32),
-        size: (u16, u16),
-    ) -> Option<Group> {
+    pub fn read(&mut self, world: &World, corner: (i32, i32), size: (u16, u16)) -> Option<Group> {
         let still = |&at: &(i32, i32)| world.looked_at(at) == Some(self.material);
         // What it was found at may be gone, as ore is mined or sand flows on.
         if !still(&self.at) {
@@ -48,7 +42,7 @@ impl Inspected {
             corner.0 + i32::from(size.0) + MARGIN,
             corner.1 + i32::from(size.1) + MARGIN,
         ];
-        let group = world.inspect(self.at, area, endless)?;
+        let group = world.inspect(self.at, area)?;
         self.cells.clone_from(&group.cells);
         Some(group)
     }
@@ -108,6 +102,9 @@ pub fn title(material: Material) -> &'static str {
         Material::IronOre => "Iron ore",
         Material::CopperOre => "Copper ore",
         Material::Coal => "Coal",
+        Material::Obsidian => "Obsidian",
+        Material::DiamondDeposit => "Diamond deposit",
+        Material::Diamond => "Diamond",
         Material::Pipe => "Pipe",
         Material::Intake => "Intake",
         Material::Outlet => "Outlet",

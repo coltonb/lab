@@ -33,22 +33,22 @@ impl World {
     /// What there is to see at a cell of the world, if it is on the grid.
     #[must_use]
     pub fn looked_at(&self, at: (i32, i32)) -> Option<Material> {
-        self.place_of(at.0, at.1).map(|at| self.looked(at))
+        self.cell_at(at.0, at.1).map(|at| self.looked(at))
     }
 
     /// What is at a cell of the world, if it is on the grid. A group is looked
     /// for no further than `area`: left, top, right and bottom in the world, the
-    /// last two excluded. `endless` says that the world goes on past the grid.
+    /// last two excluded.
     #[must_use]
-    pub fn inspect(&self, at: (i32, i32), area: [i32; 4], endless: bool) -> Option<Group> {
-        let start = self.place_of(at.0, at.1)?;
+    pub fn inspect(&self, at: (i32, i32), area: [i32; 4]) -> Option<Group> {
+        let start = self.cell_at(at.0, at.1)?;
         let material = self.looked(start);
         let (places, open) = if let Some(places) = self.drill_at(start) {
             (places, false)
         } else if material == Material::Empty {
             (Vec::new(), false)
         } else {
-            self.fill_from(start, area, endless)
+            self.fill_from(start, area)
         };
         let total: f32 = places.iter().map(|&at| self.heat[at]).sum();
         #[expect(clippy::cast_precision_loss)]
@@ -63,7 +63,7 @@ impl World {
                 .map(|&at| u32::from(self.cells[at].life))
                 .sum()
         });
-        let cells = places.into_iter().map(|at| self.world_place(at)).collect();
+        let cells = places.into_iter().map(|at| self.xy(at)).collect();
         Some(Group {
             material,
             cells,
@@ -75,16 +75,15 @@ impl World {
 
     /// The places joined to `start` that look the same, and whether some carry on
     /// outside the area.
-    fn fill_from(&self, start: usize, area: [i32; 4], endless: bool) -> (Vec<usize>, bool) {
+    fn fill_from(&self, start: usize, area: [i32; 4]) -> (Vec<usize>, bool) {
         let material = self.looked(start);
-        let span = |from: i32, to: i32, anchor: i32, size: usize| {
+        let span = |from: i32, to: i32, size: usize| {
             let size = i32::try_from(size).unwrap_or_default();
-            let at =
-                |edge: i32| usize::try_from((edge - anchor).clamp(0, size)).unwrap_or_default();
+            let at = |edge: i32| usize::try_from(edge.clamp(0, size)).unwrap_or_default();
             at(from)..at(to)
         };
-        let across = span(area[0], area[2], self.anchor.0, self.width);
-        let down = span(area[1], area[3], self.anchor.1, self.height);
+        let across = span(area[0], area[2], self.width);
+        let down = span(area[1], area[3], self.height);
         let mut seen = vec![false; self.cells.len()];
         let mut found = vec![start];
         seen[start] = true;
@@ -101,7 +100,6 @@ impl World {
             ];
             for other in beside {
                 let Some(other) = other else {
-                    open |= endless;
                     continue;
                 };
                 if seen[other] || self.looked(other) != material {
@@ -128,7 +126,7 @@ mod tests {
     fn fill(world: &mut World, from: (i32, i32), to: (i32, i32), material: Material) {
         for y in from.1..to.1 {
             for x in from.0..to.0 {
-                let at = world.place_of(x, y).unwrap();
+                let at = world.cell_at(x, y).unwrap();
                 world.set(at, material);
             }
         }
@@ -140,7 +138,7 @@ mod tests {
         fill(&mut world, (10, 10), (14, 13), Material::IronDeposit);
         // Apart from it, and touching it only at a corner.
         fill(&mut world, (14, 13), (16, 15), Material::IronDeposit);
-        let vein = world.inspect((10, 10), ALL, true).unwrap();
+        let vein = world.inspect((10, 10), ALL).unwrap();
         assert_eq!(vein.cells.len(), 12);
         let ore = vein.ore.unwrap();
         assert!((120..=600).contains(&ore), "{ore}");
@@ -151,9 +149,9 @@ mod tests {
     fn a_group_that_carries_on_says_so() {
         let mut world = World::new(64, 64);
         fill(&mut world, (0, 30), (64, 32), Material::Stone);
-        assert!(world.inspect((5, 30), ALL, true).unwrap().open);
-        assert!(!world.inspect((5, 30), ALL, false).unwrap().open);
-        let near = world.inspect((5, 30), [0, 0, 20, 64], false).unwrap();
+        // The edge of the world is where it ends.
+        assert!(!world.inspect((5, 30), ALL).unwrap().open);
+        let near = world.inspect((5, 30), [0, 0, 20, 64]).unwrap();
         assert!(near.open);
         assert_eq!(near.cells.len(), 40);
     }
@@ -161,9 +159,9 @@ mod tests {
     #[test]
     fn open_air_is_not_a_group() {
         let world = World::new(64, 64);
-        let air = world.inspect((5, 5), ALL, true).unwrap();
+        let air = world.inspect((5, 5), ALL).unwrap();
         assert_eq!(air.cells, []);
-        assert!(world.inspect((64, 5), ALL, true).is_none());
+        assert!(world.inspect((64, 5), ALL).is_none());
     }
 
     #[test]
@@ -171,7 +169,7 @@ mod tests {
         let mut world = World::new(64, 64);
         world.build((30, 30), (30, 30), Material::Drill);
         let [left, top, ..] = World::drill_area(Material::Drill, (30, 30)).unwrap();
-        let drill = world.inspect((left, top), ALL, true).unwrap();
+        let drill = world.inspect((left, top), ALL).unwrap();
         // Both walls of its pan, which only touch lower down.
         assert!(drill.cells.contains(&(left, top)));
         assert!(drill.cells.contains(&(left + 20, top)));

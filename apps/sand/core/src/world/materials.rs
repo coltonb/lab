@@ -611,7 +611,8 @@ const TABLE: [Properties; COUNT] = [
         name: None,
         kind: Kind::Solid,
         density: 7,
-        conducts: 0.3,
+        // No heat crosses it, or it would boil water from behind for ever.
+        conducts: 0.0,
         starts_at: ROOM,
         colour: [46, 24, 68],
         motion: UNMOVING,

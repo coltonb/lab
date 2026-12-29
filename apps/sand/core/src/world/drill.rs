@@ -319,20 +319,37 @@ impl World {
         };
         let free = |&at: &usize| {
             let cell = self.cells[at];
-            !self.owned[at] && cell.within == Within::Nothing && cell.material.kind() != Form::Solid
+            !self.owned[at] && cell.within == Within::Nothing && cell.stands().kind() != Form::Solid
         };
         if !solid.iter().chain(&pan).all(free) {
             return;
         }
-        for at in pan {
-            self.fill(at, Empty);
-        }
+        // What is loose stays: in the pan, or over the drill's own parts.
         for (at, (x, y)) in solid.into_iter().zip(mark.shape()) {
-            self.fill(at, material);
             self.cells[at].within = Within::Nothing;
-            self.cells[at].life = mark.part(x, y);
+            if self.cells[at].material == Empty {
+                self.fill(at, material);
+                self.cells[at].life = mark.part(x, y);
+            } else {
+                self.cells[at].under = Some(material);
+                self.wake(at);
+            }
         }
         self.rigs.push(rig);
+    }
+
+    /// What `life` says of the part of a drill at a place, if a `mark` is there.
+    pub(super) fn drill_part(&self, mark: Material, at: usize) -> Option<u8> {
+        let shape = Mark::of(mark)?;
+        self.rigs
+            .iter()
+            .filter(|rig| rig.mark == mark)
+            .find_map(|rig| {
+                let mut parts = rig.cells(shape).zip(shape.shape());
+                parts.find_map(|((x, y), (dx, dy))| {
+                    (self.cell_at(x, y) == Some(at)).then(|| shape.part(dx, dy))
+                })
+            })
     }
 
     fn fill(&mut self, at: usize, material: Material) {
@@ -361,14 +378,17 @@ impl World {
         let whole = rig
             .cells(mark)
             .filter_map(|(x, y)| self.cell_at(x, y))
-            .all(|at| self.cells[at].material == rig.mark);
+            .all(|at| self.cells[at].stands() == rig.mark);
         if !whole {
             let places: Vec<usize> = rig
                 .cells(mark)
                 .filter_map(|(x, y)| self.cell_at(x, y))
                 .collect();
             for at in places {
-                if self.cells[at].material == rig.mark {
+                if self.cells[at].under == Some(rig.mark) {
+                    self.cells[at].under = None;
+                    self.wake(at);
+                } else if self.cells[at].material == rig.mark {
                     self.fill(at, Empty);
                 }
             }
@@ -586,7 +606,9 @@ mod tests {
         world.build((5, 5), (5, 5), Material::Wall);
         world.build((2 * BLOCK, 5), (2 * BLOCK, 5), Material::Wall);
         assert_eq!(world.cells[stone].material, Material::Stone);
-        assert_eq!(count(&world, Material::Wall), 25);
+        // The water stays where it is, in the second wall.
+        assert_eq!(count(&world, Material::Wall), 24);
+        assert_eq!(world.cells[water].material, Material::Water);
         world.build((5, 5), (5, 5), Material::Drill);
         assert!(world.rigs.is_empty());
         world.build((60, 60), (60, 60), Material::Lift);

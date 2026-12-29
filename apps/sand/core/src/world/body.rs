@@ -829,7 +829,7 @@ impl World {
                 let Some(&n) = places.get(&body.key(local)) else {
                     continue;
                 };
-                let taken = self.cells[at].material.kind() == Form::Solid
+                let taken = self.cells[at].stands().kind() == Form::Solid
                     && !body.stamped.contains_key(&at);
                 if !taken {
                     next.insert(at, n);
@@ -855,6 +855,8 @@ impl World {
             self.heat[at] = ROOM;
             self.owned[at] = false;
         }
+        // A machine that was waiting under one has filled it in.
+        left.retain(|&at| self.cells[at].material == Empty);
         let wanted: BTreeSet<usize> = next.keys().copied().collect();
         next.retain(|&at, _| {
             if old.contains_key(&at) || self.cells[at].material == Empty {

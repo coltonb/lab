@@ -186,7 +186,8 @@ void main() {
         base = drills[(material == DRILL ? 0 : 4) + int(part)];
     } else if (material != 0u) {
         // Ore shows in flecks of the stone it is in.
-        if (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT && here.g % 5u < 2u) {
+        bool deposit = (material >= FIRST_DEPOSIT && material <= LAST_DEPOSIT) || material == LAST_GLOWING;
+        if (deposit && here.g % 5u < 2u) {
             base = palette[STONE];
         }
         base += (float(here.g % 25u) - 12.0) / 255.0;
@@ -208,17 +209,19 @@ void main() {
     if (grid && edge) {
         base += 0.05;
     }
-    // Light from the fire and lava around, the nearer the brighter.
+    // Light from the fire, lava, melts and burning coal around, the nearer the brighter.
     float light = 0.0;
     for (int dy = -6; dy <= 6; dy += 2) {
         for (int dx = -6; dx <= 6; dx += 2) {
             uint other = cell(at + ivec2(dx, dy)).r & 63u;
-            if (other == FIRE || other == LAVA) {
+            if (other == FIRE || other == LAVA || (other >= FIRST_GLOWING && other <= LAST_GLOWING)) {
                 light += 1.0 / (6.0 + float(dx * dx + dy * dy));
             }
         }
     }
-    vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6);
+    // Less on a melt, or they would all look like lava.
+    float share = material >= FIRST_GLOWING && material < FIRST_GLOWING + 4u ? 0.2 : 1.0;
+    vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6) * share;
     if (all(greaterThanEqual(at, plan.xy)) && all(lessThan(at, plan.zw))) {
         // A ghost of what would be built, or the colour of taking down.
         lit = tile(planned) >= 0

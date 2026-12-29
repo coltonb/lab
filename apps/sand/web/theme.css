@@ -98,11 +98,7 @@
   --colour: rgb(55 90 85);
 }
 
-:is([data-pick="belt-left"], [data-material="belt-left"]) {
-  --colour: rgb(180 130 50);
-}
-
-:is([data-pick="belt-right"], [data-material="belt-right"]) {
+:is([data-pick="belt"], [data-material="belt"]) {
   --colour: rgb(175 85 140);
 }
 

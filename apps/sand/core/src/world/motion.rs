@@ -3,7 +3,7 @@
 //! any falling-sand game. A belt moves what is on it in a step of its own. All in
 //! whole numbers, so that every copy of a world gets the same.
 
-use super::Material::{BeltLeft, BeltRight, Lava};
+use super::Material::{BeltLeft, BeltRight};
 use super::{CHUNK, HOPPER_LEFT, HOPPER_RIGHT, Kind, LIFTED, Material, World};
 
 /// Speeds are in these parts of a cell a tick. A cell moves the whole cells of
@@ -135,7 +135,7 @@ impl World {
             On::Lift => self.launch(at, None),
             On::Hopper(way) => self.launch(at, Some(way)),
             // Lava is too thick to fall fast, unless it is thrown.
-            On::Air if (vx, vy) == (0, 0) => (0, if material == Lava { 0 } else { CELL }),
+            On::Air if (vx, vy) == (0, 0) => (0, if material.is_thick() { 0 } else { CELL }),
             // What is settled on a belt is for `convey` to move.
             On::Belt if vy == 0 => return,
             On::Air | On::Belt => (vx, fallen),
@@ -374,7 +374,7 @@ impl World {
             let Some(to) = ahead else {
                 continue;
             };
-            if onto.is_none() && cell.material != Lava {
+            if onto.is_none() && !cell.material.is_thick() {
                 let speed = if way < 0 { -CELL } else { CELL };
                 self.cells[at].velocity = (speed, 0);
             }

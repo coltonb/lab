@@ -245,7 +245,7 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<(), JsError> {
-        let material = named(material)?;
+        let material = plan::way((x, y), (to_x, to_y), named(material)?);
         let to = plan::end((x, y), (to_x, to_y), material);
         let corner = self.place().corner();
         let area = match World::drill_area(material, (to.0 + corner.0, to.1 + corner.1)) {
@@ -315,7 +315,7 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
-        let material = named(material)?;
+        let material = plan::way((x, y), (to_x, to_y), named(material)?);
         let to = plan::end((x, y), (to_x, to_y), material);
         let place = self.place_mut();
         let message = place.build((x, y), to, material);

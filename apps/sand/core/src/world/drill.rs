@@ -3,9 +3,9 @@
 //! a time, for lifts to take away.
 
 use super::Material::{
-    self, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond, DiamondDeposit, Drill, DrillMk2,
-    Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian, Plant, Powder, Rubble, Sand, Shards,
-    Stone, Wood,
+    self, BurningCoal, BurningCoalDeposit, Coal, CoalDeposit, CopperDeposit, CopperOre, Diamond,
+    DiamondDeposit, Drill, DrillMk2, Empty, Glass, Ice, IronDeposit, IronOre, Metal, Obsidian,
+    Plant, Powder, Rubble, Sand, Shards, Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
 use crate::wire::take;
@@ -233,6 +233,8 @@ fn cut(material: Material, pace: u8) -> Option<(Material, u8)> {
         CopperDeposit => Some((CopperOre, pace * 2)),
         CoalDeposit => Some((Coal, pace * 2)),
         DiamondDeposit => Some((Diamond, pace * 4)),
+        BurningCoal => Some((BurningCoal, pace)),
+        BurningCoalDeposit => Some((BurningCoal, pace * 2)),
         Obsidian => Some((Rubble, pace * 4)),
         _ => None,
     }
@@ -413,6 +415,10 @@ impl World {
             .string()
             .map(|x| self.cell_at(left + x, y))
             .collect::<Option<_>>()?;
+        // The string would take the place of a melt, and its ore with it.
+        if below.iter().any(|&at| self.cells[at].material.is_molten()) {
+            return None;
+        }
         for &at in &below {
             let material = self.cells[at].material;
             // Liquids and gases are no more than in the way of the string.

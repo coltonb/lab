@@ -75,14 +75,25 @@ pub enum Material {
     /// A diamond in baked rock, which stone now and then holds as it bakes.
     DiamondDeposit = 44,
     Diamond = 45,
+    /// Iron ore or deposit too hot to stay solid. Its `life` is the ore it holds.
+    MoltenIron = 46,
+    MoltenCopper = 47,
+    /// `Metal`, melted.
+    MoltenMetal = 48,
+    MoltenGlass = 49,
+    /// `Coal` alight.
+    BurningCoal = 50,
+    /// A `CoalDeposit` alight, which burns a unit of what it holds at a time.
+    BurningCoalDeposit = 51,
 }
 
 use Material::{
-    Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
-    DeconstructLogistics, DeconstructPipes, Diamond, DiamondDeposit, Drain, Drill, DrillMk2, Empty,
-    Fire, Glass, Heater, HopperLeft, HopperRight, Ice, Intake, IronDeposit, IronOre, Lava, Lift,
-    Metal, Obsidian, Oil, Outlet, Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke,
-    Steam, Stone, Wall, Water, WaterSpout, Wood,
+    Acid, BeltLeft, BeltRight, BurningCoal, BurningCoalDeposit, Coal, CoalDeposit, Cooler,
+    CopperDeposit, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes, Diamond,
+    DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight,
+    Ice, Intake, IronDeposit, IronOre, Lava, Lift, Metal, MoltenCopper, MoltenGlass, MoltenIron,
+    MoltenMetal, Obsidian, Oil, Outlet, Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards,
+    Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -110,8 +121,16 @@ struct Properties {
     motion: Motion,
 }
 
+/// Thick: thrown less far, and it stays where it lands.
+const THICK: Motion = Motion {
+    throw: 14,
+    scatter: 0,
+    bounce: 0,
+    friction: 16,
+};
+
 /// How many materials there are.
-const COUNT: usize = 46;
+const COUNT: usize = 52;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -283,13 +302,7 @@ const TABLE: [Properties; COUNT] = [
         conducts: 0.5,
         starts_at: 1400.0,
         colour: [250, 100, 20],
-        // Thick: thrown less far, and it stays where it lands.
-        motion: Motion {
-            throw: 14,
-            scatter: 0,
-            bounce: 0,
-            friction: 16,
-        },
+        motion: THICK,
     },
     Properties {
         material: Fire,
@@ -644,6 +657,71 @@ const TABLE: [Properties; COUNT] = [
             friction: 3,
         },
     },
+    Properties {
+        material: MoltenIron,
+        name: None,
+        kind: Kind::Liquid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: 1100.0,
+        colour: [235, 85, 95],
+        motion: THICK,
+    },
+    Properties {
+        material: MoltenCopper,
+        name: None,
+        kind: Kind::Liquid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: 1100.0,
+        colour: [75, 205, 150],
+        motion: THICK,
+    },
+    Properties {
+        material: MoltenMetal,
+        name: None,
+        kind: Kind::Liquid,
+        density: 7,
+        conducts: 0.5,
+        starts_at: 1100.0,
+        colour: [215, 205, 200],
+        motion: THICK,
+    },
+    Properties {
+        material: MoltenGlass,
+        name: None,
+        kind: Kind::Liquid,
+        density: 5,
+        conducts: 0.5,
+        starts_at: 1100.0,
+        colour: [255, 232, 165],
+        motion: THICK,
+    },
+    Properties {
+        material: BurningCoal,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: 800.0,
+        colour: [205, 85, 35],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
+    Properties {
+        material: BurningCoalDeposit,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        conducts: 0.3,
+        starts_at: 800.0,
+        colour: [160, 60, 30],
+        motion: UNMOVING,
+    },
 ];
 
 impl Material {
@@ -733,8 +811,23 @@ impl Material {
     pub(super) fn is_deposit(self) -> bool {
         matches!(
             self,
-            IronDeposit | CopperDeposit | CoalDeposit | DiamondDeposit
+            IronDeposit | CopperDeposit | CoalDeposit | BurningCoalDeposit | DiamondDeposit
         )
+    }
+
+    /// Melted, to freeze back once it has cooled.
+    pub(super) fn is_molten(self) -> bool {
+        matches!(self, MoltenIron | MoltenCopper | MoltenMetal | MoltenGlass)
+    }
+
+    /// Flows as slowly as lava.
+    pub(super) fn is_thick(self) -> bool {
+        self == Lava || self.is_molten()
+    }
+
+    /// Whether its `life` is how much ore it is.
+    pub(super) fn holds_ore(self) -> bool {
+        self.is_deposit() || matches!(self, MoltenIron | MoltenCopper)
     }
 
     pub(super) fn is_machine(self) -> bool {

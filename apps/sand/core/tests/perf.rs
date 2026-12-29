@@ -76,12 +76,12 @@ fn limits(scene: Scene) -> Cost {
         },
         Scene::Glass => Cost {
             peak_awake: 84,
-            awake: 8900,
+            awake: 11_700,
             heated: 0,
-            cells: 1_780_000,
-            moving: 21_200,
+            cells: 2_500_000,
+            moving: 30_500,
             left_awake: 0,
-            awake_for: 640,
+            awake_for: 760,
         },
     }
 }

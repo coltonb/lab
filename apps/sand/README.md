@@ -13,7 +13,7 @@ it is TypeScript:
   nothing that stands still, apart from pipework. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
   the screen on. A brush that moves pours along the line it took since the last
-  tick. Lava stays hot for good, bakes a rim of the stone beside it into obsidian, which nothing melts, no heat crosses and which may hold a diamond, and sets to stone where water touches it. A heater and a cooler hold their temperatures, a drain swallows what
+  tick. Lava stays hot for good, bakes a rim of the stone beside it into obsidian, which nothing melts, no heat crosses and which may hold a diamond, and sets to stone where water touches it. Iron and copper ore and their deposits, metal and glass melt when hot enough, flow thickly, and freeze back into what they were once cool or wet, a cell for a cell with the ore it held, as [`world/melt.rs`](core/src/world/melt.rs) says. Coal with air beside it burns up into smoke. A heater and a cooler hold their temperatures, a drain swallows what
   moves next to it, and a spout pours water or sand from below itself for as long
   as there is room. Powder that goes off throws the loose cells around it.
 - [`core/src/world/motion.rs`](core/src/world/motion.rs) moves loose cells.

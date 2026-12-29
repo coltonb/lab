@@ -57,7 +57,7 @@ impl World {
         } else {
             total / places.len() as f32
         };
-        let ore = material.is_deposit().then(|| {
+        let ore = material.holds_ore().then(|| {
             places
                 .iter()
                 .map(|&at| u32::from(self.cells[at].life))

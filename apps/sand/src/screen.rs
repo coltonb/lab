@@ -27,7 +27,8 @@ fn fragment() -> String {
          #define DRILL_MK2 {}u\n#define PIPE {}u\n#define INTAKE {}u\n#define OUTLET {}u\n\
          #define WATER {}u\n#define OIL {}u\n#define ACID {}u\n#define SMOKE {}u\n\
          #define STEAM {}u\n#define OVERLAY {}u\n\
-         #define STRING {STRING}u\n#define BLOCK {BLOCK}\n{}",
+         #define STRING {STRING}u\n#define BLOCK {BLOCK}\n\
+         #define FIRST_GLOWING {}u\n#define LAST_GLOWING {}u\n{}",
         Material::ALL.len(),
         Material::Lava as u8,
         Material::Fire as u8,
@@ -48,6 +49,8 @@ fn fragment() -> String {
         Material::Smoke as u8,
         Material::Steam as u8,
         overlay::CODE,
+        Material::MoltenIron as u8,
+        Material::BurningCoalDeposit as u8,
         include_str!("draw.glsl").replace("//TILE\n", &tile()),
     )
 }

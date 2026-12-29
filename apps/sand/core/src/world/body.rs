@@ -26,7 +26,7 @@ const GRAVITY: f32 = 225.0;
 /// The fastest a body goes, so that none passes through a wall.
 const FASTEST: f32 = 180.0;
 /// A change of speed this sudden, in cells a second, breaks glass.
-const BREAKS: f32 = 85.0;
+const BREAKS: f32 = 55.0;
 /// Smaller than this, in cells, a piece crumbles.
 const CRUMBLES: usize = 6;
 /// A body that for `SETTLES` ticks stays within this many cells, and radians,
@@ -44,7 +44,7 @@ const YIELDS: f32 = 30.0;
 /// How much grains ahead of a body slow it.
 const PLOUGHING: f32 = 14.0;
 /// A body crushes under this many times its own size, of glass and grains.
-const BEARS: usize = 6;
+const BEARS: usize = 3;
 /// How often, in ticks, bodies are weighed, and the most that are crushed then,
 /// so that a pile gives way bit by bit.
 const WEIGHS: u32 = 20;
@@ -514,6 +514,16 @@ impl World {
                 self.bodies[i].rests_on = Some(under);
             }
         }
+    }
+
+    /// Each place that shows the same cell of a body as `at` does.
+    pub(super) fn same_cell(&self, at: usize) -> Vec<usize> {
+        let same = self.bodies.iter().find_map(|body| {
+            let &n = body.stamped.get(&at)?;
+            let places = body.stamped.iter().filter(|&(_, &i)| i == n);
+            Some(places.map(|(&place, _)| place).collect())
+        });
+        same.unwrap_or_else(|| vec![at])
     }
 
     /// Take from each body what has gone from the grid, as to acid or erasing,

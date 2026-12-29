@@ -24,6 +24,16 @@ const online = test.extend<{ server: void }>({
   ],
 });
 
+/**
+ * Keep a finger down until it has surely poured. It pours only as frames are
+ * drawn, which a busy machine may not do for a while, and each pour of a loose
+ * material fills only some of the brush's cells, so wait for several frames.
+ */
+const hold = (page: Page) =>
+  page.evaluate(async () => {
+    for (let frame = 0; frame < 8; frame++) await new Promise(requestAnimationFrame);
+  });
+
 test("the tools and menus work offline", async ({ open, shot }) => {
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
@@ -230,7 +240,7 @@ online("the shared world shows what others do, and resyncs", async ({ open, shot
   assert.ok(size);
   await phone.mouse.move(size.width / 2, size.height / 2 - 100);
   await phone.mouse.down();
-  await wait(500);
+  await hold(phone);
   await phone.mouse.up();
   await wait(500);
   await shot(phone, "phone-online");
@@ -352,7 +362,7 @@ async function dropGlass(phone: Page) {
   await phone.mouse.move(80, 180);
   await phone.mouse.down();
   await phone.mouse.move(310, 200, { steps: 10 });
-  await wait(100);
+  await hold(phone);
   await phone.mouse.up();
   await wait(500);
 }
@@ -464,10 +474,9 @@ test("inspecting shows how cold or hot it is", async ({ open, shot }) => {
     await picker.click();
     if (!(await phone.locator("#picker").isVisible())) await picker.click();
     await phone.locator(`[data-pick=${material}]`).click();
-    // Held long enough for a tick to pour it.
     await phone.mouse.move(x, 300);
     await phone.mouse.down();
-    await wait(200);
+    await hold(phone);
     await phone.mouse.up();
     await phone.locator("#inspect").click();
     await phone.mouse.click(x, 300);

@@ -1,6 +1,6 @@
 //! The server moves rigid bodies on ARM, and pages run the same world on whatever
 //! they run on, so both have to come to the same to the last bit. This runs on
-//! x86 in `just apps/sand/perf/test` and on ARM as the server's image is built.
+//! x86 in `moon run sand-perf:test` and on ARM as the server's image is built.
 
 use sand_core::map::shared;
 use sand_core::protocol::{CHECKED, digest};

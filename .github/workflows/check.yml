@@ -1,7 +1,7 @@
 name: check
 
 # What `just check` covers, split into jobs that run side by side. Add new checks
-# to a justfile rather than here. No secrets: this runs on pull requests.
+# to the justfile or a moon.yml rather than here. No secrets: this runs on pull requests.
 on:
   workflow_call:
 
@@ -14,23 +14,6 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  modules:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      modules: ${{ steps.list.outputs.modules }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-tools
-      - id: list
-        run: |
-          modules=$(just modules)
-          echo "modules=$(jq -Rnc '[inputs]' <<<"$modules")" >> "$GITHUB_OUTPUT"
-        env:
-          AQUA_GITHUB_TOKEN: ${{ github.token }}
-
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -47,24 +30,71 @@ jobs:
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
 
+  # Lists the tests to run, browser tests included, so that no job starts without
+  # one: those that a pull request affects, and all of them on main.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # moon compares a pull request with its base, so needs the history. It
+          # reads few old files, which git fetches as it goes.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/setup-tools
+      - id: plan
+        env:
+          AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        # For pipefail, so that a query that fails can't pass as an empty list.
+        shell: bash
+        run: |
+          # Without the history, moon only warns, and finds nothing affected.
+          [ "$(git rev-parse --is-shallow-repository)" = false ]
+          # moon waits for a list of files on an open stdin. A task's SHARDS is
+          # how many jobs to split it between.
+          tests=$(moon query tasks 'task=[test,ui]' ${AFFECTED:+"$AFFECTED"} </dev/null |
+            jq -c '[.tasks[][] | .target as $target | (.env.SHARDS // "1" | tonumber) as $shards |
+              range($shards) | {target: $target, shard: "\(. + 1)/\($shards)"}]')
+          echo "$tests"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+
   test:
-    needs: modules
+    needs: plan
+    # GitHub fails a matrix with nothing in it.
+    if: needs.plan.outputs.tests != '[]'
+    name: test (${{ matrix.target }} ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.modules.outputs.modules) }}
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # moon ci needs the history as well, even when forced.
+          fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:
-          name: ${{ matrix.module }}
-          rust: ${{ startsWith(matrix.module, 'apps/sand') }}
-      - run: just "$MODULE/test"
+          name: ${{ matrix.target }}
+          rust: ${{ startsWith(matrix.target, 'sand') }}
+      # Forced, as the plan has already picked what is affected.
+      - run: moon ci --force "$TARGET"
         env:
-          MODULE: ${{ matrix.module }}
+          TARGET: ${{ matrix.target }}
+          SHARD: ${{ matrix.shard }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
+      - if: always() && endsWith(matrix.target, ':ui')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ strategy.job-index }}
+          path: apps/*/screenshots
+          overwrite: true

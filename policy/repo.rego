@@ -145,7 +145,7 @@ deny contains msg if {
 }
 
 # The jobs that pull requests wait for. Their time limit keeps CI quick.
-checks := {".github/workflows/check.yml", ".github/workflows/ci.yml", ".github/workflows/ui.yml"}
+checks := {".github/workflows/check.yml", ".github/workflows/ci.yml"}
 
 deny contains msg if {
 	some document in input

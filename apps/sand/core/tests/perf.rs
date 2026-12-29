@@ -1,5 +1,5 @@
 //! Limits on the work that busy scenes take, in counts that are the same on
-//! every machine. Run with `just apps/sand/perf/test`, which builds for speed.
+//! every machine. Run with `moon run sand-perf:test`, which builds for speed.
 
 mod scenes;
 

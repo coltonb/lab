@@ -1,0 +1,12 @@
+tasks:
+  test:
+    script: >-
+      terraform init -backend=false -input=false -lockfile=readonly &&
+      terraform validate
+    inputs:
+      - "!/apps/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/tools/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

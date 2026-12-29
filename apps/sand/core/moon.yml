@@ -1,0 +1,22 @@
+# The Rust tests of every sand crate. A module of its own, so that CI gives them
+# a job of their own, within the time each job has.
+# Also picks CI's build of the server's image. The crate's tests read two of
+# the page's files.
+id: sand-core
+
+tasks:
+  test:
+    command: cargo test --quiet --locked --package sand --package sand-core --package sand-server
+    inputs:
+      - "!/apps/adonis/**/*"
+      - "!/apps/github-pages/**/*"
+      - "!/apps/sand/test/**/*"
+      - "!/apps/sand/web/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/terraform/**/*"
+      - "!/tools/**/*"
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json
+      - /apps/sand/web/index.html
+      - /apps/sand/web/theme.css

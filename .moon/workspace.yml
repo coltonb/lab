@@ -1,0 +1,16 @@
+# A module is a directory with a moon.yml. moon runs its tasks, and in CI picks
+# those that a change can affect.
+projects:
+  globs:
+    - "*/moon.yml"
+    - apps/**/moon.yml
+  # A glob skips hidden folders.
+  sources:
+    root: .
+    github: .github
+
+vcs:
+  defaultBranch: main
+
+# It would report usage, and ask for newer releases.
+telemetry: false

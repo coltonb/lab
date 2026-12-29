@@ -1,0 +1,51 @@
+# What can't affect the tests, the browser ones included.
+fileGroups:
+  skips:
+    - "!/apps/adonis/**/*"
+    - "!/apps/github-pages/**/*"
+    - "!/deploy/**/*"
+    - "!/terraform/**/*"
+    - /deploy/agent/aqua.yaml
+    - /deploy/agent/aqua-checksums.json
+
+tasks:
+  test:
+    # The server's image has to start from the toolchain's version of Rust, and
+    # the page calls init() with no path, so sand.js needs its default one.
+    script: >-
+      grep -q "^FROM rust:$(sed -n 's/^channel = "\(.*\)"$/\1/p' ../../rust-toolchain.toml)-alpine@" server/Dockerfile &&
+      pnpm run check &&
+      pnpm test &&
+      grep -q sand_bg.wasm dist/sand.js
+    deps: [root:deps, ~:build]
+    options:
+      runDepsInParallel: false
+    inputs: ["@group(skips)"]
+  # Put the site in dist/. Needs `pnpm install`. wasm-pack fetches the
+  # wasm-bindgen that matches Cargo.lock, and --no-opt and --no-pack leave out
+  # wasm-opt and package.json.
+  build:
+    script: >-
+      rm -rf dist &&
+      wasm-pack build . --target web --release --no-opt --no-pack --out-dir dist --out-name sand -- --locked &&
+      rm dist/.gitignore &&
+      pnpm run bundle
+  server:
+    command: cargo build --quiet --locked --release --package sand-server
+  # The browser tests, which leave screenshots in screenshots/. `moon run` them
+  # after a change to the page: `just check` doesn't, as they are slow.
+  ui:
+    # The browser that goes with the pinned Playwright. Quick once it is there.
+    script: >-
+      pnpm --filter ui-test exec playwright install --only-shell chromium &&
+      pnpm --filter ui-test exec playwright test --project=sand --shard=${SHARD:-1/1}
+    # CI splits the tests between this many jobs, each given its SHARD, as they
+    # don't fit in one job's time.
+    env:
+      SHARDS: "6"
+    inputs: ["@group(repo)", "@group(skips)"]
+    deps: [root:deps, ~:build, ~:server]
+    options:
+      runDepsInParallel: false
+      # The browser tests share a port, and slow each other down.
+      mutex: browser

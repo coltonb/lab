@@ -1,0 +1,15 @@
+# The pin script's test copies a real compose file.
+tasks:
+  test:
+    script: >-
+      uv run --quiet --locked ty check . &&
+      uv run --quiet --script tests/test_pin_image.py
+    inputs:
+      - "!/apps/**/*"
+      - "!/deploy/**/*"
+      - "!/packages/**/*"
+      - "!/terraform/**/*"
+      - "!/tools/**/*"
+      - /deploy/hosts/lab/compose.yaml
+      - /deploy/agent/aqua.yaml
+      - /deploy/agent/aqua-checksums.json

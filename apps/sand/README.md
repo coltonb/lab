@@ -129,7 +129,7 @@ exactly the room's temperature in and around them. While ticks take longer than
 Heat close to the room's temperature is rounded off to it, as a chunk left a
 fraction of a degree off would never be skipped again.
 
-`just apps/sand/perf/test` runs [busy scenes](core/tests/scenes/mod.rs) and fails
+`moon run sand-perf:test` runs [busy scenes](core/tests/scenes/mod.rs) and fails
 if they take more [work](core/tests/perf.rs) than their limits: chunks awake,
 cells that might have acted, chunks that heat was spread in, rigid bodies moving,
 and ticks until asleep. Those are the same on every machine. They miss each cell getting slower,
@@ -140,13 +140,12 @@ it.
 
 ```sh
 pnpm install
-just apps/sand/build   # writes apps/sand/dist/
+moon run sand:build    # writes apps/sand/dist/
 python3 -m http.server -d apps/sand/dist
 ```
 
-`just apps/sand/ui` drives the page in a browser, with the server, and leaves
-screenshots in `apps/sand/screenshots/`. `just check` doesn't run it; CI does, on
-pull requests.
+`moon run sand:ui` drives the page in a browser, with the server, and leaves
+screenshots in `apps/sand/screenshots/`. `just check` doesn't run it; CI does.
 
 ## Release
 

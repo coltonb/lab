@@ -1,7 +1,0 @@
-# The speed of sand's world. A module of its own, so that CI gives it a job of
-# its own, within the time each job has.
-
-# Hold the busy scenes to their limits, and report their times against main's.
-test:
-    cargo test --release --quiet --locked --package sand-core --test perf --test determinism -- --nocapture
-    bash compare.sh

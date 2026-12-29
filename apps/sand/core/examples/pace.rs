@@ -1,5 +1,5 @@
 //! How long a tick of each busy scene takes on this machine, for
-//! `just apps/sand/perf/test` to compare with `main`.
+//! `moon run sand-perf:test` to compare with `main`.
 
 #[path = "../tests/scenes/mod.rs"]
 mod scenes;

@@ -1,0 +1,11 @@
+# What the modules' tasks share.
+workspace:
+  inheritedTasks:
+    include: []
+
+tasks:
+  # Installs what pnpm-lock.yaml lists, once, before the tasks that need it.
+  deps:
+    command: pnpm install --frozen-lockfile --reporter=silent
+    options:
+      cache: false

@@ -1,0 +1,36 @@
+# The build puts deploy/age.recipient in the page.
+# What can't affect the tests, the browser ones included.
+fileGroups:
+  skips:
+    - "!/apps/adonis/**/*"
+    - "!/apps/sand/**/*"
+    - "!/deploy/**/*"
+    - "!/terraform/**/*"
+    - /deploy/age.recipient
+    - /deploy/agent/aqua.yaml
+    - /deploy/agent/aqua-checksums.json
+
+tasks:
+  test:
+    script: >-
+      pnpm run check &&
+      pnpm test
+    deps: [root:deps, ~:build]
+    options:
+      runDepsInParallel: false
+    inputs: ["@group(skips)"]
+  build:
+    command: pnpm run build
+  # The browser tests, which leave screenshots in screenshots/. `moon run` them
+  # after a change to the page: `just check` doesn't, as they are slow.
+  ui:
+    # The browser that goes with the pinned Playwright. Quick once it is there.
+    script: >-
+      pnpm --filter ui-test exec playwright install --only-shell chromium &&
+      pnpm --filter ui-test exec playwright test --project=github-pages
+    inputs: ["@group(repo)", "@group(skips)"]
+    deps: [root:deps, ~:build]
+    options:
+      runDepsInParallel: false
+      # The browser tests share a port, and slow each other down.
+      mutex: browser

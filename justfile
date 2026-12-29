@@ -67,27 +67,7 @@ repo-policy:
     {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' |
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
-# Each app's `just <module>/ui-build` comes first. The arguments are `playwright
-# test`'s.
-# Run the browser tests.
-ui-run *args:
-    {{ deps }}
-    # The browser that goes with the pinned Playwright. Quick once it is there.
-    pnpm --filter ui-test exec playwright install --only-shell chromium
-    pnpm --filter ui-test exec playwright test {{ args }}
-
-# List the modules: the directories with their own justfile.
-@modules:
-    git ls-files --cached --others --exclude-standard -- '*/justfile' | sed 's|/justfile$||'
-
-# Run every module's tests, builds and whole-project checks. A module needs a
-# `test` recipe. `just <dir>/test` is built into just and runs one; finding them
-# all is our rule.
+# Run every module's tests, builds and whole-project checks: the `test` task in
+# its moon.yml.
 test:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    mapfile -t modules < <(just modules)
-    for module in "${modules[@]}"; do
-      echo "+ just $module/test"
-      just "$module/test"
-    done
+    moon run :test

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { connect } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { type Page, type Ui, test } from "ui-test";
 
@@ -9,18 +10,35 @@ const server = new URL("../../../target/release/sand-server", import.meta.url).p
 // Where the built page expects the server, and where these tests run it.
 test.use({ replace: [["wss://lab.coltonb.net", "ws://localhost:8081"]] });
 
+/** Wait for the server to listen, which it does once its world has settled. */
+async function listening(): Promise<void> {
+  for (;;) {
+    const socket = connect(8081, "127.0.0.1");
+    try {
+      await once(socket, "connect");
+      return;
+    } catch {
+      await wait(200);
+    } finally {
+      socket.destroy();
+    }
+  }
+}
+
 /** A test with the server running, a new one so that its world is empty. */
 const online = test.extend<{ server: void }>({
   server: [
     // oxlint-disable-next-line no-empty-pattern -- Playwright reads the pattern.
     async ({}, use) => {
       const running = spawn(server, { stdio: "inherit" });
+      await listening();
       await use();
       // Gone before the next test's takes the port.
       running.kill();
       await once(running, "exit");
     },
-    { auto: true },
+    // Settling takes longer than a test is given.
+    { auto: true, timeout: 150_000 },
   ],
 });
 

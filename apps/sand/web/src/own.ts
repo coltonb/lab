@@ -20,13 +20,15 @@ export class OwnWorld {
   constructor(sandbox: Sandbox, total: number) {
     this.#sandbox = sandbox;
     this.#total = total;
-    // Only while played in, as it can't change otherwise.
+    // Only while played in, as it can't change otherwise, and in sight, so that
+    // a tab left behind doesn't save over the world of the one in use.
     setInterval(() => {
-      if (this.#playing) void this.#save();
+      if (this.#playing && !document.hidden) void this.#save();
     }, SAVE_EVERY);
     // The last chance: a phone may close a hidden page without a word.
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) void this.#save();
+      // Not before it is played, when there may be no world yet to save.
+      if (document.hidden && this.#playing) void this.#save();
     });
   }
 

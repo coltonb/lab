@@ -313,11 +313,12 @@ fn main() -> Result<()> {
     if env::args().nth(1).is_some_and(|arg| arg == "check") {
         return TcpStream::connect(("127.0.0.1", PORT)).map(drop);
     }
-    let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     let metrics = Metrics::new();
     metrics.serve(TcpListener::bind(("0.0.0.0", METRICS_PORT))?)?;
     let file = env::var_os("SAND_WORLD").map(PathBuf::from);
     let world: Shared = Arc::new(Mutex::new(Game::new(open(file.as_deref(), new_world)?)));
+    // Only now, as the healthcheck passes as soon as the port is bound.
+    let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     if let Some(file) = file {
         keep(Arc::clone(&world), file, metrics.clone());
     }

@@ -71,7 +71,7 @@ pub enum Material {
     DeconstructPipes = 42,
     /// What stone bakes into beside lava. Nothing melts it.
     Obsidian = 43,
-    /// A diamond in baked rock, found only where the world was made with one.
+    /// A diamond in baked rock, which stone now and then holds as it bakes.
     DiamondDeposit = 44,
     Diamond = 45,
 }

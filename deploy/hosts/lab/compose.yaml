@@ -165,7 +165,7 @@ services:
       - ./victoriametrics/dashboards/sand.json:/etc/victoriametrics/dashboards/sand.json:ro
     labels:
       # The hashes of the two files above, so that a change to them is deployed.
-      scrape: "9240ad667692"
+      scrape: "a5269fed0d0e"
       dashboard: "d263ea9daee0"
     restart: unless-stopped
     logging:
@@ -179,6 +179,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # The host's memory, for victoriametrics to scrape. Only the meminfo
+  # collector is on, and the host's /proc is read, not the container's.
+  node-exporter:
+    image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.disable-defaults
+      - --collector.meminfo
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+    networks: [metrics]
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 32m
+    # No healthcheck: the image has nothing to run one with.
 
   # No healthcheck: the image has nothing to run one with.
   fluent-bit:

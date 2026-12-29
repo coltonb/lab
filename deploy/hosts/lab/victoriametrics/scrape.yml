@@ -7,3 +7,8 @@ scrape_configs:
   - job_name: sand
     static_configs:
       - targets: ["sand:8082"]
+
+  # The host's memory, from node-exporter in compose.yaml.
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]

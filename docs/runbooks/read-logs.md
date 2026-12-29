@@ -81,9 +81,10 @@ search its words instead.
 
 ## Metrics
 
-What there is to read is in
-[the server's source](../../apps/sand/server/src/metrics.rs), each name starting
-with `sand_`. The phone sign-in and the agents' network secret are the ones
+What there is to read is the sand server's, in
+[its source](../../apps/sand/server/src/metrics.rs), each name starting with
+`sand_`, and the host's memory, from `node-exporter`, each name starting with
+`node_`. The phone sign-in and the agents' network secret are the ones
 [above](#steps).
 
 On a phone, open `https://lab-view.<your domain>/vmui/#/dashboards` and tap a
@@ -105,6 +106,8 @@ curl -sS "https://lab-view.<domain>/api/v1/query" \
 | late ticks in the last day               | `increase(sand_late_ticks_total[1d])`                                       |
 | pours refused in the last hour, and why  | `increase(sand_refused_pours_total[1h])`                                    |
 | whether the server answers, 1 if it does | `up{job="sand"}`                                                            |
+| memory free on the host, in bytes        | `node_memory_MemAvailable_bytes`                                            |
+| memory used on the host, as a fraction   | `1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes`           |
 
 ## Verify
 

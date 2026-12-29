@@ -53,6 +53,20 @@
           <span class="cell"></span>
         </button>
         <button
+          id="open-logistics"
+          type="button"
+          data-menu="logistics"
+          aria-label="Logistics"
+          aria-pressed="false"
+        >
+          <svg class="pixels" viewBox="0 0 9 9" aria-hidden="true">
+            <path
+              d="M6 0h1v1h-1zM6 1h2v1h-2zM0 2h9v1h-9zM6 3h2v1h-2zM2 4h1v1h-1zM6 4h1v1h-1zM1 5h2v1h-2zM0 6h9v1h-9zM1 7h2v1h-2zM2 8h1v1h-1z"
+            />
+          </svg>
+          <span class="cell"></span>
+        </button>
+        <button
           id="open-builder"
           type="button"
           data-menu="builder"
@@ -139,12 +153,18 @@
       </div>
     </dialog>
 
-    <dialog id="builder" class="panel" aria-label="Machines">
+    <dialog id="logistics" class="panel" aria-label="Logistics">
       <div class="materials" tabindex="-1" autofocus>
-        <button type="button" data-pick="wall">Wall</button>
         <button type="button" data-pick="lift">Lift ▲</button>
         <button type="button" data-pick="belt-left">◀ Belt</button>
         <button type="button" data-pick="belt-right">Belt ▶</button>
+        <button type="button" data-pick="deconstruct-logistics">Deconstruct</button>
+      </div>
+    </dialog>
+
+    <dialog id="builder" class="panel" aria-label="Machines">
+      <div class="materials" tabindex="-1" autofocus>
+        <button type="button" data-pick="wall">Wall</button>
         <button type="button" data-pick="heater">Heater</button>
         <button type="button" data-pick="cooler">Cooler</button>
         <button type="button" data-pick="drain">Drain</button>

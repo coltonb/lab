@@ -23,9 +23,9 @@ resource "cloudflare_zero_trust_access_application" "observe" {
   domain           = local.observe_host
   session_duration = "24h"
 
-  # Lets an agent send its service token as one header, x-access-token, which is
-  # all that a cloud environment's network secrets can add.
-  read_service_tokens_from_header = "x-access-token"
+  # Lets an agent send its service token as one header, which is all that a cloud
+  # environment's network secrets can add. The API takes no other name.
+  read_service_tokens_from_header = "Authorization"
   # An agent without a valid token gets an error, not a sign-in page.
   service_auth_401_redirect = true
 

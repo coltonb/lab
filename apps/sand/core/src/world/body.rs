@@ -819,7 +819,7 @@ impl World {
                 let Some(&n) = places.get(&body.key(local)) else {
                     continue;
                 };
-                let taken = self.cells[at].material.kind() == Form::Solid
+                let taken = self.cells[at].stands().kind() == Form::Solid
                     && !body.stamped.contains_key(&at);
                 if !taken {
                     next.insert(at, n);

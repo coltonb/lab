@@ -9,7 +9,9 @@ it is TypeScript:
   something is happening. It also works the machines: walls, lifts, hoppers and
   belts, each made of blocks on one grid over the whole world. A drag
   lays a line of them, or takes down a rectangle. They only go where there is
-  nothing that stands still, apart from pipework. Erasing leaves them be. A new
+  nothing that stands still, apart from pipework. What
+  is loose where one is built stays, and the machine isn't there for it until it
+  has gone. Erasing leaves them be. A new
   lift gets a hopper on top, facing the side of its block that the finger left
   the screen on. A brush that moves pours along the line it took since the last
   tick. Lava stays hot for good, bakes a rim of the stone beside it into obsidian, which nothing melts, no heat crosses and which may hold a diamond, and sets to stone where water touches it. A heater and a cooler hold their temperatures, a drain swallows what

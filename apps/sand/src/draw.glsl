@@ -16,8 +16,12 @@ uniform sampler2D art;
 uniform bool thermal;
 // Whether to show the blocks that machines are built in.
 uniform bool grid;
-// Where the view's top left cell is within a block.
+// The cell of the world at the view's top left.
 uniform ivec2 corner;
+// Whether there is a sky behind the world, which the icons have none of.
+uniform bool sky;
+// How many ticks the world has run, for the clouds to drift by.
+uniform int clock;
 // Counts round a block, for the patterns that move.
 uniform int ticks;
 // The area a drag covers: left, top, right and bottom, the last two excluded.
@@ -148,6 +152,60 @@ vec3 pointed(ivec2 at, vec3 base) {
     return rim ? vec3(1.0, 0.84, 0.3) : mix(base, vec3(1.0), 0.18);
 }
 
+// Whether a material gives off light.
+bool glows(uint material) {
+    return material == FIRE || material == LAVA || (material >= FIRST_GLOWING && material <= LAST_GLOWING);
+}
+
+// The rows of the world between which the open air turns into the dark of
+// underground: about as low as the surface gets, and somewhat below.
+const float DUSK = 580.0;
+const float NIGHT = 660.0;
+
+// How much daylight reaches a row of the world.
+float day(float row) {
+    return 1.0 - smoothstep(DUSK, NIGHT, row);
+}
+
+float random(ivec2 at) {
+    uint h = uint(at.x) * 0x8da6b343u ^ uint(at.y) * 0xd8163841u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    return float((h ^ (h >> 15)) & 255u) / 255.0;
+}
+
+// Smooth noise from 0 to 1.
+float noise(vec2 p) {
+    ivec2 i = ivec2(floor(p));
+    vec2 f = smoothstep(0.0, 1.0, fract(p));
+    return mix(
+        mix(random(i), random(i + ivec2(1, 0)), f.x),
+        mix(random(i + ivec2(0, 1)), random(i + ivec2(1, 1)), f.x),
+        f.y);
+}
+
+// How thick the cloud is at a place among the clouds: wider than it is tall, and
+// ragged at the edges.
+float cloud(vec2 p) {
+    p /= vec2(90.0, 45.0);
+    return noise(p) * 0.6 + noise(p * 2.7) * 0.28 + noise(p * 7.0) * 0.12;
+}
+
+// The sky at a cell of the view. The clouds move half as far as the world does,
+// so that they seem far behind it.
+vec3 skied(ivec2 at) {
+    float row = float(at.y + corner.y);
+    vec3 air = mix(vec3(70.0, 132.0, 214.0), vec3(176.0, 218.0, 244.0), smoothstep(200.0, 580.0, row)) / 255.0;
+    vec2 far = vec2(at) + vec2(corner) * 0.5 + vec2(float(clock) / 20.0, 0.0);
+    float thick = cloud(far);
+    // In three flat shades, lit from above, as befits cells.
+    float there = step(0.62, thick) * (1.0 - smoothstep(470.0, 540.0, row));
+    vec3 white = cloud(far - vec2(0.0, 6.0)) < 0.62 ? vec3(1.0)
+        : thick > 0.72 ? vec3(0.93, 0.96, 0.99) : vec3(0.85, 0.91, 0.98);
+    air = mix(air, white, there);
+    return mix(palette[0], air, day(row));
+}
+
 void main() {
     ivec2 size = textureSize(cells, 0);
     // The first row of the texture is the top of the view.
@@ -172,7 +230,7 @@ void main() {
     // Where in its block the cell is.
     ivec2 in_block = (at + corner) % BLOCK;
     bool edge = in_block.x == 0 || in_block.y == 0;
-    vec3 base = palette[material];
+    vec3 base = material == 0u && sky ? skied(at) : palette[material];
     bool ends;
     if (tile(material) >= 0) {
         base = tiled(material, at, in_block, ends);
@@ -205,22 +263,33 @@ void main() {
         vec3 lift = tiled(inside, at, in_block, ends);
         base = material == 0u ? lift : mix(base, lift, ends || inside != LIFT ? 0.6 : 0.25);
     }
-    if (grid && edge) {
-        base += 0.05;
-    }
-    // Light from the fire, lava, melts and burning coal around, the nearer the brighter.
+    // Light from the fire, lava, melts and burning coal around, and from the
+    // open sky, the nearer the brighter.
     float light = 0.0;
+    float sun = 0.0;
     for (int dy = -6; dy <= 6; dy += 2) {
         for (int dx = -6; dx <= 6; dx += 2) {
             uint other = cell(at + ivec2(dx, dy)).r & 63u;
-            if (other == FIRE || other == LAVA || (other >= FIRST_GLOWING && other <= LAST_GLOWING)) {
-                light += 1.0 / (6.0 + float(dx * dx + dy * dy));
+            float near = 1.0 / (6.0 + float(dx * dx + dy * dy));
+            if (glows(other)) {
+                light += near;
+            } else if (other == 0u || other == STEAM || other == SMOKE) {
+                sun += near * day(float(at.y + dy + corner.y));
             }
         }
+    }
+    // The sun warms what is open to it, and what is deep is dimmer. What glows
+    // makes its own light, and machines stay easy to tell apart.
+    if (sky && material != 0u && !glows(material) && tile(material) < 0) {
+        base *= mix(1.0, 0.75, smoothstep(DUSK, 800.0, float(at.y + corner.y)));
+        base += vec3(0.2, 0.16, 0.08) * min(sun * 0.6, 1.0);
     }
     // Less on a melt, or they would all look like lava.
     float share = material >= FIRST_GLOWING && material < FIRST_GLOWING + 4u ? 0.2 : 1.0;
     vec3 lit = base + vec3(1.0, 0.45, 0.1) * min(light, 0.6) * share;
+    if (grid && edge) {
+        lit += 0.05;
+    }
     if (all(greaterThanEqual(at, plan.xy)) && all(lessThan(at, plan.zw))) {
         // A ghost of what would be built, or the colour of taking down.
         lit = tile(planned) >= 0

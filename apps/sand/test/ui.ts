@@ -58,20 +58,24 @@ const hold = (page: Page) =>
 const settled = (page: Page) =>
   page.locator("#loading").waitFor({ state: "hidden", timeout: 150_000 });
 
+/** Play offline in the same world each time, to tap what is at known places. */
+async function playSeeded(page: Page, loading?: () => Promise<void>): Promise<void> {
+  await page.addInitScript(() => {
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => array;
+  });
+  await page.reload();
+  await page.locator("[data-play=offline]:enabled").click();
+  await loading?.();
+  await settled(page);
+}
+
 test("the page works offline, by touch", async ({ open, shot }) => {
   // For a world to settle.
   test.slow();
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").waitFor();
   await shot(phone, "phone-start");
-  // The same world each time, to tap what is at known places.
-  await phone.addInitScript(() => {
-    crypto.getRandomValues = <T extends ArrayBufferView | null>(array: T): T => array;
-  });
-  await phone.reload();
-  await phone.locator("[data-play=offline]:enabled").click();
-  await shot(phone, "phone-loading");
-  await settled(phone);
+  await playSeeded(phone, () => shot(phone, "phone-loading"));
   // Inspecting reads the world, before anything is done to it.
   const inspect = phone.locator("#inspect");
   const bubble = phone.locator("#bubble");
@@ -303,4 +307,47 @@ online("glass falls alike for one who saw it go and one who joins late", async (
   const late = await joinWithStats(open, "phone", "Lin");
   await assertSameGlass([phone, late]);
   await shot(late, "late-online-glass");
+});
+
+test("pipes run behind what is in front of them", async ({ open, shot }) => {
+  test.slow();
+  const phone = await open("phone");
+  await playSeeded(phone);
+  // Only as long as it takes to be seen, as every frame is slow to draw here.
+  const drag = async (x: number, y: number, to: number, down: number, pour = false) => {
+    await phone.mouse.move(x, y);
+    await phone.mouse.down();
+    await phone.mouse.move(to, down);
+    if (pour) await hold(phone);
+    else await phone.evaluate(() => new Promise(requestAnimationFrame));
+    await phone.mouse.up();
+  };
+  const take = async (menu: string, pick: string) => {
+    await phone.locator(`#open-${menu}`).click();
+    await phone.locator(`[data-pick=${pick}]`).click();
+  };
+  // A pipe through two tanks, with an intake in the one.
+  await take("builder", "wall");
+  await drag(60, 330, 330, 330);
+  for (const x of [60, 195, 330]) await drag(x, 240, x, 330);
+  await take("pipes", "pipe");
+  await drag(30, 300, 360, 300);
+  await take("pipes", "intake");
+  await drag(90, 300, 90, 300);
+  await take("picker", "water");
+  await drag(100, 270, 160, 270, true);
+  await take("picker", "sand");
+  await drag(235, 270, 295, 270, true);
+  // Another run of pipe, with a lift in front of it.
+  await take("logistics", "lift");
+  await drag(195, 120, 195, 180);
+  // A menu opens by itself only until something is picked from it.
+  await phone.locator("#open-pipes").click();
+  await phone.locator("#open-pipes").click();
+  await phone.locator("[data-pick=pipe]").click();
+  await drag(60, 150, 330, 150);
+  await phone.locator("#move").click();
+  await shot(phone, "phone-pipes-behind");
+  await phone.locator("#open-pipes").click();
+  await shot(phone, "phone-pipes-overlay");
 });

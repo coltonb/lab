@@ -110,11 +110,20 @@ test("a drag shows what it would build, and builds it when let go", () => {
   frames();
   expect(sand.plan).toHaveBeenLastCalledWith(40, 50, 90, 52, "wall");
   expect(sand.build).not.toHaveBeenCalled();
-  expect(sand.draw).toHaveBeenLastCalledWith(false, true);
+  expect(sand.draw).toHaveBeenLastCalledWith(false, true, false);
   finger("up", 90, 52);
   frames();
   expect(sand.build).toHaveBeenCalledExactlyOnceWith(40, 50, 90, 52, "wall");
   expect(sand.paint).not.toHaveBeenCalled();
+});
+
+test("pipelines are shown while a pipe tool is in use", () => {
+  choose("pipes", "pipe");
+  frames();
+  expect(sand.draw).toHaveBeenLastCalledWith(false, true, true);
+  $("#move").click();
+  frames();
+  expect(sand.draw).toHaveBeenLastCalledWith(false, false, false);
 });
 
 test("with Move, one finger drags the world", () => {
@@ -196,7 +205,7 @@ test("the menu pauses, shows heat and stats, and resets", () => {
   expect(sand.step).toHaveBeenCalled();
   $("#heat").click();
   frames();
-  expect(sand.draw).toHaveBeenLastCalledWith(true, false);
+  expect(sand.draw).toHaveBeenLastCalledWith(true, false, false);
   $("#show-stats").click();
   expect($("#stats").hidden).toBe(false);
   expect($("#stats").textContent).toContain("at 0, 0");

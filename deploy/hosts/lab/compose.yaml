@@ -52,6 +52,49 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 256m
 
+  # The model behind adonis's /ask. No ports: only the other services reach it.
+  llm:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13741@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    # The model is downloaded once, to the volume. The URL names a commit, so
+    # that only a merge changes it.
+    command:
+      - --model-url
+      - "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf"
+      - --model
+      - "/models/Qwen3.5-0.8B-Q4_0.gguf"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --threads
+      - "1"
+      # Answers straight away, rather than thinking first.
+      - --reasoning
+      - "off"
+      - --no-ui
+      # It would otherwise keep old prompts, up to more than the memory limit.
+      - --cache-ram
+      - "0"
+    volumes:
+      - llm-models:/models
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1536m
+    # One core at most, and the other services go first.
+    cpus: 1
+    cpu_shares: 256
+    healthcheck:
+      test: [CMD, curl, -f, "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # Time for the first download.
+      start_period: 3m
+
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
     image: ghcr.io/coltonb/sand-server:55c1cc0141e1185a65823299a340a22aa9d7a94c@sha256:5e6ade378371732d3d7802c53822ec3b7966aacf194ba2ad736dcc5cb504226e
@@ -127,5 +170,6 @@ networks:
 
 volumes:
   sand-world:
+  llm-models:
   logs:
   fluent-bit:

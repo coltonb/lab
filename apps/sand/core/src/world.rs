@@ -3,6 +3,7 @@
 
 mod body;
 mod drill;
+mod inspect;
 mod materials;
 mod motion;
 mod pipe;
@@ -12,6 +13,7 @@ use std::ops::Range;
 pub use body::Body;
 pub(crate) use drill::Rig;
 pub use drill::{DARK, FACE, LIGHT, STRING, TRIM, richness};
+pub use inspect::Group;
 use materials::Kind;
 pub use materials::Material;
 use motion::{Motion, UNMOVING, Within};

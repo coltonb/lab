@@ -37,6 +37,12 @@ export type Mark = {
 /** Screen pixels from each edge that a mark for something off it keeps to. */
 export type Edges = { top: number; right: number; bottom: number; left: number };
 
+/** Where the middle of a cell of the view is on the screen, in CSS pixels. */
+export const screenAt = (view: View, cell: { x: number; y: number }) => ({
+  x: (cell.x + 0.5 - view.margin) * view.scale,
+  y: (cell.y + 0.5 - view.margin) * view.scale,
+});
+
 /** Mark a cell of the view, keeping the mark on the screen. */
 export function mark(
   view: View,
@@ -44,9 +50,7 @@ export function mark(
   screen: { width: number; height: number },
   edges: Edges,
 ): Mark {
-  // The middle of the cell.
-  const x = (cell.x + 0.5 - view.margin) * view.scale;
-  const y = (cell.y + 0.5 - view.margin) * view.scale;
+  const { x, y } = screenAt(view, cell);
   const away = x < 0 || y < 0 || x > screen.width || y > screen.height;
   if (!away) return { x, y, away };
   const keep = (at: number, least: number, most: number) => Math.min(Math.max(at, least), most);

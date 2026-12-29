@@ -125,10 +125,55 @@ footer {
   display: none;
 }
 
+/* What is being inspected, over its spot and clear of the finger. The world
+   shows through it, and touches go through it. */
+#bubble {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.2rem 0.35rem;
+  background: color-mix(in srgb, var(--panel) 68%, transparent);
+  box-shadow: none;
+  font-size: 0.5rem;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 2rem));
+  pointer-events: none;
+}
+
+#bubble.under {
+  transform: translate(-50%, 2rem);
+}
+
+#bubble[hidden] {
+  display: none;
+}
+
+#bubble :is(.facts, .ore) {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+#bubble .name {
+  color: var(--gold);
+}
+
+#bubble .facts {
+  gap: 0.45rem;
+}
+
+#bubble .temperature {
+  font-weight: bold;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.4rem;
   margin-bottom: var(--px);
   padding: 0.6rem;
 }

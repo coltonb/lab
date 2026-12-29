@@ -1,6 +1,6 @@
 //! A world that the page can show: its own, or the shared one.
 
-use sand_core::world::Material;
+use sand_core::world::{Material, World};
 
 /// Cells are counted from the view's top left. Anything returned as bytes is to
 /// be sent to the server.
@@ -55,4 +55,8 @@ pub trait Place {
 
     /// Fill the view's pixels for the shader, each a `world::pixel`.
     fn pixels(&self, pixels: &mut [u8]);
+
+    /// The world to look into, once there is one, and whether it goes on past
+    /// its grid.
+    fn world(&self) -> Option<(&World, bool)>;
 }

@@ -1,7 +1,7 @@
 //! Busy scenes in the shared world, to hold its speed to. The comparison with
 //! `main` builds this against `main`'s world too, so it only uses what that has.
 
-use sand_core::map::shared;
+use sand_core::map::generate;
 use sand_core::world::{Material, World};
 
 /// The ticks that pouring goes on for.
@@ -54,7 +54,7 @@ impl Scene {
     }
 
     pub fn world(self) -> World {
-        let mut world = shared();
+        let mut world = generate(0);
         match self {
             Self::Pours => {}
             Self::Lifts => {

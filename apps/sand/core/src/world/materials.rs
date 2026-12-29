@@ -70,14 +70,19 @@ pub enum Material {
     Outlet = 41,
     /// Takes down the pipes, intakes and outlets.
     DeconstructPipes = 42,
+    /// What stone bakes into beside lava. Nothing melts it.
+    Obsidian = 43,
+    /// A diamond in baked rock, which stone now and then holds as it bakes.
+    DiamondDeposit = 44,
+    Diamond = 45,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
-    DeconstructLogistics, DeconstructPipes, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater,
-    HopperLeft, HopperRight, Ice, Intake, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Outlet,
-    Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone, Wall, Water,
-    WaterSpout, Wood,
+    DeconstructLogistics, DeconstructPipes, Diamond, DiamondDeposit, Drain, Drill, DrillMk2, Empty,
+    Fire, Glass, Heater, HopperLeft, HopperRight, Ice, Intake, IronDeposit, IronOre, Lava, Lift,
+    Metal, Obsidian, Oil, Outlet, Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke,
+    Steam, Stone, Wall, Water, WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,7 +111,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 43;
+const COUNT: usize = 46;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -602,6 +607,43 @@ const TABLE: [Properties; COUNT] = [
         colour: [220, 60, 60],
         motion: UNMOVING,
     },
+    Properties {
+        material: Obsidian,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        // No heat crosses it, or it would boil water from behind for ever.
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [46, 24, 68],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: DiamondDeposit,
+        name: None,
+        kind: Kind::Solid,
+        density: 7,
+        // As the obsidian around it.
+        conducts: 0.0,
+        starts_at: ROOM,
+        colour: [110, 235, 240],
+        motion: UNMOVING,
+    },
+    Properties {
+        material: Diamond,
+        name: None,
+        kind: Kind::Grain,
+        density: 5,
+        conducts: 0.3,
+        starts_at: ROOM,
+        colour: [190, 250, 255],
+        motion: Motion {
+            throw: 20,
+            scatter: 3,
+            bounce: 2,
+            friction: 3,
+        },
+    },
 ];
 
 impl Material {
@@ -689,7 +731,10 @@ impl Material {
     }
 
     pub(super) fn is_deposit(self) -> bool {
-        matches!(self, IronDeposit | CopperDeposit | CoalDeposit)
+        matches!(
+            self,
+            IronDeposit | CopperDeposit | CoalDeposit | DiamondDeposit
+        )
     }
 
     pub(super) fn is_machine(self) -> bool {

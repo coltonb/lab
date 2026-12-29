@@ -11,10 +11,10 @@
 
 use std::collections::HashSet;
 
-use crate::map::{SHARED, empty_shared, places};
+use crate::map::{self, SIZE, places};
 use crate::world::{CHUNK, Exact, Frozen, World, is_code};
 
-const SAND7: &[u8] = b"sand7";
+const SAND8: &[u8] = b"sand8";
 
 fn pack_heat(temperature: f32) -> u8 {
     // `as` from float to u8 keeps to 0 to 255.
@@ -47,7 +47,7 @@ fn runs(world: &Frozen, column: u16, row: u16) -> Vec<u8> {
 
 #[must_use]
 pub fn save(world: &Frozen) -> Vec<u8> {
-    let mut bytes = SAND7.to_vec();
+    let mut bytes = SAND8.to_vec();
     bytes.extend(places().map(|(column, row)| u8::from(world.is_awake(column.into(), row.into()))));
     for (column, row) in places() {
         let runs = runs(world, column, row);
@@ -65,18 +65,18 @@ pub fn save(world: &Frozen) -> Vec<u8> {
 /// The world in a saved file, or nothing if it isn't all of one.
 #[must_use]
 pub fn load(bytes: &[u8]) -> Option<World> {
-    let mut rest = bytes.strip_prefix(SAND7)?;
-    let chunks = usize::from(SHARED.0) * usize::from(SHARED.1);
+    let mut rest = bytes.strip_prefix(SAND8)?;
+    let chunks = usize::from(SIZE.0) * usize::from(SIZE.1);
     let awake;
     (awake, rest) = rest.split_at_checked(chunks)?;
-    let mut world = empty_shared();
+    let mut world = map::blank();
     let mut seen = HashSet::new();
     for _ in 0..chunks {
         let (&[x0, x1, y0, y1, n0, n1], after) = rest.split_first_chunk::<6>()?;
         let (column, row) = (u16::from_le_bytes([x0, x1]), u16::from_le_bytes([y0, y1]));
         let (runs, after) = after.split_at_checked(u16::from_le_bytes([n0, n1]).into())?;
         rest = after;
-        if column >= SHARED.0 || row >= SHARED.1 || !seen.insert((column, row)) {
+        if column >= SIZE.0 || row >= SIZE.1 || !seen.insert((column, row)) {
             return None;
         }
         let mut cells = Vec::with_capacity(CHUNK * CHUNK);
@@ -94,7 +94,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
         if cells.len() != CHUNK * CHUNK {
             return None;
         }
-        let index = usize::from(row) * usize::from(SHARED.0) + usize::from(column);
+        let index = usize::from(row) * usize::from(SIZE.0) + usize::from(column);
         world.restore(column.into(), row.into(), &cells, awake[index] != 0);
     }
     world.load_bodies(&mut rest)?;
@@ -104,7 +104,7 @@ pub fn load(bytes: &[u8]) -> Option<World> {
 #[cfg(test)]
 mod tests {
     use super::{load, save};
-    use crate::map::shared;
+    use crate::map::generate;
     use crate::world::{Frozen, LIFTED, Material, World};
 
     fn saved(world: &World) -> Vec<u8> {
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn a_saved_world_comes_back() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 0, Material::Lift);
         // A tank, so that the water stays where it is, and awake.
         world.build((95, 110), (125, 110), Material::Wall);
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn lifts_are_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 0, Material::Lift);
         let back = load(&saved(&world)).unwrap();
         let lifted = back
@@ -150,7 +150,7 @@ mod tests {
     /// What is in the air stays on its way.
     #[test]
     fn velocities_are_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 3, Material::Sand);
         for _ in 0..20 {
             world.step();
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn which_way_liquids_flow_is_kept() {
-        let mut world = shared();
+        let mut world = generate(0);
         world.paint(100, 100, 5, Material::Water);
         let back = load(&saved(&world)).unwrap();
         let codes = |world: &World| -> Vec<_> {
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn half_a_file_is_refused() {
-        let bytes = saved(&shared());
+        let bytes = saved(&generate(0));
         assert!(load(&bytes[..bytes.len() / 2]).is_none());
         assert!(load(b"something else").is_none());
     }

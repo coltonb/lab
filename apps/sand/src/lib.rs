@@ -1,7 +1,8 @@
-//! A falling-sand toy with heat, in an endless world. `world` and `map` are the
+//! A falling-sand toy with heat. `world` and `map` are the
 //! simulation, in plain Rust, and `screen` draws it. This is what the page sees.
 
 mod art;
+mod camera;
 mod icon;
 mod inspect;
 mod overlay;
@@ -18,6 +19,7 @@ use inspect::Inspected;
 use overlay::Overlay;
 use place::Place;
 use remote::Remote;
+use sand_core::map::SETTLING;
 use sand_core::protocol::MAX_VIEW;
 use sand_core::world::{Material, World};
 use screen::Screen;
@@ -268,9 +270,7 @@ impl Sandbox {
         let place = self.place();
         let corner = place.corner();
         let at = (corner.0 + x, corner.1 + y);
-        self.inspected = place
-            .world()
-            .and_then(|(world, _)| Inspected::new(world, at));
+        self.inspected = place.world().and_then(|world| Inspected::new(world, at));
     }
 
     pub fn uninspect(&mut self) {
@@ -282,9 +282,9 @@ impl Sandbox {
     pub fn reading(&mut self) -> Option<Reading> {
         let mut inspected = self.inspected.take()?;
         let place = self.place();
-        let (world, endless) = place.world()?;
+        let world = place.world()?;
         let corner = place.corner();
-        let group = inspected.read(world, endless, corner, self.size)?;
+        let group = inspected.read(world, corner, self.size)?;
         let (x, y) = inspected.at();
         self.inspected = Some(inspected);
         let [red, green, blue] = group.material.colour();
@@ -335,10 +335,46 @@ impl Sandbox {
         self.look()
     }
 
-    /// Start this page's own world again.
-    pub fn reset(&mut self) {
+    /// Start this page's own world afresh from a seed, to `settle`.
+    pub fn generate(&mut self, seed: u32) {
         self.inspected = None;
-        self.solo.reset();
+        self.solo.generate(seed);
+    }
+
+    /// Run up to `ticks` of a new world's settling. Returns how many are left.
+    pub fn settle(&mut self, ticks: u32) -> u32 {
+        self.solo.settle(ticks)
+    }
+
+    /// How many ticks a new world settles for.
+    #[must_use]
+    pub fn settling_ticks() -> u32 {
+        SETTLING
+    }
+
+    /// This page's own world, to keep, unless it is still settling.
+    #[must_use]
+    pub fn save(&self) -> Option<Vec<u8>> {
+        self.solo.save()
+    }
+
+    /// Take up what `save` gave. False, and no change, if it isn't a world.
+    pub fn load(&mut self, bytes: &[u8]) -> bool {
+        self.inspected = None;
+        self.solo.load(bytes)
+    }
+
+    /// The cell in the middle of the view of this page's own world, across then
+    /// down.
+    #[must_use]
+    pub fn middle(&self) -> Vec<i32> {
+        let (x, y) = self.solo.middle();
+        vec![x, y]
+    }
+
+    /// Show this page's own world around a cell.
+    pub fn look_at(&mut self, x: i32, y: i32) {
+        self.solo.look_at((x, y));
     }
 
     /// Whether this device couldn't keep up with the shared world, so should
@@ -408,7 +444,7 @@ impl Sandbox {
         if let Some(inspected) = &self.inspected {
             inspected.mark(&mut cells, corner, self.size);
         }
-        if pipes && let Some((world, _)) = place.world() {
+        if pipes && let Some(world) = place.world() {
             overlay.mark(world, &mut cells, corner, self.size);
         }
         self.overlay = overlay;

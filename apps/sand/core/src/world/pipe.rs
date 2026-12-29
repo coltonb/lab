@@ -43,7 +43,7 @@ pub(super) fn of(bits: u8) -> Option<Material> {
     }
 }
 
-/// Blocks of pipework that are joined: where in the world each one's top left
+/// Blocks of pipework that are joined: where each one's top left
 /// cell is, and what it is.
 pub type Pipeline = Vec<((i32, i32), Material)>;
 
@@ -104,8 +104,8 @@ impl World {
         let step = BLOCK.unsigned_abs() as usize;
         let mut seen = HashSet::new();
         let mut lines = Vec::new();
-        for y in (block_start(0, self.anchor.1)..height).step_by(step) {
-            for x in (block_start(0, self.anchor.0)..width).step_by(step) {
+        for y in (0..height).step_by(step) {
+            for x in (0..width).step_by(step) {
                 if seen.contains(&(x, y)) {
                     continue;
                 }
@@ -114,8 +114,7 @@ impl World {
                     continue;
                 }
                 seen.extend(blocks.iter().map(|&(block, _)| block));
-                let in_world = |((x, y), what)| ((x + self.anchor.0, y + self.anchor.1), what);
-                lines.push(blocks.into_iter().map(in_world).collect());
+                lines.push(blocks);
             }
         }
         lines
@@ -150,7 +149,7 @@ impl World {
             return;
         }
         self.wake(at);
-        let intake = (block_start(x, self.anchor.0), block_start(y, self.anchor.1));
+        let intake = (block_start(x), block_start(y));
         let mut liquid: Vec<usize> = self
             .reach(intake)
             .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)
@@ -284,13 +283,12 @@ mod tests {
     #[test]
     fn pipelines_are_told_apart() {
         let mut world = World::new(64, 64);
-        world.set_anchor((3, -7));
         world.build((10, 10), (30, 10), Pipe);
         world.build((10, 40), (10, 40), Intake);
         let lines = world.pipelines();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].len() > 1);
-        assert_eq!(lines[1], [((10, 30), Intake)]);
+        assert_eq!(lines[1], [((10, 40), Intake)]);
     }
 
     #[test]

@@ -20,6 +20,13 @@ pub use materials::Material;
 use motion::{Motion, UNMOVING, Within};
 pub use pipe::{Pipeline, piped};
 
+/// Hotter than this, stone bakes into obsidian, which nothing melts.
+const BAKES: f32 = 700.0;
+/// How thick a rim of obsidian lava bakes. A rule, not heat, so that obsidian
+/// can pass none on, and the water outside it doesn't boil for ever.
+const RIM: u8 = 4;
+/// One in this many of the stones that bake holds a diamond.
+const DIAMONDS: u32 = 500;
 /// Degrees Celsius.
 const ROOM: f32 = 20.0;
 /// The side of a chunk, in cells.
@@ -34,8 +41,12 @@ const SEEPS: f32 = 0.001;
 /// out, or ice would warm too evenly to melt.
 const NEAR: f32 = 1.0;
 const LEAST: f32 = 0.01;
-/// Hotter or colder than this, a chunk stays awake until it has lost the heat.
-const SETTLED: std::ops::RangeInclusive<f32> = -5.0..=90.0;
+/// Colder than this, a chunk stays awake until it has warmed, as it gains too
+/// little in a tick to count as changing. Heat needn't: lava holds rock hot for
+/// good, and that sleeps once it is steady.
+const COLD: f32 = -5.0;
+/// Where stone that water has set starts, well short of baking.
+const QUENCHED: f32 = 100.0;
 /// Where the random numbers start. The same everywhere, so that the server and a
 /// page make the same ones.
 const SEED: u32 = 0x9e37_79b9;
@@ -63,10 +74,10 @@ const MATERIAL: u8 = !WITHIN;
 const PIPEWORK: u32 = 8;
 
 use Material::{
-    Acid, Coal, Cooler, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes, Drain,
-    Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight, Ice, Intake, IronOre,
-    Lava, Lift, Metal, Oil, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone,
-    Wall, Water, WaterSpout, Wood,
+    Acid, Coal, Cooler, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes,
+    DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight,
+    Ice, Intake, IronOre, Lava, Lift, Metal, Obsidian, Oil, Plant, Powder, Rubble, Sand, SandSpout,
+    Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
 };
 
 /// Whether it is a material's id, with or without what the cell is in.
@@ -155,38 +166,6 @@ pub struct Work {
     pub heated: u32,
 }
 
-/// The contents of one chunk, to keep while it is out of the grid.
-pub struct Chunk {
-    cells: Vec<Cell>,
-    heat: Vec<f32>,
-    awake: bool,
-}
-
-impl Chunk {
-    /// A new chunk, asleep, of what `material` says is at each of its cells.
-    /// Each cell has its material, its grain, and what a deposit holds.
-    pub fn generate(mut material: impl FnMut(usize, usize) -> (Material, u8, u8)) -> Self {
-        let cells: Vec<Cell> = (0..CHUNK * CHUNK)
-            .map(|at| {
-                let (material, shade, life) = material(at % CHUNK, at / CHUNK);
-                Cell {
-                    material,
-                    shade,
-                    life,
-                    leftward: material.moves() && shade & 1 != 0,
-                    ..NOTHING
-                }
-            })
-            .collect();
-        let heat = cells.iter().map(|c| c.material.starts_at()).collect();
-        Self {
-            cells,
-            heat,
-            awake: false,
-        }
-    }
-}
-
 /// What a saved world keeps of one, copied out of it, so that it can go on while
 /// this is written.
 #[derive(Default)]
@@ -242,8 +221,6 @@ pub struct World {
     /// Chunks to simulate this tick, and those to in the next.
     awake: Vec<bool>,
     woken: Vec<bool>,
-    /// Chunks that are no longer as they were generated.
-    touched: Vec<bool>,
     tick: u32,
     /// The cell that random numbers are being drawn for, and which draw is
     /// next. See `random`.
@@ -260,16 +237,13 @@ pub struct World {
     /// Scratch for a step: the glass to look at, and what hit glass.
     glass: Vec<usize>,
     hits: Vec<usize>,
-    /// Where the top left cell is in the world, to line blocks up by.
-    anchor: (i32, i32),
     work: Work,
 }
 
-/// Along one side, the first cell of the block that the cell at `at` is in,
-/// where `anchor` is where the first cell of all is in the world.
+/// The first cell, along one side, of the block that a cell is in.
 #[must_use]
-pub fn block_start(at: i32, anchor: i32) -> i32 {
-    at - (at + anchor).rem_euclid(BLOCK)
+pub fn block_start(at: i32) -> i32 {
+    at - at.rem_euclid(BLOCK)
 }
 
 /// Whether `stroke_as` fills a cell.
@@ -301,7 +275,6 @@ impl World {
             next_heat: vec![ROOM; width * height],
             awake: vec![false; chunks],
             woken: vec![false; chunks],
-            touched: vec![false; chunks],
             tick: 0,
             stream: 0,
             draw: 0,
@@ -311,14 +284,8 @@ impl World {
             owned: vec![false; width * height],
             glass: Vec::new(),
             hits: Vec::new(),
-            anchor: (0, 0),
             work: Work::default(),
         }
-    }
-
-    /// Say where in the world the top left cell is.
-    pub fn set_anchor(&mut self, anchor: (i32, i32)) {
-        self.anchor = anchor;
     }
 
     #[must_use]
@@ -360,7 +327,6 @@ impl World {
         for row in y.saturating_sub(1) / CHUNK..=(y + 1).min(self.height - 1) / CHUNK {
             for column in x.saturating_sub(1) / CHUNK..=(x + 1).min(self.width - 1) / CHUNK {
                 self.woken[row * across + column] = true;
-                self.touched[row * across + column] = true;
             }
         }
     }
@@ -432,7 +398,6 @@ impl World {
         }
         let index = row * self.across() + column;
         self.woken[index] = awake;
-        self.touched[index] = true;
     }
 
     /// The same for two chunks that `exact` and `is_awake` say are alike.
@@ -463,33 +428,45 @@ impl World {
         }
         let index = row * self.across() + column;
         self.woken[index] = awake;
-        self.touched[index] = true;
     }
 
-    /// Copy a chunk out, if it has changed since it was generated.
-    #[must_use]
-    pub fn take(&self, column: usize, row: usize) -> Option<Chunk> {
-        let chunk = row * self.across() + column;
-        self.touched[chunk].then(|| Chunk {
-            cells: rows(self.width, column, row)
-                .map(|at| self.cells[at])
-                .collect(),
-            heat: rows(self.width, column, row)
-                .map(|at| self.heat[at])
-                .collect(),
-            awake: self.woken[chunk],
-        })
-    }
-
-    /// Replace a chunk. `touched` says that it has to be kept.
-    pub fn put(&mut self, column: usize, row: usize, chunk: &Chunk, touched: bool) {
-        for (i, at) in rows(self.width, column, row).enumerate() {
-            self.cells[at] = chunk.cells[i];
-            self.heat[at] = chunk.heat[i];
+    /// Fill the grid with what `cell` says is at each place, asleep and at the
+    /// temperature its material starts at. Each has its material, its grain,
+    /// and what a deposit holds.
+    pub(crate) fn fill_with(&mut self, mut cell: impl FnMut(usize, usize) -> (Material, u8, u8)) {
+        for at in 0..self.cells.len() {
+            let (material, shade, life) = cell(at % self.width, at / self.width);
+            self.cells[at] = Cell {
+                material,
+                shade,
+                life,
+                leftward: material.moves() && shade & 1 != 0,
+                ..NOTHING
+            };
+            self.heat[at] = material.starts_at();
         }
-        let index = row * self.across() + column;
-        self.woken[index] = chunk.awake;
-        self.touched[index] = touched;
+    }
+
+    /// A world of this size with nothing in it, but each place with its own
+    /// grain, to move with what is put there from then on.
+    #[must_use]
+    pub fn blank(width: usize, height: usize) -> Self {
+        let mut world = Self::new(width, height);
+        world.fill_with(|x, y| {
+            let shade = (x.wrapping_mul(73) ^ y.wrapping_mul(151) ^ (x * y)).to_le_bytes()[0];
+            (Empty, shade, 0)
+        });
+        world
+    }
+
+    /// Simulate every chunk next tick.
+    pub(crate) fn wake_all(&mut self) {
+        self.woken.fill(true);
+    }
+
+    /// Leave every chunk be until something happens in it.
+    pub(crate) fn sleep_all(&mut self) {
+        self.woken.fill(false);
     }
 
     /// Draw random numbers for `at`, starting from the `draw`th.
@@ -655,8 +632,8 @@ impl World {
 
     /// The cells on the grid of the block that a cell is in.
     fn block(&self, x: i32, y: i32) -> impl Iterator<Item = usize> + use<> {
-        let left = block_start(x, self.anchor.0);
-        let top = block_start(y, self.anchor.1);
+        let left = block_start(x);
+        let top = block_start(y);
         let (width, height) = (self.width, self.height);
         (top..top + BLOCK)
             .flat_map(move |y| (left..left + BLOCK).map(move |x| (x, y)))
@@ -675,12 +652,11 @@ impl World {
             self.place_drill(material, to);
             return;
         }
-        let along = |from: i32, to: i32, anchor: i32| {
-            (block_start(from.min(to), anchor)..=from.max(to))
-                .step_by(BLOCK.unsigned_abs() as usize)
+        let along = |from: i32, to: i32| {
+            (block_start(from.min(to))..=from.max(to)).step_by(BLOCK.unsigned_abs() as usize)
         };
-        for y in along(from.1, to.1, self.anchor.1) {
-            for x in along(from.0, to.0, self.anchor.0) {
+        for y in along(from.1, to.1) {
+            for x in along(from.0, to.0) {
                 self.build_block(draws, x.max(0), y.max(0), material);
             }
         }
@@ -903,8 +879,7 @@ impl World {
                 for x in columns.clone() {
                     let at = y * self.width + x;
                     let next = self.next_heat[at];
-                    let cooling = !SETTLED.contains(&next) && self.cells[at].material != Lava;
-                    if cooling || (next - self.heat[at]).abs() > STILL {
+                    if next < COLD || (next - self.heat[at]).abs() > STILL {
                         self.wake(at);
                     }
                     self.heat[at] = next;
@@ -919,6 +894,10 @@ impl World {
         let material = self.cells[at].material;
         let own = material.conducts();
         let temperature = self.heat[at];
+        // Lava stays as hot as it is, whatever it gives off.
+        if material == Lava {
+            return temperature;
+        }
         let mut change = 0.0;
         let mut from = |other: usize| {
             let share = own.min(self.cells[other].material.conducts());
@@ -937,17 +916,12 @@ impl World {
         if y > 0 {
             from(at - self.width);
         }
-        // Lava keeps its own, until something touches it.
         let loses = match material {
-            Lava => 0.0,
             Empty => 0.01,
             _ => SEEPS,
         };
         change += (ROOM - temperature) * loses;
         let next = temperature + change;
-        if material == Lava {
-            return next;
-        }
         let off = next - ROOM;
         if off.abs() <= LEAST {
             ROOM
@@ -963,15 +937,20 @@ impl World {
     fn react(&mut self, at: usize) -> bool {
         let material = self.cells[at].material;
         let heat = self.heat[at];
+        if material == Water && self.quench(at) {
+            return false;
+        }
         let becomes = match material {
             Water if heat > 100.0 => Some(Steam),
             Water if heat < 0.0 => Some(Ice),
             Ice if heat > 2.0 => Some(Water),
             Steam if heat < 95.0 && self.chance(60) => Some(Water),
             Sand | Shards if heat > 600.0 => Some(Glass),
-            // Not in flight, or thrown lava would leave stone hanging in the air.
-            Lava if heat < 700.0 && self.rests(at) => Some(Stone),
-            Stone if heat > 1100.0 => Some(Lava),
+            // By a heater or the like. Lava doesn't wait for heat.
+            Stone if heat > BAKES => {
+                self.bake(at, 0);
+                return false;
+            }
             Oil if heat > 220.0 => Some(Fire),
             Wood if heat > 300.0 && self.chance(20) => Some(Fire),
             Plant if heat > 200.0 => Some(Fire),
@@ -996,6 +975,12 @@ impl World {
         }
 
         match material {
+            Lava => self.bake_around(at, RIM - 1),
+            // What it has left of the rim goes on outwards, once.
+            Obsidian if self.cells[at].life > 0 => {
+                let life = std::mem::take(&mut self.cells[at].life);
+                self.bake_around(at, life - 1);
+            }
             Fire | Smoke => return self.burn(at),
             Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
@@ -1043,6 +1028,44 @@ impl World {
             }
             _ => {}
         }
+        true
+    }
+
+    /// Bake the stone next to `at`, each to take the rim `further` cells on.
+    fn bake_around(&mut self, at: usize, further: u8) {
+        for other in self.neighbours(at) {
+            if self.cells[other].material == Stone {
+                self.bake(other, further);
+            }
+        }
+    }
+
+    /// Turn the stone at `at` to obsidian, or now and then to a diamond in it.
+    fn bake(&mut self, at: usize, further: u8) {
+        if self.chance(DIAMONDS) {
+            self.set(at, DiamondDeposit);
+            self.cells[at].life = 1;
+        } else {
+            self.set(at, Obsidian);
+            self.cells[at].life = further;
+        }
+        // Not until next tick, so that the rim grows a cell at a time, evenly.
+        self.cells[at].moved = self.tick;
+    }
+
+    /// Set lava that the water at `at` touches to stone, and boil the water off.
+    /// Not lava in flight, which would leave stone hanging in the air.
+    fn quench(&mut self, at: usize) -> bool {
+        let lava = self
+            .neighbours(at)
+            .find(|&other| self.cells[other].material == Lava && self.rests(other));
+        let Some(lava) = lava else {
+            return false;
+        };
+        self.set(lava, Stone);
+        self.heat[lava] = QUENCHED;
+        self.set(at, Steam);
+        self.heat[at] = Steam.starts_at();
         true
     }
 
@@ -1358,6 +1381,9 @@ mod tests {
             Material::Intake,
             Material::Outlet,
             Material::DeconstructPipes,
+            Material::Obsidian,
+            Material::DiamondDeposit,
+            Material::Diamond,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -1521,16 +1547,14 @@ mod tests {
     #[test]
     fn machines_fill_a_square_of_the_world_s_grid() {
         let mut world = World::new(20, 20);
-        world.set_anchor((-32, 3));
-        world.paint(9, 9, 12, Wall);
+        world.paint(7, 7, 12, Wall);
         assert_eq!(count(&world, Wall), 25);
-        // World cells -25 to -21 across and 10 to 14 down.
-        assert_eq!(at(&world, 7, 7), Wall);
-        assert_eq!(at(&world, 11, 11), Wall);
-        world.paint(8, 10, 1, Wall);
+        assert_eq!(at(&world, 5, 5), Wall);
+        assert_eq!(at(&world, 9, 9), Wall);
+        world.paint(8, 9, 1, Wall);
         assert_eq!(count(&world, Wall), 25);
         // Erasing leaves it, and deconstructing any of it takes all of it away.
-        world.paint(9, 9, 12, Empty);
+        world.paint(7, 7, 12, Empty);
         assert_eq!(count(&world, Wall), 25);
         world.paint(7, 7, 0, Material::Deconstruct);
         assert_eq!(count(&world, Wall), 0);
@@ -1786,14 +1810,35 @@ mod tests {
     }
 
     #[test]
-    fn lava_only_sets_once_it_has_stopped_flying() {
-        let mut world = column(100, &[Material::Lava]);
+    fn water_sets_lava_only_once_it_has_stopped_flying() {
+        let mut world = column(100, &[Material::Lava, Water]);
         world.cells[0].velocity = (0, 1);
-        world.heat[0] = 100.0;
-        run(&mut world, 10);
+        run(&mut world, 1);
         assert_eq!(count(&world, Material::Lava), 1);
-        settle(&mut world);
-        assert_eq!(at(&world, 0, 99), Stone);
+        let mut world = column(2, &[Water, Material::Lava]);
+        run(&mut world, 1);
+        assert_eq!(at(&world, 0, 1), Stone);
+        assert_eq!(count(&world, Steam), 1);
+    }
+
+    #[test]
+    fn lava_stays_hot_and_bakes_stone_into_obsidian_which_sleeps() {
+        let mut world = World::new(64, 64);
+        world.build((0, 40), (63, 40), Material::Wall);
+        for x in 0..64 {
+            for y in 20..40 {
+                let material = if y < 30 { Stone } else { Material::Lava };
+                world.set(y * 64 + x, material);
+                world.heat[y * 64 + x] = material.starts_at();
+            }
+        }
+        run(&mut world, 3000);
+        assert_eq!(count(&world, Material::Lava), 640);
+        let rim = count(&world, Material::Obsidian) + count(&world, Material::DiamondDeposit);
+        assert_eq!(rim, 4 * 64);
+        assert_eq!(at(&world, 32, 25), Stone);
+        assert!(world.heat[35 * 64 + 32] >= Material::Lava.starts_at());
+        assert!(world.woken.iter().all(|&woken| !woken));
     }
 
     #[test]
@@ -2122,18 +2167,6 @@ mod tests {
         for at in glass {
             assert!(world.heat[at] > 300.0);
         }
-    }
-
-    #[test]
-    fn a_body_losing_its_floor_out_of_sight_wakes_on_return() {
-        let mut world = with_glass(block(40, 76, 8, 8));
-        world.build((36, 84), (51, 84), Material::Wall);
-        run(&mut world, 200);
-        world.build((36, 84), (51, 84), Empty);
-        let bodies = world.take_bodies();
-        world.put_bodies(bodies);
-        run(&mut world, 100);
-        assert_eq!(bounds_of_glass(&world)[3], 89);
     }
 
     #[test]

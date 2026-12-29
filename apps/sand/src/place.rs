@@ -56,7 +56,6 @@ pub trait Place {
     /// Fill the view's pixels for the shader, each a `world::pixel`.
     fn pixels(&self, pixels: &mut [u8]);
 
-    /// The world to look into, once there is one, and whether it goes on past
-    /// its grid.
-    fn world(&self) -> Option<(&World, bool)>;
+    /// The world to look into, once there is one.
+    fn world(&self) -> Option<&World>;
 }

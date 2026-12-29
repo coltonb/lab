@@ -20,7 +20,7 @@ use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
 /// server is, so it has to be able to tell.
-pub const VERSION: u8 = 17;
+pub const VERSION: u8 = 18;
 
 /// The cells a page shows, across and down, unless it says otherwise.
 pub const VIEW: (u16, u16) = (200, 240);
@@ -471,7 +471,7 @@ mod tests {
         decode_update, digest, hello, load_snapshot, players, push_digest, push_pour, snapshot,
         update, version_of,
     };
-    use crate::map::shared;
+    use crate::map::generate;
     use crate::world::{Material, World};
 
     #[test]
@@ -613,7 +613,7 @@ mod tests {
             world.paint(930, 540, 4, Material::Fire);
             world.step();
         };
-        let mut world = shared();
+        let mut world = generate(0);
         // Slabs of glass, to be in the air when the copy is made.
         for x in [870, 900, 930] {
             world.stroke((x - 12, 440), (x + 12, 446), 3, Material::Glass);
@@ -641,9 +641,9 @@ mod tests {
     #[test]
     fn the_messages_are_those_of_this_version() {
         // If any of these has to change, raise `VERSION`.
-        assert_eq!(VERSION, 17);
-        assert_eq!(hello(), *b"v\x11");
-        assert_eq!(version_of(&hello()), Some(17));
+        assert_eq!(VERSION, 18);
+        assert_eq!(hello(), *b"v\x12");
+        assert_eq!(version_of(&hello()), Some(18));
         let name = Request::Name {
             id: 258,
             name: "Al".into(),

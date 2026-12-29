@@ -283,13 +283,13 @@ impl Sandbox {
         let group = inspected.read(world, corner, self.size)?;
         let (x, y) = inspected.at();
         self.inspected = Some(inspected);
-        let shown = inspect::shown(&group);
+        let [red, green, blue] = group.material.colour();
         Some(Reading {
-            title: shown.title.to_string(),
-            colour: shown.colour,
-            temperature: shown.temperature,
-            ore: shown.ore,
-            more: shown.more,
+            title: inspect::title(group.material).to_string(),
+            colour: format!("rgb({red} {green} {blue})"),
+            temperature: group.temperature,
+            ore: group.ore,
+            more: group.open,
             x: x - corner.0,
             y: y - corner.1,
         })
@@ -402,6 +402,15 @@ impl Sandbox {
         let cells =
             icon::scene(named(material)?).ok_or_else(|| JsError::new("that has no icon"))?;
         self.screen.draw_icon(&cells, icon::SIDE)
+    }
+
+    /// Whether `draw_icon` has one of the material of that name.
+    ///
+    /// # Errors
+    ///
+    /// If there is no material of that name.
+    pub fn has_icon(material: &str) -> Result<bool, JsError> {
+        Ok(icon::scene(named(material)?).is_some())
     }
 
     /// The cells across an icon.

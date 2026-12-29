@@ -719,7 +719,8 @@ impl Material {
         self.is_deconstruction() || self.is_machine()
     }
 
-    pub(super) fn is_deconstruction(self) -> bool {
+    #[must_use]
+    pub fn is_deconstruction(self) -> bool {
         matches!(self, Deconstruct | DeconstructLogistics | DeconstructPipes)
     }
 

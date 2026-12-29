@@ -131,14 +131,4 @@ only restarts one that exits. The wait between restarts doubles from 3 minutes t
 an hour, and starts again once it has stayed healthy. Nothing sends an alert yet
 ([#25](https://github.com/coltonb/lab/issues/25)).
 
-## Operations
-
-- [Add or remove an app](../docs/runbooks/add-app.md)
-- [Check on the VMs](../docs/runbooks/check-vms.md)
-- [Roll back](../docs/runbooks/roll-back.md)
-- [Rotate a tunnel token](../docs/runbooks/rotate-tunnel-token.md)
-- [Rotate a VM](../docs/runbooks/rotate-vm.md)
-- [Create or rotate the age key](../docs/runbooks/age-key.md)
-- [SSH (breakglass)](../docs/runbooks/ssh.md)
-
 New VMs install all of this from cloud-init.

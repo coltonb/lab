@@ -14,7 +14,8 @@
 // This reads what anyone on the internet sends.
 #![warn(clippy::indexing_slicing)]
 
-use crate::map::SIZE;
+use crate::map::places;
+use crate::wire::{FNV, fnv, take};
 use crate::world::{CHUNK, Exact, Material, World, is_code};
 
 /// Raise this when a message changes meaning. The page is published before the
@@ -330,12 +331,6 @@ pub fn push_digest(message: &mut Vec<u8>, first: u16, digest: u32) {
     message.extend(digest.to_le_bytes());
 }
 
-/// The chunks of the shared world, counted along each row.
-fn places() -> impl Iterator<Item = (usize, usize)> {
-    (0..usize::from(SIZE.1))
-        .flat_map(|row| (0..usize::from(SIZE.0)).map(move |column| (column, row)))
-}
-
 /// The same for two copies of the shared world that are alike in the `CHECKED`
 /// chunks from the `first`, and in how all their bodies move.
 #[must_use]
@@ -343,12 +338,10 @@ pub fn digest(world: &World, first: u16) -> u32 {
     places()
         .skip(first.into())
         .take(CHECKED.into())
-        // FNV-1a, a chunk at a time.
-        .map(|(column, row)| world.digest(column, row))
+        // A chunk at a time.
+        .map(|(column, row)| world.digest(column.into(), row.into()))
         .chain([world.digest_bodies()])
-        .fold(0x811c_9dc5, |hash, part| {
-            (hash ^ part).wrapping_mul(0x0100_0193)
-        })
+        .fold(FNV, fnv)
 }
 
 /// All that a copy of the shared world needs to go on as this one does: the tick,
@@ -361,6 +354,7 @@ pub fn snapshot(world: &World) -> Vec<u8> {
     let mut bytes = world.tick().to_le_bytes().to_vec();
     let mut runs: Vec<u8> = Vec::new();
     for (column, row) in places() {
+        let (column, row) = (column.into(), row.into());
         runs.clear();
         for exact in world.exact(column, row) {
             let [a, b, c, d] = exact.heat.to_le_bytes();
@@ -390,6 +384,7 @@ pub fn snapshot(world: &World) -> Vec<u8> {
 pub fn load_snapshot(world: &mut World, mut bytes: &[u8]) -> Option<()> {
     world.set_tick(long(&mut bytes)?);
     for (column, row) in places() {
+        let (column, row) = (column.into(), row.into());
         let [awake] = take(&mut bytes)?;
         let length = short(&mut bytes)?;
         let (runs, rest) = bytes.split_at_checked(length.into())?;
@@ -412,13 +407,6 @@ pub fn decode_update(message: &[u8]) -> Option<(u32, Vec<Record>)> {
         records.push(record);
     }
     Some((u32::from_le_bytes([a, b, c, d]), records))
-}
-
-/// The first `N` bytes, taken off `bytes`.
-fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
-    let (first, rest) = bytes.split_first_chunk::<N>()?;
-    *bytes = rest;
-    Some(*first)
 }
 
 fn short(bytes: &mut &[u8]) -> Option<u16> {

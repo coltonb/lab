@@ -1,6 +1,6 @@
 //! What a drag with something from the build menu covers, in cells of the view.
 
-use sand_core::world::{BLOCK, Material};
+use sand_core::world::{BLOCK, Material, block_start};
 
 /// The cells from the left and top, up to but not including the right and
 /// bottom.
@@ -10,14 +10,7 @@ pub type Area = [i32; 4];
 /// whichever way was dragged further, and taking them down covers a rectangle.
 pub fn end(from: (i32, i32), to: (i32, i32), material: Material) -> (i32, i32) {
     // A drill goes where the finger is.
-    if matches!(
-        material,
-        Material::Deconstruct
-            | Material::DeconstructLogistics
-            | Material::DeconstructPipes
-            | Material::Drill
-            | Material::DrillMk2
-    ) {
+    if material.is_deconstruction() || matches!(material, Material::Drill | Material::DrillMk2) {
         to
     } else if (to.0 - from.0).abs() >= (to.1 - from.1).abs() {
         (to.0, from.1)
@@ -48,7 +41,7 @@ pub fn hopper(
 /// The whole blocks from one cell to another, in a view whose top left cell is
 /// at `corner` in the world.
 pub fn area(from: (i32, i32), to: (i32, i32), corner: (i32, i32)) -> Area {
-    let start = |at: i32, corner: i32| at - (at + corner).rem_euclid(BLOCK);
+    let start = |at: i32, corner: i32| block_start(at + corner) - corner;
     [
         start(from.0.min(to.0), corner.0),
         start(from.1.min(to.1), corner.1),

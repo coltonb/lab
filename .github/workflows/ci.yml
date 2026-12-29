@@ -64,7 +64,7 @@ jobs:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
         run: |
           bash deploy/agent/install-aqua.sh "$RUNNER_TEMP/aqua"
-          "$RUNNER_TEMP/aqua/aqua" install
+          bash deploy/agent/retry.sh "$RUNNER_TEMP/aqua/aqua" install
       # The real installer, on a throwaway machine. sudo drops the environment,
       # so like a VM it has no GitHub token.
       - name: Install the VM tools

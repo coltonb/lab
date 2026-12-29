@@ -8,6 +8,7 @@ use super::Material::{
     Stone, Wood,
 };
 use super::{BLOCK, Kind as Form, ROOM, Within, World};
+use crate::wire::take;
 
 /// Ticks a drill waits once built.
 const SETTLING: u8 = 30;
@@ -198,11 +199,6 @@ impl Rig {
 
     /// What `encode_all` gave, taken off `bytes`.
     pub(super) fn decode_all(bytes: &mut &[u8]) -> Option<Vec<Self>> {
-        fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
-            let (first, rest) = bytes.split_first_chunk::<N>()?;
-            *bytes = rest;
-            Some(*first)
-        }
         (0..u32::from_le_bytes(take(bytes)?))
             .map(|_| {
                 let x = i32::from_le_bytes(take(bytes)?);
@@ -263,7 +259,7 @@ impl World {
             let middle = rig.at.0 + mark.width / 2;
             let end = rig.at.1 + mark.height + i32::from(rig.length);
             for (x, y, part) in mark.head() {
-                let Some(at) = self.place_of(middle + x, end + y) else {
+                let Some(at) = self.cell_at(middle + x, end + y) else {
                     continue;
                 };
                 let across = (at % self.width).checked_sub(left).filter(|&x| x < width);
@@ -290,7 +286,7 @@ impl World {
             .find_map(|&rig| {
                 let places: Vec<usize> = rig
                     .cells(Mark::of(rig.mark)?)
-                    .filter_map(|(x, y)| self.place_of(x, y))
+                    .filter_map(|(x, y)| self.cell_at(x, y))
                     .collect();
                 places.contains(&at).then_some(places)
             })
@@ -311,7 +307,7 @@ impl World {
         };
         let places = |cells: &mut dyn Iterator<Item = (i32, i32)>| {
             cells
-                .map(|(x, y)| self.place_of(x, y))
+                .map(|(x, y)| self.cell_at(x, y))
                 .collect::<Option<Vec<_>>>()
         };
         let inside = mark.inside().map(|(x, y)| (at.0 + x, at.1 + y));
@@ -356,15 +352,19 @@ impl World {
             return false;
         };
         // Only a saved one could be partly off the grid.
-        let Some(places) = rig
-            .cells(mark)
-            .map(|(x, y)| self.place_of(x, y))
-            .collect::<Option<Vec<_>>>()
-        else {
+        if !rig.cells(mark).all(|(x, y)| self.cell_at(x, y).is_some()) {
             return true;
-        };
+        }
         // Taking down any of it takes all of it.
-        if places.iter().any(|&at| self.cells[at].material != rig.mark) {
+        let whole = rig
+            .cells(mark)
+            .filter_map(|(x, y)| self.cell_at(x, y))
+            .all(|at| self.cells[at].material == rig.mark);
+        if !whole {
+            let places: Vec<usize> = rig
+                .cells(mark)
+                .filter_map(|(x, y)| self.cell_at(x, y))
+                .collect();
             for at in places {
                 if self.cells[at].material == rig.mark {
                     self.fill(at, Empty);
@@ -391,7 +391,7 @@ impl World {
         let y = top + mark.height + i32::from(rig.length);
         let below: Vec<usize> = mark
             .string()
-            .map(|x| self.place_of(left + x, y))
+            .map(|x| self.cell_at(left + x, y))
             .collect::<Option<_>>()?;
         for &at in &below {
             let material = self.cells[at].material;
@@ -407,7 +407,7 @@ impl World {
             let free: Vec<usize> = mark
                 .inside()
                 .take_while(|&(_, y)| y == 0)
-                .filter_map(|(x, _)| self.place_of(left + x, top))
+                .filter_map(|(x, _)| self.cell_at(left + x, top))
                 .filter(|&at| self.cells[at].material.kind() == Form::Gas)
                 .collect();
             self.draw_for(at, DRAWS);
@@ -457,7 +457,7 @@ mod tests {
         let mut world = World::new(SIZE, 300);
         for y in 40..300 {
             for x in 0..100 {
-                let at = world.place_of(x, y).unwrap();
+                let at = world.cell_at(x, y).unwrap();
                 world.fill(at, ground);
             }
         }
@@ -470,7 +470,7 @@ mod tests {
     /// Where a place from the drill's top left is in the grid.
     fn place(world: &World, x: i32, y: i32) -> usize {
         let (left, top) = world.rigs[0].at;
-        world.place_of(left + x, top + y).unwrap()
+        world.cell_at(left + x, top + y).unwrap()
     }
 
     /// Take away what is in the pan, as a lift does.
@@ -589,6 +589,6 @@ mod tests {
     }
 
     fn place_grid(world: &World, x: i32, y: i32) -> usize {
-        world.place_of(x, y).unwrap()
+        world.cell_at(x, y).unwrap()
     }
 }

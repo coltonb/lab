@@ -1,8 +1,7 @@
 //! Rigid bodies. A body is a record of its cells and how they move, and is
 //! stamped into the grid wherever it is, so that the rest of the world sees
 //! ordinary cells. Rapier moves them, in a scene made afresh each tick from the
-//! records, which are then all there is to keep. What a body does besides is up
-//! to its `Kind`, so that other things, such as a drill, can be bodies too.
+//! records, which are then all there is to keep.
 
 mod bytes;
 
@@ -15,7 +14,8 @@ use rapier2d::prelude::{
 };
 
 use super::Material::{Empty, Glass, Shards};
-use super::{Kind as Form, Material, ROOM, Rig, World};
+use super::{Kind as Form, ROOM, Rig, World};
+use crate::wire::{FNV, fnv};
 
 /// The collision group of the grains on the ground.
 const GRAINS: Group = Group::GROUP_3;
@@ -52,31 +52,8 @@ const CRUSHES: usize = 3;
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x4000_0000;
 
-/// What a body is, apart from how it moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Glass,
-}
-
-impl Kind {
-    /// What its cells are in the grid.
-    fn material(self) -> Material {
-        match self {
-            Self::Glass => Glass,
-        }
-    }
-
-    /// Whether a hard knock or a heavy load breaks it.
-    fn shatters(self) -> bool {
-        match self {
-            Self::Glass => true,
-        }
-    }
-}
-
 #[derive(Clone)]
 pub struct Body {
-    kind: Kind,
     /// The middle of each cell, from the middle of the body, unturned.
     cells: Vec<Vector>,
     /// Where the middle is, in the world.
@@ -104,9 +81,8 @@ impl Body {
     }
 
     /// A body of the cells whose middles are `points`, in the world.
-    fn new(kind: Kind, points: &[Vector]) -> Self {
+    fn new(points: &[Vector]) -> Self {
         let mut body = Self {
-            kind,
             cells: points.to_vec(),
             at: Vector::ZERO,
             turn: Rotation::IDENTITY,
@@ -316,13 +292,6 @@ impl World {
         )
     }
 
-    /// The place in the grid of a cell of the world.
-    pub(super) fn place_of(&self, x: i32, y: i32) -> Option<usize> {
-        let x = usize::try_from(x).ok()?;
-        let y = usize::try_from(y).ok()?;
-        (x < self.width && y < self.height).then_some(y * self.width + x)
-    }
-
     /// Whether all of a body is over the grid, give or take a cell, as one
     /// pushed against its edge may be. One that isn't waits.
     fn present(&self, body: &Body) -> bool {
@@ -362,13 +331,9 @@ impl World {
     /// The same for two copies of a world whose bodies are moving alike. Their
     /// cells are in the chunks' digests.
     pub(crate) fn digest_bodies(&self) -> u32 {
-        // FNV-1a, a word at a time.
-        let mix = |hash: u32, word: u32| (hash ^ word).wrapping_mul(0x0100_0193);
         let mut rigs = Vec::new();
         Rig::encode_all(&self.rigs, &mut rigs);
-        let start = rigs
-            .iter()
-            .fold(0x811c_9dc5, |hash, &byte| mix(hash, byte.into()));
+        let start = rigs.iter().fold(FNV, |hash, &byte| fnv(hash, byte.into()));
         self.bodies.iter().fold(start, |hash, body| {
             let counts = [
                 u32::from(body.setting),
@@ -377,7 +342,7 @@ impl World {
                 u32::try_from(body.stamped.len()).unwrap_or_default(),
             ];
             let numbers = body.motion().map(f32::to_bits);
-            counts.into_iter().chain(numbers).fold(hash, mix)
+            counts.into_iter().chain(numbers).fold(hash, fnv)
         })
     }
 
@@ -441,10 +406,7 @@ impl World {
     fn crush(&mut self) {
         let loads = self.loads();
         let mut crushed: Vec<usize> = (0..self.bodies.len())
-            .filter(|&i| {
-                let body = &self.bodies[i];
-                body.kind.shatters() && loads[i] > cells(BEARS * body.cells.len())
-            })
+            .filter(|&i| loads[i] > cells(BEARS * self.bodies[i].cells.len()))
             .collect();
         crushed.sort_by(|&a, &b| self.bodies[b].at.y.total_cmp(&self.bodies[a].at.y));
         crushed.truncate(CRUSHES);
@@ -536,7 +498,7 @@ impl World {
             let lost = body.rests_on.as_ref().is_some_and(|under| {
                 under
                     .iter()
-                    .any(|&(x, y)| self.place_of(x, y).is_some_and(|at| !self.holds(at)))
+                    .any(|&(x, y)| self.cell_at(x, y).is_some_and(|at| !self.holds(at)))
             });
             if lost || fast.iter().any(|&f| self.bodies[f].near(body)) {
                 self.bodies[i].wake();
@@ -559,11 +521,10 @@ impl World {
     fn wear(&mut self) {
         let mut bodies = Vec::new();
         for mut body in std::mem::take(&mut self.bodies) {
-            let material = body.kind.material();
             let mut gone: BTreeSet<usize> = body
                 .stamped
                 .iter()
-                .filter(|&(&at, _)| self.cells[at].material != material)
+                .filter(|&(&at, _)| self.cells[at].material != Glass)
                 .map(|(_, &i)| i)
                 .collect();
             if gone.is_empty() {
@@ -590,7 +551,7 @@ impl World {
             for (&at, i) in &body.stamped {
                 if gone.contains(i) {
                     self.owned[at] = false;
-                    if self.cells[at].material == material {
+                    if self.cells[at].material == Glass {
                         self.set(at, Empty);
                     }
                 }
@@ -655,7 +616,7 @@ impl World {
                 places.push((at, points.len()));
                 points.push(self.middle(at));
             }
-            let mut body = Body::new(Kind::Glass, &points);
+            let mut body = Body::new(&points);
             body.stamped = places.into_iter().collect();
             body.setting = SETS;
             self.grain(&body.stamped);
@@ -750,7 +711,7 @@ impl World {
                 body.was = (body.at, angle);
                 body.still = 0;
             }
-            if body.kind.shatters() && knock.length() > BREAKS && body.cells.len() >= CRUMBLES {
+            if knock.length() > BREAKS && body.cells.len() >= CRUMBLES {
                 // The side that hit is the one the knock pushes away from.
                 let side = |c: Vector| (body.turn * c).dot(-knock);
                 let hit = body
@@ -777,7 +738,7 @@ impl World {
         let (least, most) = (least - margin, most + margin);
         for y in round(least.y)..=round(most.y) {
             for x in round(least.x)..=round(most.x) {
-                let Some(at) = self.place_of(x, y) else {
+                let Some(at) = self.cell_at(x, y) else {
                     solids.insert((x, y));
                     continue;
                 };
@@ -845,13 +806,12 @@ impl World {
     /// to where the body was.
     fn stamp(&mut self, i: usize) {
         let body = &self.bodies[i];
-        let material = body.kind.material();
         let mut next = BTreeMap::new();
         let places = body.places();
         let (least, most) = body.bounds();
         for y in round(least.y) - 1..=round(most.y) + 1 {
             for x in round(least.x) - 1..=round(most.x) + 1 {
-                let Some(at) = self.place_of(x, y) else {
+                let Some(at) = self.cell_at(x, y) else {
                     continue;
                 };
                 // Which of its cells is over the middle of this one, if any.
@@ -899,7 +859,7 @@ impl World {
         for (&at, n) in &next {
             if !old.contains_key(&at) {
                 self.draw_for(at, DRAWS);
-                self.set(at, material);
+                self.set(at, Glass);
                 self.owned[at] = true;
             }
             if let Some(&heat) = heats.get(n) {

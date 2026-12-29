@@ -14,21 +14,30 @@ pub const SETTLING: u32 = 2400;
 const MIDDLE: i32 = 512;
 const _: () = assert!(MIDDLE as usize == SIZE.1 as usize * CHUNK / 2);
 
-/// The world's size in cells, across then down.
-const CELLS: (usize, usize) = (SIZE.0 as usize * CHUNK, SIZE.1 as usize * CHUNK);
+/// The same, in cells.
+pub const CELLS: (u16, u16) = (SIZE.0 * 32, SIZE.1 * 32);
+const _: () = assert!(CHUNK == 32);
+
+/// The chunks of the world, counted along each row.
+pub(crate) fn places() -> impl Iterator<Item = (u16, u16)> {
+    (0..SIZE.1).flat_map(|row| (0..SIZE.0).map(move |column| (column, row)))
+}
 
 /// A world's worth of empty grid, for a copy of a world to be taken up into.
 #[must_use]
 pub fn blank() -> World {
-    World::blank(CELLS.0, CELLS.1)
+    World::blank(CELLS.0.into(), CELLS.1.into())
 }
 
 /// A new world, to `settle` before anyone plays in it. The edges are like walls.
 #[must_use]
 pub fn generate(seed: u32) -> World {
-    let mut world = World::new(CELLS.0, CELLS.1);
+    let mut world = World::new(CELLS.0.into(), CELLS.1.into());
     // Once for each column, as it costs much more than looking it up.
-    let surface: Vec<i32> = (0..).take(CELLS.0).map(|x| ground(seed, x)).collect();
+    let surface: Vec<i32> = (0..)
+        .take(CELLS.0.into())
+        .map(|x| ground(seed, x))
+        .collect();
     world.fill_with(|x, y| {
         let depth = surface.get(x).copied();
         let (Some(surface), Ok(x), Ok(y)) = (depth, i32::try_from(x), i32::try_from(y)) else {

@@ -33,7 +33,7 @@ impl World {
     /// What there is to see at a cell of the world, if it is on the grid.
     #[must_use]
     pub fn looked_at(&self, at: (i32, i32)) -> Option<Material> {
-        self.place_of(at.0, at.1).map(|at| self.looked(at))
+        self.cell_at(at.0, at.1).map(|at| self.looked(at))
     }
 
     /// What is at a cell of the world, if it is on the grid. A group is looked
@@ -41,7 +41,7 @@ impl World {
     /// last two excluded.
     #[must_use]
     pub fn inspect(&self, at: (i32, i32), area: [i32; 4]) -> Option<Group> {
-        let start = self.place_of(at.0, at.1)?;
+        let start = self.cell_at(at.0, at.1)?;
         let material = self.looked(start);
         let (places, open) = if let Some(places) = self.drill_at(start) {
             (places, false)
@@ -126,7 +126,7 @@ mod tests {
     fn fill(world: &mut World, from: (i32, i32), to: (i32, i32), material: Material) {
         for y in from.1..to.1 {
             for x in from.0..to.0 {
-                let at = world.place_of(x, y).unwrap();
+                let at = world.cell_at(x, y).unwrap();
                 world.set(at, material);
             }
         }

@@ -5,8 +5,10 @@
 //!
 //! All three are blocks, and those that touch are joined.
 
+use std::collections::HashSet;
+
 use super::Material::{self, Intake, Outlet, Pipe};
-use super::{BLOCK, Kind, World};
+use super::{BLOCK, Kind, World, block_start};
 
 /// The most cells an intake moves in a tick.
 const RATE: usize = 2;
@@ -28,12 +30,6 @@ impl Material {
 }
 
 impl World {
-    /// The cell at a place in the grid, unless that is off it.
-    fn cell_at(&self, x: i32, y: i32) -> Option<usize> {
-        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
-        (x < self.width && y < self.height).then_some(y * self.width + x)
-    }
-
     /// What a block is made of, going by its first cell on the grid, or nothing
     /// if none of it is.
     fn made_of(&self, (x, y): Block) -> Option<Material> {
@@ -55,7 +51,9 @@ impl World {
 
     /// The places next to the outlets joined to a block.
     fn outlets_from(&self, from: Block) -> Vec<usize> {
+        // In the order found, which the order of `places` comes from.
         let mut blocks = vec![from];
+        let mut seen = HashSet::from([from]);
         let mut places = Vec::new();
         let mut at = 0;
         while let Some(&(x, y)) = blocks.get(at) {
@@ -66,7 +64,7 @@ impl World {
                 let Some(material) = self.made_of(next).filter(|m| m.is_pipework()) else {
                     continue;
                 };
-                if blocks.contains(&next) {
+                if !seen.insert(next) {
                     continue;
                 }
                 blocks.push(next);
@@ -88,7 +86,7 @@ impl World {
             return;
         }
         self.wake(at);
-        let intake = (x - x.rem_euclid(BLOCK), y - y.rem_euclid(BLOCK));
+        let intake = (block_start(x), block_start(y));
         let mut liquid: Vec<usize> = self
             .around(intake)
             .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)

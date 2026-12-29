@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Check committed secrets: bash check-secrets.sh [file...]
-# Without arguments, checks every file.
+# Check committed secrets, new files included.
 # Prints file names only, never their contents, because logs are public. This
 # runs after a push, so anything it catches is already public: revoke it.
 set -euo pipefail
@@ -20,12 +19,8 @@ post_quantum() {
     END     { exit !ok }' "$1"
 }
 
-if (($# == 0)); then
-  mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
-  set -- "${files[@]}"
-fi
-
-for file in "$@"; do
+mapfile -d '' -t files < <(git ls-files -z --cached --others --exclude-standard)
+for file in "${files[@]}"; do
   case $file in
     *.env) bad "$file" "env files are not committed" ;;
     */secrets/*)

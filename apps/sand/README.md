@@ -22,7 +22,8 @@ it is TypeScript:
   along, and turns round when stopped, so open water never comes to rest. One
   with a velocity
   speeds up under gravity, flies, and splashes, scatters or bounces where it
-  comes down, each material in its own way, as its row in `world.rs` says. A
+  comes down, each material in its own way, as its row in
+  [`world/materials.rs`](core/src/world/materials.rs) says. A
   lift takes grains up, and tosses what reaches its top a little way, to the
   side it is headed. A hopper is a lift that throws it aslant instead, to the
   left or the right. To a liquid neither is there. A belt carries the whole pile on it, but of

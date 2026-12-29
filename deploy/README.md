@@ -18,6 +18,13 @@ applied when its hash changes and recorded only once that works, so a failure is
 retried at the next run without holding back the other parts. Other commits,
 such as docs, change nothing.
 
+## Old images
+
+After a run with no failures, the poller removes every image that no container
+uses (`docker image prune --all`), so that updates don't fill the boot volume. A
+failed run removes nothing, so its retry need not download again. A
+[roll back](../docs/runbooks/roll-back.md) pulls the old image from its registry.
+
 ## Reboots
 
 `unattended-upgrades` installs updates but does not reboot. `lab-reboot.timer`

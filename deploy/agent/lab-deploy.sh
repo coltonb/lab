@@ -258,6 +258,15 @@ check_health() {
   return "$failed"
 }
 
+# Each update leaves the image before it behind, so remove those that no
+# container uses. A roll back pulls its image again.
+prune_images() {
+  local out
+  out=$(docker image prune --all --force) || return 1
+  # Quiet when there was nothing to remove, which is most runs.
+  [[ $out == "Total reclaimed space: 0B" ]] || echo "$out"
+}
+
 # runner <command> [args...]: deploy/agent/runner.py from the checkout. It is
 # not installed, so that a mistake in it cannot stop the next poll.
 runner() {
@@ -317,6 +326,9 @@ main() {
   # state is in place.
   runner migrate || failed=1
   check_health || failed=1
+  # Only after a run that went well: a failed one may have pulled images that no
+  # container uses yet, and would download them again at every retry.
+  ((failed)) || prune_images || failed=1
   return "$failed"
 }
 

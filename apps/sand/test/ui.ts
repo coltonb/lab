@@ -102,7 +102,13 @@ test("a new world settles before play, and is kept", async ({ open, shot }) => {
   const phone = await open("phone");
   await phone.locator("[data-play=offline]:enabled").click();
   await shot(phone, "phone-loading");
+  // Drawing without a GPU takes most of the time the world has to settle in, and
+  // a small window has little to draw.
+  const size = phone.viewportSize();
+  assert.ok(size);
+  await phone.setViewportSize({ width: 120, height: 160 });
   await settled(phone);
+  await phone.setViewportSize(size);
   // The world is still there after the page is closed, so isn't made again.
   await phone.waitForFunction(() => localStorage.getItem("sand.world"));
   await phone.reload();

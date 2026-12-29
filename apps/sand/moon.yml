@@ -43,7 +43,7 @@ tasks:
     # CI splits the tests between this many jobs, each given its SHARD, as they
     # don't fit in one job's time.
     env:
-      SHARDS: "4"
+      SHARDS: "5"
     inputs: ["@group(repo)", "@group(skips)"]
     deps: [root:deps, ~:build, ~:server]
     options:

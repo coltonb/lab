@@ -12,9 +12,6 @@ env:
   # CI attaches no debugger, and the cache of what it compiles is far smaller
   # without the debug info.
   CARGO_PROFILE_DEV_DEBUG: 0
-  # On a pull request, moon ci runs a task only if the change affects it. Main
-  # runs them all.
-  MOON_FORCE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
   lint:
@@ -33,16 +30,13 @@ jobs:
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
 
-  # Every module's tests, browser tests included, split between jobs by moon. The
-  # tasks they depend on run in each job that needs them.
-  test:
-    name: test (${{ matrix.job }})
-    strategy:
-      fail-fast: false
-      matrix:
-        job: [0, 1, 2, 3]
+  # Lists the tests to run, browser tests included, so that no job starts without
+  # one: those that a pull request affects, and all of them on main.
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,20 +46,52 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: ./.github/actions/setup-tools
+      - id: plan
+        env:
+          AFFECTED: ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+          AQUA_GITHUB_TOKEN: ${{ github.token }}
+        # For pipefail, so that a query that fails can't pass as an empty list.
+        shell: bash
+        run: |
+          # Without the history, moon only warns, and finds nothing affected.
+          [ "$(git rev-parse --is-shallow-repository)" = false ]
+          # moon waits for a list of files on an open stdin. A task's SHARDS is
+          # how many jobs to split it between.
+          tests=$(moon query tasks 'task=[test,ui]' ${AFFECTED:+"$AFFECTED"} </dev/null |
+            jq -c '[.tasks[][] | .target as $target | (.env.SHARDS // "1" | tonumber) as $shards |
+              range($shards) | {target: $target, shard: "\(. + 1)/\($shards)"}]')
+          echo "$tests"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    # GitHub fails a matrix with nothing in it.
+    if: needs.plan.outputs.tests != '[]'
+    name: test (${{ matrix.target }} ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:
-          name: test-${{ matrix.job }}
-          rust: true
-      - run: moon ci :test :ui --job "$JOB" --job-total "$JOB_TOTAL"
+          name: ${{ matrix.target }}
+          rust: ${{ startsWith(matrix.target, 'sand') }}
+      # Forced, as the plan has already picked what is affected.
+      - run: moon ci --force "$TARGET"
         env:
-          JOB: ${{ matrix.job }}
-          JOB_TOTAL: ${{ strategy.job-total }}
+          TARGET: ${{ matrix.target }}
+          SHARD: ${{ matrix.shard }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
-      # Of the browser tests, if moon ran any here.
-      - if: always()
+      - if: always() && endsWith(matrix.target, ':ui')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots-${{ matrix.job }}
+          name: screenshots-${{ strategy.job-index }}
           path: apps/*/screenshots
-          if-no-files-found: ignore
           overwrite: true

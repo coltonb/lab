@@ -38,7 +38,11 @@ tasks:
     # The browser that goes with the pinned Playwright. Quick once it is there.
     script: >-
       pnpm --filter ui-test exec playwright install --only-shell chromium &&
-      pnpm --filter ui-test exec playwright test --project=sand
+      pnpm --filter ui-test exec playwright test --project=sand --shard=${SHARD:-1/1}
+    # CI splits the tests between this many jobs, each given its SHARD, as they
+    # don't fit in one job's time.
+    env:
+      SHARDS: "6"
     inputs: ["@group(repo)", "@group(skips)"]
     deps: [root:deps, ~:build, ~:server]
     options:

@@ -14,6 +14,7 @@ tasks:
     inputs: ["@group(repo)"]
 
 # A missing input would replay an old pass or an old build, and CI keeps no
-# cache of moon's to gain from.
+# cache of moon's to gain from. It would also take one shard of the browser tests
+# for another.
 taskOptions:
   cache: false

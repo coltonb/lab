@@ -71,15 +71,15 @@
 }
 
 :is([data-pick="pipe"], [data-material="pipe"]) {
-  --colour: rgb(150 160 175);
+  --colour: rgb(214 166 100);
 }
 
 :is([data-pick="intake"], [data-material="intake"]) {
-  --colour: rgb(80 190 150);
+  --colour: rgb(190 140 82);
 }
 
 :is([data-pick="outlet"], [data-material="outlet"]) {
-  --colour: rgb(230 140 70);
+  --colour: rgb(236 200 110);
 }
 
 :is([data-pick="drill"], [data-material="drill"]) {

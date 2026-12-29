@@ -162,32 +162,44 @@ const SAND_SPOUT: Tile = Tile {
     right: ".....",
 };
 
-/// A plain casing. The shader draws it round what it joins.
+/// A brass tube. The shader draws it round what it joins, so this is only what
+/// a drag shows.
 const PIPE: Tile = Tile {
-    colours: &[(b'i', [78, 84, 96]), (b's', [150, 160, 175])],
-    face: ["iiiii", "isssi", "isssi", "isssi", "iiiii"],
+    colours: &[
+        (b'k', [70, 46, 34]),
+        (b'y', [236, 200, 110]),
+        (b'H', [214, 166, 100]),
+        (b'h', [146, 100, 58]),
+    ],
+    face: ["kkkkk", "yyyyy", "HHHHH", "hhhhh", "kkkkk"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
 };
 
-/// A grate in a green frame, for liquid to go in through.
+/// Brass bars between timber rails, for liquid to go in through.
 const INTAKE: Tile = Tile {
-    colours: &[(b'g', [80, 190, 150]), (b'k', [12, 20, 24])],
-    face: ["ggggg", "gkgkg", "gkgkg", "gkgkg", "ggggg"],
+    colours: &[
+        (b'r', [190, 140, 82]),
+        (b'R', [130, 90, 54]),
+        (b'y', [236, 200, 110]),
+        (b'b', [34, 26, 24]),
+    ],
+    face: ["rrrrr", "bybyb", "bybyb", "bybyb", "RRRRR"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
 };
 
-/// An open mouth in an orange frame, for it to come out of.
+/// A brass mouth, open and dark, with a drop in it.
 const OUTLET: Tile = Tile {
     colours: &[
-        (b'o', [230, 140, 70]),
-        (b'k', [12, 20, 24]),
+        (b'y', [236, 200, 110]),
+        (b'u', [90, 66, 30]),
+        (b'k', [6, 4, 10]),
         (b'w', [90, 170, 255]),
     ],
-    face: ["ooooo", "okkko", "okwko", "okkko", "ooooo"],
+    face: ["yyyyy", "ykkku", "ykwku", "ykkku", "yuuuu"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

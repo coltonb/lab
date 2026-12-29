@@ -619,7 +619,7 @@ const TABLE: [Properties; COUNT] = [
         density: 7,
         conducts: 0.0,
         starts_at: ROOM,
-        colour: [150, 160, 175],
+        colour: [214, 166, 100],
         motion: UNMOVING,
     },
     Properties {
@@ -629,7 +629,7 @@ const TABLE: [Properties; COUNT] = [
         density: 7,
         conducts: 0.0,
         starts_at: ROOM,
-        colour: [80, 190, 150],
+        colour: [190, 140, 82],
         motion: UNMOVING,
     },
     Properties {
@@ -639,7 +639,7 @@ const TABLE: [Properties; COUNT] = [
         density: 7,
         conducts: 0.0,
         starts_at: ROOM,
-        colour: [230, 140, 70],
+        colour: [236, 200, 110],
         motion: UNMOVING,
     },
     Properties {

@@ -85,22 +85,35 @@ bool joins(ivec2 at) {
     return other == PIPE || other == INTAKE || other == OUTLET;
 }
 
-// A pipe's colour: a tube towards what it joins, closed where it stops.
+// A pipe's colour: a brass tube towards what it joins, closed where it stops,
+// bevelled and lit from the top left as the drills are, with a band at each
+// block of a straight run.
 vec3 piped(ivec2 at, ivec2 in_block) {
     ivec2 first = at - in_block;
     bool left = joins(first + ivec2(-1, in_block.y));
     bool right = joins(first + ivec2(BLOCK, in_block.y));
     bool up = joins(first + ivec2(in_block.x, -1));
     bool down = joins(first + ivec2(in_block.x, BLOCK));
-    ivec2 far = ivec2(BLOCK - 1);
-    bool wall = (in_block.x == 0 && !left) || (in_block.x == far.x && !right)
-        || (in_block.y == 0 && !up) || (in_block.y == far.y && !down);
+    int far = BLOCK - 1;
+    bool wall = (in_block.x == 0 && !left) || (in_block.x == far && !right)
+        || (in_block.y == 0 && !up) || (in_block.y == far && !down);
     // The inside of a bend, or where pipes branch.
-    bool notch = (in_block.x == 0 || in_block.x == far.x) && (in_block.y == 0 || in_block.y == far.y);
+    bool notch = (in_block.x == 0 || in_block.x == far) && (in_block.y == 0 || in_block.y == far);
     if (wall || notch) {
-        return vec3(78.0, 84.0, 96.0) / 255.0;
+        return vec3(70.0, 46.0, 34.0) / 255.0;
     }
-    return palette[PIPE] + (in_block == ivec2(BLOCK / 2) ? 0.12 : 0.0);
+    bool across = left && right && !up && !down;
+    bool along = up && down && !left && !right;
+    if ((across && in_block.x == 0) || (along && in_block.y == 0)) {
+        return vec3(130.0, 90.0, 54.0) / 255.0;
+    }
+    if ((in_block.y == 1 && !up) || (in_block.x == 1 && !left)) {
+        return vec3(236.0, 200.0, 110.0) / 255.0;
+    }
+    if ((in_block.y == far - 1 && !down) || (in_block.x == far - 1 && !right)) {
+        return vec3(146.0, 100.0, 58.0) / 255.0;
+    }
+    return palette[PIPE];
 }
 
 void main() {

@@ -15,7 +15,7 @@ services:
     network_mode: host
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

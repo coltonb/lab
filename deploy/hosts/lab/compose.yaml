@@ -8,7 +8,7 @@ services:
       - "127.0.0.1:8080:80"
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     tmpfs:
       - /var/cache/nginx
@@ -43,7 +43,7 @@ services:
         required: false
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     # For the healthcheck's heartbeat file.
     tmpfs:
@@ -63,7 +63,7 @@ services:
       - sand-world:/data
     restart: unless-stopped
     logging:
-      options: { max-size: 10m, max-file: "3" }
+      driver: journald
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -73,5 +73,59 @@ services:
     # Leaves a core for the rest.
     cpus: 1
 
+  # The box's logs. Only the tunnel reaches it, on localhost, and passes on
+  # only queries: see terraform/observe.tf. The apps aren't on its network.
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.57.0@sha256:371f181146fcf9c3797f9f0a5dbbde2acf202def80529c455b8e889875ab6e3a
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=30d
+      # The disk also holds the apps and the sand world.
+      - -retention.maxDiskSpaceUsageBytes=5GiB
+    ports:
+      - "127.0.0.1:9428:9428"
+    networks: [logs]
+    volumes:
+      - logs:/data
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, /victoria-logs-prod, -healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # No healthcheck: the image has nothing to run one with.
+  fluent-bit:
+    image: fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa
+    command: [/fluent-bit/bin/fluent-bit, -c, /fluent-bit/etc/fluent-bit.yaml]
+    networks: [logs]
+    volumes:
+      # Root reads it as its owner, so it needs no capability.
+      - /var/log/journal:/var/log/journal:ro
+      - fluent-bit:/var/lib/fluent-bit
+      - ./fluent-bit/fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
+    labels:
+      # The hash of fluent-bit/fluent-bit.yaml, so that a change to it is deployed.
+      config: "d0438a3e550c"
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+
+networks:
+  # Compose puts a service with no networks on the default one.
+  logs:
+
 volumes:
   sand-world:
+  logs:
+  fluent-bit:

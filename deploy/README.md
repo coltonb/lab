@@ -109,6 +109,11 @@ Each run writes `status.json`, which `nginx` serves at
 | `compose`         | Docker Compose version                                                     |
 | `reboot_required` | Ubuntu has an update that needs a reboot                                   |
 
+## Logs
+
+On `lab`, containers log to the journal, which `fluent-bit` ships to
+VictoriaLogs. [Read the logs](../docs/runbooks/read-logs.md).
+
 ## Failed runs
 
 A run fails if a part cannot be applied, a migration fails, or a container is

@@ -14,8 +14,10 @@ A published image. `lab` is arm64, `lab-micro` is x86.
      recorded as a successful deploy.
    - Set `mem_limit`, and publish ports on `127.0.0.1` only.
    - Set `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`,
-     `read_only: true` and the `logging` limits, as the other services do.
-     `just lint` checks these: see `policy/compose.rego`.
+     `read_only: true` and the `logging` settings, as the box's other services do.
+     On `lab`, logging to journald is what gets the app into
+     [the logs](read-logs.md). `just lint` checks these: see
+     `policy/compose.rego`.
    - Don't use `network_mode: host`. It gets past the metadata block, so the
      app could read the secrets key.
    - Don't use `build:`. The deploy does not rebuild when the source changes.

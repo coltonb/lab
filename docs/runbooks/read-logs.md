@@ -81,8 +81,6 @@ search its words instead.
 
 ## Metrics
 
-**Not tried on the VMs yet.**
-
 What there is to read is in
 [the server's source](../../apps/sand/server/src/metrics.rs), each name starting
 with `sand_`. The phone sign-in and the agents' network secret are the ones

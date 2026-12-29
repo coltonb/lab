@@ -18,7 +18,9 @@ again.
 ## Verify
 
 The VMs pick it up within about 5 minutes, even if the bad change took a tunnel
-down, because they pull straight from GitHub. Then
+down, because they pull straight from GitHub. An old image has to download again,
+as the VMs [remove unused ones](../../deploy/README.md#old-images), so a large one
+takes longer and needs its registry to be up. Then
 [check on them](check-vms.md).
 
 ## If it fails

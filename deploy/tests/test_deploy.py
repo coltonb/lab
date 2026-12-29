@@ -36,6 +36,8 @@ STUB_DOCKER = """#!/usr/bin/env bash
 echo "$*" >> "$DOCKER_LOG"
 case "$*" in
   "compose version --short") echo 2.40.3 ;;
+  "image prune"*) echo "Total reclaimed space: 0B" ;;
+  compose*" up "*) [[ -z ${UP_FAILS-} ]] || exit 1 ;;
   *"config --services") echo nginx ;;
   ps*com.docker.compose.service*) echo "nginx "; echo "${REVISION:+adonis $REVISION}" ;;
   ps*project=lab-apps*health=unhealthy*) [[ -z ${UNHEALTHY-} ]] || echo "$UNHEALTHY" ;;
@@ -333,6 +335,23 @@ class Box(unittest.TestCase):
             self.restarted(4, ago)
             self.poll()
             self.assertEqual(record.exists(), kept, (health, ago))
+
+    def prunes(self) -> int:
+        """Count how often unused images have been removed."""
+        lines = (self.tmp / "docker.log").read_text().splitlines()
+        return lines.count("image prune --all --force")
+
+    def test_images_are_pruned_only_after_a_run_that_went_well(self) -> None:
+        """A failed run keeps what it pulled, and what a roll back would start."""
+        self.env["UP_FAILS"] = "1"
+        self.poll(expect=1)
+        del self.env["UP_FAILS"]
+        self.env["UNHEALTHY"] = "lab-apps-adonis-1"
+        self.poll(expect=1)
+        self.assertEqual(self.prunes(), 0)
+        del self.env["UNHEALTHY"]
+        self.poll()
+        self.assertEqual(self.prunes(), 1)
 
     def test_status_is_written_when_the_fetch_fails(self) -> None:
         """A run that stops early still reports."""

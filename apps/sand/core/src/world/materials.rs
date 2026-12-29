@@ -622,7 +622,8 @@ const TABLE: [Properties; COUNT] = [
         name: None,
         kind: Kind::Solid,
         density: 7,
-        conducts: 0.3,
+        // As the obsidian around it.
+        conducts: 0.0,
         starts_at: ROOM,
         colour: [110, 235, 240],
         motion: UNMOVING,

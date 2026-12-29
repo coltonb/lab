@@ -18,6 +18,9 @@ use motion::{Motion, UNMOVING, Within};
 
 /// Hotter than this, stone bakes into obsidian, which nothing melts.
 const BAKES: f32 = 700.0;
+/// How thick a rim of obsidian lava bakes. A rule, not heat, so that obsidian
+/// can pass none on, and the water outside it doesn't boil for ever.
+const RIM: u8 = 4;
 /// One in this many of the stones that bake holds a diamond.
 const DIAMONDS: u32 = 500;
 /// Degrees Celsius.
@@ -924,13 +927,10 @@ impl World {
             Ice if heat > 2.0 => Some(Water),
             Steam if heat < 95.0 && self.chance(60) => Some(Water),
             Sand | Shards if heat > 600.0 => Some(Glass),
+            // By a heater or the like. Lava doesn't wait for heat.
             Stone if heat > BAKES => {
-                if self.chance(DIAMONDS) {
-                    self.set(at, DiamondDeposit);
-                    self.cells[at].life = 1;
-                    return false;
-                }
-                Some(Obsidian)
+                self.bake(at, 0);
+                return false;
             }
             Oil if heat > 220.0 => Some(Fire),
             Wood if heat > 300.0 && self.chance(20) => Some(Fire),
@@ -956,6 +956,12 @@ impl World {
         }
 
         match material {
+            Lava => self.bake_around(at, RIM - 1),
+            // What it has left of the rim goes on outwards, once.
+            Obsidian if self.cells[at].life > 0 => {
+                let life = std::mem::take(&mut self.cells[at].life);
+                self.bake_around(at, life - 1);
+            }
             Fire | Smoke => return self.burn(at),
             Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
@@ -1005,6 +1011,28 @@ impl World {
             _ => {}
         }
         true
+    }
+
+    /// Bake the stone next to `at`, each to take the rim `further` cells on.
+    fn bake_around(&mut self, at: usize, further: u8) {
+        for other in self.neighbours(at) {
+            if self.cells[other].material == Stone {
+                self.bake(other, further);
+            }
+        }
+    }
+
+    /// Turn the stone at `at` to obsidian, or now and then to a diamond in it.
+    fn bake(&mut self, at: usize, further: u8) {
+        if self.chance(DIAMONDS) {
+            self.set(at, DiamondDeposit);
+            self.cells[at].life = 1;
+        } else {
+            self.set(at, Obsidian);
+            self.cells[at].life = further;
+        }
+        // Not until next tick, so that the rim grows a cell at a time, evenly.
+        self.cells[at].moved = self.tick;
     }
 
     /// Set lava that the water at `at` touches to stone, and boil the water off.
@@ -1771,8 +1799,9 @@ mod tests {
         }
         run(&mut world, 3000);
         assert_eq!(count(&world, Material::Lava), 640);
-        assert_eq!(at(&world, 32, 29), Material::Obsidian);
-        assert_eq!(at(&world, 32, 20), Stone);
+        let rim = count(&world, Material::Obsidian) + count(&world, Material::DiamondDeposit);
+        assert_eq!(rim, 4 * 64);
+        assert_eq!(at(&world, 32, 25), Stone);
         assert!(world.heat[35 * 64 + 32] >= Material::Lava.starts_at());
         assert!(world.woken.iter().all(|&woken| !woken));
     }

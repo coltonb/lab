@@ -17,25 +17,6 @@ env:
   MOON_FORCE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
-  modules:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      modules: ${{ steps.list.outputs.modules }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-tools
-      - id: list
-        # For pipefail, so that a failing moon can't pass as an empty list.
-        shell: bash
-        run: |
-          modules=$(moon query tasks | jq -c '[.tasks | to_entries[] | select(.value.test) | .key]')
-          echo "modules=$modules" >> "$GITHUB_OUTPUT"
-        env:
-          AQUA_GITHUB_TOKEN: ${{ github.token }}
-
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -52,12 +33,14 @@ jobs:
         env:
           AQUA_GITHUB_TOKEN: ${{ github.token }}
 
+  # Every module's tests, browser tests included, split between jobs by moon. The
+  # tasks they depend on run in each job that needs them.
   test:
-    needs: modules
+    name: test (${{ matrix.job }})
     strategy:
       fail-fast: false
       matrix:
-        module: ${{ fromJSON(needs.modules.outputs.modules) }}
+        job: [0, 1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -71,9 +54,18 @@ jobs:
       - uses: ./.github/actions/setup-tools
       - uses: ./.github/actions/check-cache
         with:
-          name: ${{ matrix.module }}
-          rust: ${{ startsWith(matrix.module, 'sand') }}
-      - run: moon ci "$MODULE:test"
+          name: test-${{ matrix.job }}
+          rust: true
+      - run: moon ci :test :ui --job "$JOB" --job-total "$JOB_TOTAL"
         env:
-          MODULE: ${{ matrix.module }}
+          JOB: ${{ matrix.job }}
+          JOB_TOTAL: ${{ strategy.job-total }}
           AQUA_GITHUB_TOKEN: ${{ github.token }}
+      # Of the browser tests, if moon ran any here.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.job }}
+          path: apps/*/screenshots
+          if-no-files-found: ignore
+          overwrite: true

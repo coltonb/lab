@@ -67,15 +67,6 @@ repo-policy:
     {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' |
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
-# Each app's `moon run <module>:ui-build` comes first. The arguments are `playwright
-# test`'s.
-# Run the browser tests.
-ui-run *args:
-    {{ deps }}
-    # The browser that goes with the pinned Playwright. Quick once it is there.
-    pnpm --filter ui-test exec playwright install --only-shell chromium
-    pnpm --filter ui-test exec playwright test {{ args }}
-
 # Run every module's tests, builds and whole-project checks: the `test` task in
 # its moon.yml.
 test:

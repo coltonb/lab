@@ -40,8 +40,8 @@ when a test reads something new outside its module, check that the module's
 `moon.yml` doesn't rule it out.
 Rules of our own are conftest policies in `policy/`, each with a test.
 
-Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`. `just check`
-doesn't run it; CI runs each test as a job of its own on pull requests. After
+Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`, run by its
+module's `ui` task. `just check` doesn't run it; CI does. After
 changing a UI or what it talks to, run `moon run <module>:ui`, look at the screenshots, show the owner, and say what
 wasn't tried.
 

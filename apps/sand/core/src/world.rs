@@ -5,6 +5,7 @@ mod body;
 mod drill;
 mod inspect;
 mod materials;
+mod melt;
 mod motion;
 mod pipe;
 
@@ -74,10 +75,11 @@ const MATERIAL: u8 = !WITHIN;
 const PIPEWORK: u32 = 8;
 
 use Material::{
-    Acid, Coal, Cooler, CopperOre, Deconstruct, DeconstructLogistics, DeconstructPipes,
-    DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater, HopperLeft, HopperRight,
-    Ice, Intake, IronOre, Lava, Lift, Metal, Obsidian, Oil, Plant, Powder, Rubble, Sand, SandSpout,
-    Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout, Wood,
+    Acid, BurningCoal, BurningCoalDeposit, Coal, Cooler, CopperOre, Deconstruct,
+    DeconstructLogistics, DeconstructPipes, DiamondDeposit, Drain, Drill, DrillMk2, Empty, Fire,
+    Glass, Heater, HopperLeft, HopperRight, Ice, Intake, IronOre, Lava, Lift, Metal, Obsidian, Oil,
+    Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone, Wall, Water, WaterSpout,
+    Wood,
 };
 
 /// Whether it is a material's id, with or without what the cell is in.
@@ -97,7 +99,8 @@ fn unpack(code: u16) -> (Material, Within, Option<Material>) {
 #[derive(Clone, Copy)]
 struct Cell {
     material: Material,
-    /// Ticks left, for fire and smoke. Cells left, for a deposit.
+    /// Ticks left, for fire and smoke. Cells left, for a deposit or a melt of
+    /// ore.
     life: u8,
     /// A fixed random number, for the grain in the colour.
     shade: u8,
@@ -940,6 +943,9 @@ impl World {
         if material == Water && self.quench(at) {
             return false;
         }
+        if self.change_state(at) {
+            return false;
+        }
         let becomes = match material {
             Water if heat > 100.0 => Some(Steam),
             Water if heat < 0.0 => Some(Ice),
@@ -976,6 +982,7 @@ impl World {
 
         match material {
             Lava => self.bake_around(at, RIM - 1),
+            BurningCoal | BurningCoalDeposit => return self.smoulder(at),
             // What it has left of the rim goes on outwards, once.
             Obsidian if self.cells[at].life > 0 => {
                 let life = std::mem::take(&mut self.cells[at].life);
@@ -1013,6 +1020,7 @@ impl World {
                             | IronOre
                             | CopperOre
                             | Coal
+                            | BurningCoal
                     );
                     if eats {
                         self.wake(at);
@@ -1053,17 +1061,22 @@ impl World {
         self.cells[at].moved = self.tick;
     }
 
-    /// Set lava that the water at `at` touches to stone, and boil the water off.
-    /// Not lava in flight, which would leave stone hanging in the air.
+    /// Set lava that the water at `at` touches to stone, or a melt to what it
+    /// was, and boil the water off. Not what is in flight, which would leave it
+    /// hanging in the air.
     fn quench(&mut self, at: usize) -> bool {
-        let lava = self
+        let hot = self
             .neighbours(at)
-            .find(|&other| self.cells[other].material == Lava && self.rests(other));
-        let Some(lava) = lava else {
+            .find(|&other| self.cells[other].material.is_thick() && self.rests(other));
+        let Some(hot) = hot else {
             return false;
         };
-        self.set(lava, Stone);
-        self.heat[lava] = QUENCHED;
+        if self.cells[hot].material == Lava {
+            self.set(hot, Stone);
+        } else {
+            self.freeze_cell(hot);
+        }
+        self.heat[hot] = QUENCHED;
         self.set(at, Steam);
         self.heat[at] = Steam.starts_at();
         true
@@ -1170,7 +1183,7 @@ impl World {
     /// Move a cell to another place, unless it is lava, which is thick: it
     /// often waits, awake to try again.
     fn shift(&mut self, at: usize, to: usize) {
-        if self.cells[at].material == Lava && !self.chance(3) {
+        if self.cells[at].material.is_thick() && !self.chance(3) {
             self.wake(at);
             return;
         }
@@ -1384,6 +1397,12 @@ mod tests {
             Material::Obsidian,
             Material::DiamondDeposit,
             Material::Diamond,
+            Material::MoltenIron,
+            Material::MoltenCopper,
+            Material::MoltenMetal,
+            Material::MoltenGlass,
+            Material::BurningCoal,
+            Material::BurningCoalDeposit,
         ];
         for (id, material) in (0..).zip(ids) {
             assert_eq!(material as u8, id);
@@ -2055,7 +2074,8 @@ mod tests {
     #[test]
     fn sand_dropped_on_glass_does_not_break_it() {
         for when in [0, 200] {
-            let mut world = with_glass(block(30, 80, 30, 4));
+            // Resting on the floor, as a fall of its own would break it.
+            let mut world = with_glass(block(30, 86, 30, 4));
             run(&mut world, when);
             for _ in 0..60 {
                 world.paint(45, 4, 3, Sand);
@@ -2125,9 +2145,10 @@ mod tests {
 
     #[test]
     fn a_modest_stack_holds() {
-        let pieces = block(40, 84, 12, 4)
-            .chain(block(40, 78, 12, 4))
-            .chain(block(40, 72, 12, 4));
+        // Close above each other, so that none falls far.
+        let pieces = block(40, 86, 12, 4)
+            .chain(block(40, 81, 12, 4))
+            .chain(block(40, 76, 12, 4));
         let mut world = with_glass(pieces);
         run(&mut world, 400);
         assert_eq!(world.bodies(), 3);

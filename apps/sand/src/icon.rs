@@ -54,6 +54,21 @@ const DRILL_MK2: [&str; 15] = [
     ".......d.......",
 ];
 
+/// Pipes show how they are used, a block to a letter, rather than as a row of
+/// them, which would look like a belt: `p` is pipe, `m` the machine shown, `w`
+/// water.
+fn plumbing(machine: Material) -> Option<[&'static str; 3]> {
+    match machine {
+        // A bend.
+        Material::Pipe => Some(["...", "pp.", ".p."]),
+        // Under water, with its pipe leading up and away.
+        Material::Intake => Some([".pp", "wmw", "www"]),
+        // At the end of a pipe, pouring.
+        Material::Outlet => Some(["pp.", ".m.", ".w."]),
+        _ => None,
+    }
+}
+
 /// The cells of a machine's icon, as the shader takes them. None for what the
 /// build menu doesn't have: what isn't a machine, and a hopper, which comes with
 /// a lift.
@@ -79,7 +94,7 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
     let shown = match machine {
         Material::Heater => Material::Steam,
         Material::Cooler => Material::Ice,
-        Material::WaterSpout | Material::Pipe | Material::PumpRight => Material::Water,
+        Material::WaterSpout => Material::Water,
         _ => Material::Sand,
     };
     // A cell's material, and the part of a drill that it is.
@@ -117,6 +132,15 @@ pub fn scene(machine: Material) -> Option<Vec<u8>> {
             }
             // A grain's own shade.
             let mut shade = u8::try_from((x * 7 + y * 11).rem_euclid(25)).unwrap_or_default();
+            if let Some(rows) = plumbing(machine) {
+                let block = |at: i32| usize::try_from(at / BLOCK).unwrap_or_default();
+                code = match rows[block(y)].as_bytes()[block(x)] {
+                    b'p' => Material::Pipe,
+                    b'm' => machine,
+                    b'w' => Material::Water,
+                    _ => Material::Empty,
+                } as u8;
+            }
             if let Some((material, part)) = drawn(x, y) {
                 code = material as u8;
                 shade = part.unwrap_or(shade);

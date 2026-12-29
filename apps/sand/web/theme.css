@@ -74,8 +74,12 @@
   --colour: rgb(150 160 175);
 }
 
-:is([data-pick="pump"], [data-material="pump"]) {
-  --colour: rgb(214 166 100);
+:is([data-pick="intake"], [data-material="intake"]) {
+  --colour: rgb(80 190 150);
+}
+
+:is([data-pick="outlet"], [data-material="outlet"]) {
+  --colour: rgb(230 140 70);
 }
 
 :is([data-pick="drill"], [data-material="drill"]) {

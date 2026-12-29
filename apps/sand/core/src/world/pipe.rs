@@ -1,58 +1,30 @@
-//! Pipes and pumps. Neither ever holds anything: a pump moves a liquid cell from
-//! what touches its intake straight to an empty place at its outlet, however far
-//! along the pipes that is, and only if there is such a place.
+//! Pipes, intakes and outlets. None of them ever holds anything: an intake moves
+//! a liquid cell from what touches it straight to an empty place next to an
+//! outlet, however far along the pipes that is, and only if there is such a
+//! place. So the player chooses where liquid goes in and where it comes out.
 //!
-//! Pipes are blocks, and those that touch are joined. A pump faces one way, and
-//! takes in from behind it. The pipes joined to its back and front, through any
-//! other pumps in line, take in and let out at their mouths: the blocks joined
-//! on one side only, which are open on the others. With no pipe on a side, the
-//! pump's own face there is the mouth.
+//! All three are blocks, and those that touch are joined.
 
-use super::Material::{self, Pipe, PumpDown, PumpLeft, PumpRight, PumpUp};
+use super::Material::{self, Intake, Outlet, Pipe};
 use super::{BLOCK, Kind, World};
 
-/// The most cells a pump moves in a tick.
+/// The most cells an intake moves in a tick.
 const RATE: usize = 2;
 /// Sets the numbers drawn here apart from a cell's others.
 const DRAWS: u32 = 0x1000_0000;
 
-/// Left, right, up and down, in blocks.
-const SIDES: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-
-impl Material {
-    pub(super) fn is_pump(self) -> bool {
-        self.facing().is_some()
-    }
-
-    /// Which way a pump faces, or nothing if it isn't one.
-    fn facing(self) -> Option<(i32, i32)> {
-        match self {
-            PumpLeft => Some(SIDES[0]),
-            PumpRight => Some(SIDES[1]),
-            PumpUp => Some(SIDES[2]),
-            PumpDown => Some(SIDES[3]),
-            _ => None,
-        }
-    }
-
-    /// Whether this is a pipe or a pump that liquid can go through along `side`.
-    fn joins(self, (dx, dy): (i32, i32)) -> bool {
-        self == Pipe
-            || self
-                .facing()
-                .is_some_and(|(x, y)| (x, y) == (dx, dy) || (x, y) == (-dx, -dy))
-    }
-}
-
 /// A block, as the place in the grid of its top left cell, which may be off it.
 type Block = (i32, i32);
 
-/// One side of a pump: the blocks of pipe it reaches, and the places next to
-/// their mouths.
-#[derive(Default)]
-struct Run {
-    blocks: Vec<Block>,
-    mouths: Vec<usize>,
+impl Material {
+    /// Whether it is an end of a run of pipe, which can be built onto one.
+    pub(super) fn is_fitting(self) -> bool {
+        matches!(self, Intake | Outlet)
+    }
+
+    pub(super) fn is_pipework(self) -> bool {
+        self == Pipe || self.is_fitting()
+    }
 }
 
 impl World {
@@ -65,74 +37,50 @@ impl World {
     /// What a block is made of, going by its first cell on the grid, or nothing
     /// if none of it is.
     fn made_of(&self, (x, y): Block) -> Option<Material> {
-        let at = self.block(x.max(0), y.max(0)).next()?;
-        let inside = x + BLOCK > 0 && y + BLOCK > 0;
-        let within = x < i32::try_from(self.width).ok()? && y < i32::try_from(self.height).ok()?;
-        (inside && within).then(|| self.cells[at].material)
+        if x + BLOCK <= 0 || y + BLOCK <= 0 {
+            return None;
+        }
+        let at = self.cell_at(x.max(0), y.max(0))?;
+        Some(self.cells[at].material)
     }
 
-    /// The places just outside a block, on one side of it.
-    fn face(&self, (x, y): Block, (dx, dy): (i32, i32)) -> impl Iterator<Item = usize> {
-        (0..BLOCK).filter_map(move |i| {
-            let along = |d: i32| match d {
-                -1 => -1,
-                1 => BLOCK,
-                _ => i,
-            };
-            self.cell_at(x + along(dx), y + along(dy))
+    /// The places just outside a block, on all four sides.
+    fn around(&self, (x, y): Block) -> impl Iterator<Item = usize> {
+        (0..BLOCK).flat_map(move |i| {
+            [(-1, i), (BLOCK, i), (i, -1), (i, BLOCK)]
+                .into_iter()
+                .filter_map(move |(dx, dy)| self.cell_at(x + dx, y + dy))
         })
     }
 
-    /// What is joined to `pump` on its `side`.
-    fn run(&self, pump: Block, side: (i32, i32)) -> Run {
-        let mut run = Run::default();
-        let next = |(x, y): Block, (dx, dy): (i32, i32)| (x + dx * BLOCK, y + dy * BLOCK);
-        let first = next(pump, side);
-        if !self.made_of(first).is_some_and(|there| there.joins(side)) {
-            run.mouths.extend(self.face(pump, side));
-            return run;
-        }
-        run.blocks.push(first);
+    /// The places next to the outlets joined to a block.
+    fn outlets_from(&self, from: Block) -> Vec<usize> {
+        let mut blocks = vec![from];
+        let mut places = Vec::new();
         let mut at = 0;
-        while let Some(&block) = run.blocks.get(at) {
+        while let Some(&(x, y)) = blocks.get(at) {
             at += 1;
-            let Some(material) = self.made_of(block) else {
-                continue;
-            };
-            let mut joined = 0;
-            let mut open = [None; 4];
-            for (open, way) in open.iter_mut().zip(SIDES) {
-                if !material.joins(way) {
+            for next in
+                [(-BLOCK, 0), (BLOCK, 0), (0, -BLOCK), (0, BLOCK)].map(|(dx, dy)| (x + dx, y + dy))
+            {
+                let Some(material) = self.made_of(next).filter(|m| m.is_pipework()) else {
+                    continue;
+                };
+                if blocks.contains(&next) {
                     continue;
                 }
-                let other = next(block, way);
-                match self.made_of(other) {
-                    Some(there) if there.joins(way) => {
-                        joined += 1;
-                        if other != pump && !run.blocks.contains(&other) {
-                            run.blocks.push(other);
-                        }
-                    }
-                    // Past the edge of the grid it may well go on.
-                    None => joined += 1,
-                    Some(_) => *open = Some(way),
-                }
-            }
-            if joined <= 1 {
-                for way in open.into_iter().flatten() {
-                    run.mouths.extend(self.face(block, way));
+                blocks.push(next);
+                if material == Outlet {
+                    places.extend(self.around(next));
                 }
             }
         }
-        run
+        places
     }
 
-    /// Work the pump that the cell at `at` is the first of, if it is one. It
-    /// stays awake, as what it takes in may arrive far from it.
-    pub(super) fn pump(&mut self, at: usize) {
-        let Some(ahead) = self.cells[at].material.facing() else {
-            return;
-        };
+    /// Work the intake that the cell at `at` is the first of, if it is one. It
+    /// stays awake, as room may open up far from it.
+    pub(super) fn draw_in(&mut self, at: usize) {
         let x = i32::try_from(at % self.width).unwrap_or_default();
         let y = i32::try_from(at / self.width).unwrap_or_default();
         // Once for the block, by its first cell on the grid.
@@ -140,23 +88,19 @@ impl World {
             return;
         }
         self.wake(at);
-        let pump = (
+        let intake = (
             x - (x + self.anchor.0).rem_euclid(BLOCK),
             y - (y + self.anchor.1).rem_euclid(BLOCK),
         );
-        let out = self.run(pump, ahead);
-        let back = self.run(pump, (-ahead.0, -ahead.1));
-        // Round a loop it would only stir.
-        if back.blocks.iter().any(|block| out.blocks.contains(block)) {
+        let mut liquid: Vec<usize> = self
+            .around(intake)
+            .filter(|&at| self.cells[at].material.kind() == Kind::Liquid)
+            .collect();
+        if liquid.is_empty() {
             return;
         }
-        let mut free: Vec<usize> = out.mouths;
+        let mut free = self.outlets_from(intake);
         free.retain(|&at| !self.owned[at] && self.cells[at].material.kind() == Kind::Gas);
-        if free.is_empty() {
-            return;
-        }
-        let mut liquid: Vec<usize> = back.mouths;
-        liquid.retain(|&at| self.cells[at].material.kind() == Kind::Liquid);
         self.draw_for(at, DRAWS);
         for _ in 0..RATE {
             if free.is_empty() || liquid.is_empty() {
@@ -173,11 +117,11 @@ impl World {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Material::{self, Pipe, PumpLeft, PumpUp, Wall, Water};
+    use super::super::Material::{self, Intake, Outlet, Pipe, Wall, Water};
     use super::super::World;
 
-    /// A tank of water on the left, and a pump with a pipe that reaches down
-    /// into it, up over its wall and down to the right.
+    /// A tank of water on the left, and a pipe from an intake in it, up over its
+    /// wall and down to an outlet on the right.
     fn plumbed() -> World {
         let mut world = World::new(64, 64);
         world.build((0, 60), (63, 60), Wall);
@@ -189,11 +133,11 @@ mod tests {
                 world.paint(x, y, 0, Water);
             }
         }
-        world.build((10, 20), (10, 50), Pipe);
-        world.build((10, 15), (10, 15), PumpUp);
-        world.build((10, 10), (10, 10), Pipe);
-        world.build((15, 10), (40, 10), Pipe);
-        world.build((40, 15), (40, 20), Pipe);
+        world.build((10, 10), (10, 50), Pipe);
+        world.build((10, 10), (40, 10), Pipe);
+        world.build((40, 10), (40, 20), Pipe);
+        world.build((10, 50), (10, 50), Intake);
+        world.build((40, 20), (40, 20), Outlet);
         world
     }
 
@@ -210,8 +154,12 @@ mod tests {
         }
     }
 
+    fn put(world: &mut World, x: i32, y: i32, what: Material) {
+        world.build((x, y), (x, y), what);
+    }
+
     #[test]
-    fn a_pump_moves_water_over_a_wall_and_keeps_none() {
+    fn water_goes_from_the_intake_to_the_outlet_and_none_is_kept() {
         let mut world = plumbed();
         let before = water(&world, 0..64);
         run(&mut world, 300);
@@ -220,28 +168,36 @@ mod tests {
     }
 
     #[test]
-    fn a_pump_goes_into_a_pipe_and_can_be_turned() {
-        let mut world = World::new(32, 32);
-        world.build((10, 0), (10, 30), Pipe);
-        for way in [PumpUp, PumpLeft] {
-            world.build((10, 15), (10, 15), way);
-            assert_eq!(world.cells[15 * 32 + 10].material, way);
-        }
-    }
-
-    #[test]
-    fn a_pump_with_nowhere_to_put_it_takes_nothing() {
+    fn an_outlet_with_no_room_stops_the_intake() {
         let mut world = plumbed();
-        // Wall off all round the far mouth.
-        let block = |world: &mut World, x, y, what: Material| world.build((x, y), (x, y), what);
+        // Wall off all round the outlet.
         for (x, y) in [(35, 20), (45, 20), (40, 25)] {
-            block(&mut world, x, y, Wall);
+            put(&mut world, x, y, Wall);
         }
         let before = water(&world, 0..20);
         run(&mut world, 100);
         assert_eq!(water(&world, 0..20), before);
-        block(&mut world, 40, 25, Material::Deconstruct);
-        run(&mut world, 100);
-        assert!(water(&world, 0..20) < before);
+    }
+
+    #[test]
+    fn a_bare_end_of_pipe_lets_nothing_in_or_out() {
+        for end in [(10, 50), (40, 20)] {
+            let mut world = plumbed();
+            put(&mut world, end.0, end.1, Material::DeconstructPipes);
+            put(&mut world, end.0, end.1, Pipe);
+            let before = water(&world, 0..20);
+            run(&mut world, 100);
+            assert_eq!(water(&world, 0..20), before);
+        }
+    }
+
+    #[test]
+    fn intakes_and_outlets_go_onto_a_pipe() {
+        let mut world = World::new(32, 32);
+        world.build((10, 0), (10, 30), Pipe);
+        for what in [Intake, Outlet] {
+            put(&mut world, 10, 15, what);
+            assert_eq!(world.cells[15 * 32 + 10].material, what);
+        }
     }
 }

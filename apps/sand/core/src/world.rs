@@ -112,23 +112,22 @@ pub enum Material {
     DrillMk2 = 37,
     /// Takes down the lifts and belts, and leaves the rest be.
     DeconstructLogistics = 38,
-    /// Carries what a pump moves.
+    /// Carries liquid from an intake to an outlet.
     Pipe = 39,
-    /// Takes liquid in from behind, and lets it out the way it faces.
-    PumpUp = 40,
-    PumpDown = 41,
-    PumpLeft = 42,
-    PumpRight = 43,
-    /// Takes down the pipes and pumps.
-    DeconstructPipes = 44,
+    /// Takes liquid into the pipes.
+    Intake = 40,
+    /// Lets it out again.
+    Outlet = 41,
+    /// Takes down the pipes, intakes and outlets.
+    DeconstructPipes = 42,
 }
 
 use Material::{
     Acid, BeltLeft, BeltRight, Coal, CoalDeposit, Cooler, CopperDeposit, CopperOre, Deconstruct,
     DeconstructLogistics, DeconstructPipes, Drain, Drill, DrillMk2, Empty, Fire, Glass, Heater,
-    HopperLeft, HopperRight, Ice, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Pipe, Plant,
-    Powder, PumpDown, PumpLeft, PumpRight, PumpUp, Rubble, Sand, SandSpout, Shards, Smoke, Steam,
-    Stone, Wall, Water, WaterSpout, Wood,
+    HopperLeft, HopperRight, Ice, Intake, IronDeposit, IronOre, Lava, Lift, Metal, Oil, Outlet,
+    Pipe, Plant, Powder, Rubble, Sand, SandSpout, Shards, Smoke, Steam, Stone, Wall, Water,
+    WaterSpout, Wood,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -157,7 +156,7 @@ struct Properties {
 }
 
 /// How many materials there are.
-const COUNT: usize = 45;
+const COUNT: usize = 43;
 // A code has no room for more.
 const _: () = assert!(COUNT <= MATERIAL as usize + 1);
 
@@ -624,43 +623,23 @@ const TABLE: [Properties; COUNT] = [
         motion: UNMOVING,
     },
     Properties {
-        material: PumpUp,
-        name: None,
+        material: Intake,
+        name: Some("intake"),
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,
         starts_at: ROOM,
-        colour: [214, 166, 100],
+        colour: [80, 190, 150],
         motion: UNMOVING,
     },
     Properties {
-        material: PumpDown,
-        name: None,
+        material: Outlet,
+        name: Some("outlet"),
         kind: Kind::Solid,
         density: 7,
         conducts: 0.0,
         starts_at: ROOM,
-        colour: [214, 166, 100],
-        motion: UNMOVING,
-    },
-    Properties {
-        material: PumpLeft,
-        name: None,
-        kind: Kind::Solid,
-        density: 7,
-        conducts: 0.0,
-        starts_at: ROOM,
-        colour: [214, 166, 100],
-        motion: UNMOVING,
-    },
-    Properties {
-        material: PumpRight,
-        name: Some("pump"),
-        kind: Kind::Solid,
-        density: 7,
-        conducts: 0.0,
-        starts_at: ROOM,
-        colour: [214, 166, 100],
+        colour: [230, 140, 70],
         motion: UNMOVING,
     },
     Properties {
@@ -758,10 +737,6 @@ impl Material {
         matches!(self, BeltLeft | BeltRight)
     }
 
-    fn is_pipework(self) -> bool {
-        self == Pipe || self.is_pump()
-    }
-
     fn is_deposit(self) -> bool {
         matches!(self, IronDeposit | CopperDeposit | CoalDeposit)
     }
@@ -780,10 +755,8 @@ impl Material {
                 | WaterSpout
                 | SandSpout
                 | Pipe
-                | PumpUp
-                | PumpDown
-                | PumpLeft
-                | PumpRight
+                | Intake
+                | Outlet
                 | Drill
                 | DrillMk2
         )
@@ -1435,7 +1408,7 @@ impl World {
     /// Put a machine in place of the block that a cell is in, or with a
     /// deconstruction take away what machines are there: `Deconstruct` the
     /// entities, `DeconstructLogistics` the lifts and belts, `DeconstructPipes` the
-    /// pipes and pumps. A lift or a hopper
+    /// pipes, intakes and outlets. A lift or a hopper
     /// keeps what is loose, to lift it. Building what is there already changes
     /// nothing.
     ///
@@ -1460,8 +1433,8 @@ impl World {
         // Nothing is built into what stands still, only into what is loose.
         let taken = |at: usize| {
             let there = self.cells[at].material;
-            // A pump goes into a run of pipe, or replaces one to face another way.
-            let fitted = what.is_pump() && (there == Pipe || there.is_pump());
+            // An intake or an outlet goes onto a run of pipe.
+            let fitted = what.is_fitting() && there.is_pipework();
             there != what && !fitted && there.kind() == Kind::Solid
         };
         if !what.is_deconstruction() && self.block(x, y).any(taken) {
@@ -1706,7 +1679,7 @@ impl World {
             Glass if !self.owned[at] => self.glass.push(at),
             Heater | Cooler => self.heat[at] = material.starts_at(),
             Drain => self.swallow(at),
-            PumpUp | PumpDown | PumpLeft | PumpRight => self.pump(at),
+            Intake => self.draw_in(at),
             WaterSpout => self.pour_from(at, Water),
             SandSpout => self.pour_from(at, Sand),
             Plant => {
@@ -2052,10 +2025,8 @@ mod tests {
             Material::DrillMk2,
             Material::DeconstructLogistics,
             Material::Pipe,
-            Material::PumpUp,
-            Material::PumpDown,
-            Material::PumpLeft,
-            Material::PumpRight,
+            Material::Intake,
+            Material::Outlet,
             Material::DeconstructPipes,
         ];
         for (id, material) in (0..).zip(ids) {
@@ -2264,16 +2235,16 @@ mod tests {
         world.build((2, 2), (2, 2), Material::Lift);
         world.build((12, 2), (12, 2), Material::BeltLeft);
         world.build((22, 2), (22, 2), Material::Pipe);
-        world.build((32, 2), (32, 2), Material::PumpUp);
+        world.build((32, 2), (32, 2), Material::Intake);
         world.build((0, 0), (39, 19), Material::Deconstruct);
         world.build((0, 0), (39, 19), Material::DeconstructLogistics);
         assert_eq!(count(&world, Material::Pipe), 25);
-        assert_eq!(count(&world, Material::PumpUp), 25);
+        assert_eq!(count(&world, Material::Intake), 25);
         world.build((2, 12), (2, 12), Material::Lift);
         world.build((12, 12), (12, 12), Material::BeltLeft);
         world.build((0, 0), (39, 19), Material::DeconstructPipes);
         assert_eq!(count(&world, Material::Pipe), 0);
-        assert_eq!(count(&world, Material::PumpUp), 0);
+        assert_eq!(count(&world, Material::Intake), 0);
         assert_eq!(count(&world, Material::BeltLeft), 25);
         assert!(world.cells.iter().any(|c| c.within == Within::Lift));
     }

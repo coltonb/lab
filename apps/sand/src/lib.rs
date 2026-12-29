@@ -216,8 +216,9 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<(), JsError> {
+        let material = named(material)?;
+        let to = plan::end((x, y), (to_x, to_y), material);
         let corner = self.place().corner();
-        let (material, to) = dragged((x, y), (to_x, to_y), named(material)?, corner);
         let area = match World::drill_area(material, (to.0 + corner.0, to.1 + corner.1)) {
             Some([left, top, right, bottom]) => [
                 left - corner.0,
@@ -251,8 +252,8 @@ impl Sandbox {
         to_y: i32,
         material: &str,
     ) -> Result<Option<Vec<u8>>, JsError> {
-        let corner = self.place().corner();
-        let (material, to) = dragged((x, y), (to_x, to_y), named(material)?, corner);
+        let material = named(material)?;
+        let to = plan::end((x, y), (to_x, to_y), material);
         let place = self.place_mut();
         let message = place.build((x, y), to, material);
         if material == Material::Lift {
@@ -327,21 +328,6 @@ impl Sandbox {
         self.cells = cells;
         self.screen
             .draw(&self.cells, corner, ticks, heat, grid, self.plan)
-    }
-}
-
-/// What a drag from `from` to `to` builds, and where it ends. A pump is one
-/// block, where the drag started, facing the way it went.
-fn dragged(
-    from: (i32, i32),
-    to: (i32, i32),
-    material: Material,
-    corner: (i32, i32),
-) -> (Material, (i32, i32)) {
-    if material == Material::PumpRight {
-        (plan::pump(from, to, corner), from)
-    } else {
-        (material, plan::end(from, to, material))
     }
 }
 

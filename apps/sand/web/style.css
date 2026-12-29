@@ -250,7 +250,8 @@ dialog :is(h1, h2, p) {
     [data-material="drain"],
     [data-material$="spout"],
     [data-material="pipe"],
-    [data-material="pump"],
+    [data-material="intake"],
+    [data-material="outlet"],
     [data-material^="deconstruct"]
   ) {
   width: 15px;

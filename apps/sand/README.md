@@ -35,12 +35,12 @@ it is TypeScript:
   the world a body is ordinary cells. A fast body ploughs through grains, and a
   slow one rests on them. A piece crushes to shards under six times its own size
   of glass and grains. Belts don't carry bodies and lifts don't hold them.
-- [`core/src/world/pipe.rs`](core/src/world/pipe.rs) works the pumps. A pump
-  is one block that faces the way the finger went, and moves liquid from behind
-  it to an empty place in front, through any length of pipe and to any height.
-  Neither a pipe nor a pump holds anything, so a pump only takes what it has
-  somewhere to put. A pump built on a pipe takes its place. Pipes and pumps have
-  a menu of their own, with a deconstruction that takes only them.
+- [`core/src/world/pipe.rs`](core/src/world/pipe.rs) works the pipes. An intake
+  moves the liquid that touches it to an empty place next to an outlet that pipe
+  joins it to, at any distance and height. Nothing holds anything on the way, so
+  an intake only takes what there is room for. A bare end of pipe is closed. An
+  intake or an outlet built on a pipe takes its place. All three have a menu of
+  their own, with a deconstruction that takes only them.
 - [`core/src/world/drill.rs`](core/src/world/drill.rs) works the drills, which
   are built like other machines, and send a drill string straight down. What the
   end cuts comes up into the pan on top, for lifts to take away, and they wait

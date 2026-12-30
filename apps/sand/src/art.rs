@@ -35,12 +35,13 @@ const WALL: Tile = Tile {
     right: ".....",
 };
 
-/// A timber ladder that rises, between two posts.
+/// A timber ladder that rises, between two posts. Its `b` is timber in shade,
+/// so that it reads as hollow without standing out against the sky.
 const LIFT: Tile = Tile {
     colours: &[
         (b'r', [190, 140, 82]),
         (b'R', [130, 90, 54]),
-        (b'b', [34, 26, 24]),
+        (b'b', [154, 111, 67]),
     ],
     face: ["bbbbb", "bbbbb", "brrrb", "bRRRb", "bbbbb"],
     moves: (0, -1),
@@ -49,10 +50,11 @@ const LIFT: Tile = Tile {
 };
 
 /// A hollow triangle of the lift's timber, a ramp that runs down to the left, the
-/// side it throws to.
+/// side it throws to. Past its slope is left as it is, so that the sky or the
+/// sand shows through.
 const HOPPER_LEFT: Tile = Tile {
-    colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["bbbbr", "bbbrr", "bbrbr", "brbbr", "rrrrr"],
+    colours: &[(b'r', [190, 140, 82]), (b'b', [154, 111, 67])],
+    face: ["....r", "...rr", "..rbr", ".rbbr", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",
@@ -60,8 +62,8 @@ const HOPPER_LEFT: Tile = Tile {
 
 /// The same, to the right.
 const HOPPER_RIGHT: Tile = Tile {
-    colours: &[(b'r', [190, 140, 82]), (b'b', [34, 26, 24])],
-    face: ["rbbbb", "rrbbb", "rbrbb", "rbbrb", "rrrrr"],
+    colours: &[(b'r', [190, 140, 82]), (b'b', [154, 111, 67])],
+    face: ["r....", "rr...", "rbr..", "rbbr.", "rrrrr"],
     moves: (0, 0),
     left: ".....",
     right: ".....",

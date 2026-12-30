@@ -65,9 +65,10 @@ uint machine(ivec2 at) {
     return within(r) != 0u ? within(r) : tile(material) >= 0 ? material : 0u;
 }
 
-// A machine's colour at a place in its block. `ends` is set where the cell ends a
-// run of its machine, which its tile may draw differently.
-vec3 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
+// A machine's colour at a place in its block, with its alpha, which is 0 where the
+// tile leaves what is there. `ends` is set where the cell ends a run of its
+// machine, which its tile may draw differently.
+vec4 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
     int row = tile(what) * BLOCK;
     vec4 end = vec4(0.0);
     if (in_block.x == 0 && machine(at - ivec2(1, 0)) != what) {
@@ -76,7 +77,7 @@ vec3 tiled(uint what, ivec2 at, ivec2 in_block, out bool ends) {
         end = texelFetch(art, ivec2(BLOCK * BLOCK + 1, row + in_block.y), 0);
     }
     ends = end.a > 0.0;
-    return ends ? end.rgb : texelFetch(art, ivec2(ticks * BLOCK + in_block.x, row + in_block.y), 0).rgb;
+    return ends ? vec4(end.rgb, 1.0) : texelFetch(art, ivec2(ticks * BLOCK + in_block.x, row + in_block.y), 0);
 }
 
 // Whether what is at `at` is joined to a pipe beside it.
@@ -233,7 +234,10 @@ void main() {
     vec3 base = material == 0u && sky ? skied(at) : palette[material];
     bool ends;
     if (tile(material) >= 0) {
-        base = tiled(material, at, in_block, ends);
+        vec4 drawn = tiled(material, at, in_block, ends);
+        if (drawn.a > 0.0) {
+            base = drawn.rgb;
+        }
     } else if (material == DRILL || material == DRILL_MK2) {
         // The shade byte says which part. The string's thread winds down it.
         uint part = here.g;
@@ -253,15 +257,18 @@ void main() {
     // faintly through what can be seen through.
     uint fitted = pipework(here);
     if (fitted != 0u) {
-        vec3 pipe = fitted == PIPE ? piped(at, in_block) : tiled(fitted, at, in_block, ends);
+        vec3 pipe = fitted == PIPE ? piped(at, in_block) : tiled(fitted, at, in_block, ends).rgb;
         base = material == 0u ? pipe : mix(pipe, base, opacity(material));
     }
     uint inside = within(here.r);
     if (inside != 0u) {
         // The lift shows behind whatever is in it, its rails more than the rest,
         // and all of a hopper's triangle, so that its way can be told when it is full.
-        vec3 lift = tiled(inside, at, in_block, ends);
-        base = material == 0u ? lift : mix(base, lift, ends || inside != LIFT ? 0.6 : 0.25);
+        // Past the triangle a hopper's tile is clear, and what is behind shows.
+        vec4 lift = tiled(inside, at, in_block, ends);
+        if (lift.a > 0.0) {
+            base = material == 0u ? lift.rgb : mix(base, lift.rgb, ends || inside != LIFT ? 0.6 : 0.25);
+        }
     }
     // Light from the fire, lava, melts and burning coal around, and from the
     // open sky, the nearer the brighter.
@@ -292,9 +299,14 @@ void main() {
     }
     if (all(greaterThanEqual(at, plan.xy)) && all(lessThan(at, plan.zw))) {
         // A ghost of what would be built, or the colour of taking down.
-        lit = tile(planned) >= 0
-            ? mix(lit, texelFetch(art, ivec2(ticks * BLOCK + in_block.x, tile(planned) * BLOCK + in_block.y), 0).rgb, 0.7) + 0.08
-            : mix(lit, palette[planned], 0.6);
+        if (tile(planned) < 0) {
+            lit = mix(lit, palette[planned], 0.6);
+        } else {
+            vec4 ghost = texelFetch(art, ivec2(ticks * BLOCK + in_block.x, tile(planned) * BLOCK + in_block.y), 0);
+            if (ghost.a > 0.0) {
+                lit = mix(lit, ghost.rgb, 0.7) + 0.08;
+            }
+        }
     }
     colour = vec4(pointed(at, lit), 1.0);
 }

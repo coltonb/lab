@@ -2,11 +2,16 @@ import { expect, test, vi } from "vitest";
 import { type Interaction, MessageFlags } from "discord.js";
 
 import { commands, handle } from "../src/commands.ts";
+import { open } from "../src/db/open.ts";
+
+const db = open(":memory:");
 
 /** An interaction that records what was replied. */
 function interaction(commandName: string | undefined) {
   const replies: unknown[] = [];
   const fake = {
+    isButton: () => false,
+    isStringSelectMenu: () => false,
     isChatInputCommand: () => commandName !== undefined,
     commandName,
     reply: async (reply: unknown) => void replies.push(reply),
@@ -19,7 +24,7 @@ function interaction(commandName: string | undefined) {
 
 test("ping is answered, to the asker only", async () => {
   const ping = interaction("ping");
-  await handle(ping.interaction);
+  await handle(ping.interaction, db);
   expect(ping.replies).toStrictEqual([{ content: "Pong!", flags: MessageFlags.Ephemeral }]);
 });
 
@@ -33,7 +38,7 @@ const answering = (content: string) => () => Response.json({ choices: [{ message
 
 async function asked() {
   const ask = interaction("ask");
-  await handle(ask.interaction);
+  await handle(ask.interaction, db);
   return ask.replies;
 }
 
@@ -68,16 +73,17 @@ test("ask takes one question at a time", async () => {
 test("anything else is left alone", async () => {
   for (const name of ["unknown", undefined]) {
     const other = interaction(name);
-    await handle(other.interaction);
+    await handle(other.interaction, db);
     expect(other.replies).toStrictEqual([]);
   }
 });
 
 test("every command listed is answered", async () => {
   model(answering("Because."));
-  for (const command of commands) {
+  // The game's commands are tested in game.test.ts.
+  for (const command of commands.filter(({ name }) => ["ping", "ask"].includes(name))) {
     const listed = interaction(command.name);
-    await handle(listed.interaction);
+    await handle(listed.interaction, db);
     expect(listed.replies.length, command.name).toBe(1);
   }
 });

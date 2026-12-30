@@ -16,6 +16,38 @@ needs no privileged intents. `/ping` checks that it is awake.
 [`lab`'s compose file](../../deploy/hosts/lab/compose.yaml). It is for fun: expect
 it to be wrong.
 
+## Game
+
+A small RPG, played in a server. Each server has its own characters.
+
+| Command      | Does                                                                 |
+| ------------ | -------------------------------------------------------------------- |
+| `/stats`     | level, XP and health, which comes back with time                     |
+| `/inventory` | what is worn, in Old School RuneScape's slots, and equips or drops   |
+| `/adventure` | loot, monsters and obstacles: stop to keep the haul, die and lose it |
+| `/fight`     | a fight to the death, once the other accepts; the winner gets XP     |
+
+The `llm` service writes all the names, descriptions and options, as they are
+needed, so a step takes some seconds. The code rolls everything that counts: see
+[`rules.ts`](src/rpg/rules.ts).
+
+## Database
+
+SQLite, in the file that `ADONIS_DB` names, on the `adonis-data` volume. It
+survives restarts and deploys, but [rotating the VM](../../docs/runbooks/rotate-vm.md)
+deletes it, and nothing backs it up.
+
+To change a table, edit [`schema.ts`](src/db/schema.ts), then in this directory:
+
+```sh
+pnpm exec drizzle-kit generate
+```
+
+Commit the new folder in `drizzle/`. The bot applies it when it starts, after
+copying the database to `adonis.db.before-migration`. Reverting a deploy does not
+undo a migration, and the older code must still work: add first, and remove in a
+later change. Don't edit or delete a migration that has been merged.
+
 ## Run locally
 
 Use a separate test bot: the bot replaces its global commands when it starts.

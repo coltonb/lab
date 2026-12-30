@@ -9,10 +9,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "discord.js": "14.29.0"
+    "discord.js": "14.29.0",
+    "drizzle-orm": "1.0.0-rc.6"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "drizzle-kit": "1.0.0-rc.6",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -2,11 +2,15 @@ import { writeFileSync } from "node:fs";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
 import { commands, handle } from "./commands.ts";
+import { open } from "./db/open.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
   throw new Error("DISCORD_TOKEN is not set");
 }
+
+// Before connecting, so that a failed migration stops the bot here.
+const db = open(process.env.ADONIS_DB ?? "adonis.db");
 
 // The Dockerfile's HEALTHCHECK fails once this file stops being updated.
 const heartbeatFile = "/tmp/heartbeat";
@@ -29,7 +33,7 @@ client.once(Events.ClientReady, async (ready) => {
 });
 
 // oxlint-disable-next-line typescript/no-misused-promises
-client.on(Events.InteractionCreate, handle);
+client.on(Events.InteractionCreate, (interaction) => handle(interaction, db));
 
 // Log failed handlers instead of crashing.
 client.on(Events.Error, (error) => console.error(error));

@@ -22,10 +22,13 @@ A small RPG, played in a server. Each server has its own characters.
 
 | Command      | Does                                                                 |
 | ------------ | -------------------------------------------------------------------- |
-| `/stats`     | level, XP and health, which comes back with time                     |
+| `/stats`     | level, XP, ability scores and health, which comes back with time     |
 | `/inventory` | what is worn, in Old School RuneScape's slots, and equips or drops   |
 | `/adventure` | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`     | a fight to the death, once the other accepts; the winner gets XP     |
+
+Equipment raises D&D's ability scores. Each option at an obstacle uses one of
+them, and a higher score makes it likelier to work.
 
 The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see

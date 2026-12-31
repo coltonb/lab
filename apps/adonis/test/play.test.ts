@@ -40,6 +40,7 @@ const ids = (message: Sent | undefined): string[] =>
 test("stats", async () => {
   const [reply] = await send("ann", { commandName: "stats" });
   expect(reply?.content).toContain("**Health** 100/100");
+  expect(reply?.content).toContain("**Charisma** 10");
 });
 
 test("a challenge is only the challenged's to accept, and only once", async () => {

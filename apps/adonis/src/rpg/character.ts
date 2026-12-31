@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
 import { items, players } from "../db/schema.ts";
-import { fullAtFor, health, levelFor, maxHealth, power } from "./rules.ts";
+import { abilities, fullAtFor, health, levelFor, maxHealth, power } from "./rules.ts";
 
 export type Member = { guildId: string; userId: string };
 
@@ -31,6 +31,7 @@ export function character(db: Db, member: Member, now: number) {
     health: health(player.fullAt, max, now),
     fullAt: player.fullAt,
     ...power(level, equipped),
+    abilities: abilities(equipped),
     equipped,
     pack: owned.filter((item) => !item.equipped),
   };

@@ -13,10 +13,10 @@ import {
 } from "discord.js";
 
 import type { Db } from "../db/open.ts";
-import { act, actions, currentRun, start, type View, view } from "./adventure.ts";
+import { act, actions, boost, currentRun, start, type View, view } from "./adventure.ts";
 import { character, drop, equip, type Member } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
-import { msPerHealth, type Rng, slots, xpFor } from "./rules.ts";
+import { msPerHealth, type Rng, slots, statName, stats, xpFor } from "./rules.ts";
 
 const command = (name: string, description: string) =>
   new SlashCommandBuilder()
@@ -30,7 +30,7 @@ fightCommand.addUserOption((option) =>
 );
 
 export const gameCommands = [
-  command("stats", "Your level, XP and health"),
+  command("stats", "Your level, XP, health and ability scores"),
   command("inventory", "What you have, and equip or drop it"),
   command("adventure", "Go looking for trouble"),
   fightCommand,
@@ -54,7 +54,7 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
   const member = memberOf(interaction.guildId, interaction.user.id);
   switch (interaction.commandName) {
     case "stats":
-      await interaction.reply({ content: stats(db, member), allowedMentions: quiet });
+      await interaction.reply({ content: sheet(db, member), allowedMentions: quiet });
       break;
     case "inventory":
       await interaction.reply({ ...inventory(db, member), flags: MessageFlags.Ephemeral });
@@ -196,7 +196,7 @@ function message({ userId }: Member, { text, step, buttons }: View) {
   };
 }
 
-function stats(db: Db, member: Member): string {
+function sheet(db: Db, member: Member): string {
   const me = character(db, member, now());
   const minutes = Math.ceil(((me.maxHealth - me.health) * msPerHealth) / 60_000);
   return [
@@ -205,13 +205,14 @@ function stats(db: Db, member: Member): string {
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
     `**Health** ${me.health}/${me.maxHealth}${minutes > 0 ? ` (full in ${minutes} min)` : ""}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
+    ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
   ].join("\n");
 }
 
 function inventory(db: Db, member: Member) {
   const me = character(db, member, now());
   const line = (item: (typeof me.pack)[number]) =>
-    `${item.name} (${item.rarity}, +${item.attack}/+${item.defence})`;
+    `${item.name} (${item.rarity}, +${item.attack}/+${item.defence}${boost(item)})`;
   const worn = slots.map((slot) => {
     const item = me.equipped.find((equipped) => equipped.slot === slot);
     return `**${slot}**: ${item ? line(item) : "—"}`;
@@ -224,7 +225,10 @@ function inventory(db: Db, member: Member) {
         .setPlaceholder(action === "equip" ? "Equip…" : "Drop for good…")
         .addOptions(
           me.pack.map((item) => ({
-            label: `${item.slot} +${item.attack}/+${item.defence} ${item.name}`.slice(0, 100),
+            label: `${item.slot} +${item.attack}/+${item.defence}${boost(item)} ${item.name}`.slice(
+              0,
+              100,
+            ),
             description: item.description.slice(0, 100),
             value: String(item.id),
           })),

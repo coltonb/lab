@@ -29,20 +29,43 @@ export const slots = [
 ] as const;
 export type Slot = (typeof slots)[number];
 
-// From most to least common, with the bounds of the bonus each gives.
+// D&D's ability scores.
+export const stats = [
+  "strength",
+  "dexterity",
+  "constitution",
+  "intelligence",
+  "wisdom",
+  "charisma",
+] as const;
+export type Stat = (typeof stats)[number];
+export type Abilities = Record<Stat, number>;
+
+/** Every score before equipment. */
+export const baseScore = 10;
+
+export const statName = (stat: Stat): string => stat.charAt(0).toUpperCase() + stat.slice(1);
+
+// From most to least common. low and high bound the attack and defence each
+// gives, and statLow and statHigh the ability score.
 export const rarityNames = ["common", "uncommon", "rare", "epic", "legendary"] as const;
 export type Rarity = (typeof rarityNames)[number];
 
 export const rarities = {
-  common: { weight: 60, low: 1, high: 3 },
-  uncommon: { weight: 25, low: 3, high: 6 },
-  rare: { weight: 10, low: 6, high: 10 },
-  epic: { weight: 4, low: 10, high: 15 },
-  legendary: { weight: 1, low: 15, high: 22 },
-} as const satisfies Record<Rarity, { weight: number; low: number; high: number }>;
+  common: { weight: 60, low: 1, high: 3, statLow: 1, statHigh: 2 },
+  uncommon: { weight: 25, low: 3, high: 6, statLow: 2, statHigh: 3 },
+  rare: { weight: 10, low: 6, high: 10, statLow: 3, statHigh: 4 },
+  epic: { weight: 4, low: 10, high: 15, statLow: 4, statHigh: 6 },
+  legendary: { weight: 1, low: 15, high: 22, statLow: 6, statHigh: 8 },
+} as const satisfies Record<
+  Rarity,
+  { weight: number; low: number; high: number; statLow: number; statHigh: number }
+>;
 
 export type Bonus = { attack: number; defence: number };
-export type Gear = Bonus & { slot: Slot; rarity: Rarity };
+// Optional, as items from before ability scores have none.
+export type Boost = { stat?: Stat | null; statBonus?: number };
+export type Gear = Bonus & Boost & { slot: Slot; rarity: Rarity };
 
 /** A higher challenge rating makes the rarer tiers likelier. */
 function rollRarity(rng: Rng, challenge: number): Rarity {
@@ -75,7 +98,9 @@ export function rollGear(rng: Rng, challenge: number): Gear {
     hands: 0,
     feet: 0,
   }[slot];
-  return { slot, rarity, attack, defence: bonus - attack };
+  const stat = pick(rng, stats);
+  const statBonus = roll(rng, rarities[rarity].statLow, rarities[rarity].statHigh);
+  return { slot, rarity, attack, defence: bonus - attack, stat, statBonus };
 }
 
 /** Level n takes 50 n (n - 1) XP in all. */
@@ -98,6 +123,19 @@ export function power(level: number, equipped: readonly Bonus[]): Bonus {
     attack: equipped.reduce((total, item) => total + item.attack, 10 + level),
     defence: equipped.reduce((total, item) => total + item.defence, level),
   };
+}
+
+export function abilities(equipped: readonly Boost[]): Abilities {
+  const scores: Abilities = {
+    strength: baseScore,
+    dexterity: baseScore,
+    constitution: baseScore,
+    intelligence: baseScore,
+    wisdom: baseScore,
+    charisma: baseScore,
+  };
+  for (const { stat, statBonus = 0 } of equipped) if (stat) scores[stat] += statBonus;
+  return scores;
 }
 
 export type Fighter = Bonus & { health: number };
@@ -141,3 +179,11 @@ export const risks = {
   daring: { odds: 0.6, xp: 20, loot: 0.35, damage: (challenge: number) => 18 + 3 * challenge },
   reckless: { odds: 0.35, xp: 35, loot: 1, damage: (challenge: number) => 35 + 5 * challenge },
 } as const satisfies Record<Risk, object>;
+
+/** What each point of the option's ability score above the base adds to its odds. */
+const oddsPerPoint = 0.02;
+const bestOdds = 0.95;
+
+/** The chance that an option works. */
+export const oddsFor = (risk: Risk, score: number = baseScore): number =>
+  Math.min(bestOdds, risks[risk].odds + oddsPerPoint * (score - baseScore));

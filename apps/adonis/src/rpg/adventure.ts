@@ -4,8 +4,10 @@ import type { Db } from "../db/open.ts";
 import { items, runs } from "../db/schema.ts";
 import { addXp, character, type Member, ofMember, packSize, setHealth } from "./character.ts";
 import {
+  type Abilities,
   duel,
   type Gear,
+  oddsFor,
   pick,
   rarityNames,
   type Risk,
@@ -15,11 +17,16 @@ import {
   roll,
   rollEnemy,
   rollGear,
+  type Stat,
+  statName,
+  stats,
 } from "./rules.ts";
 import { itemText, monsters, monsterText, type Named, obstacles, obstacleText } from "./text.ts";
 
 export type Loot = Gear & Named;
-export type Encounter = { scene: string; options: { risk: Risk; label: string }[] };
+// A run saved before ability scores has options with no stat.
+export type Option = { risk: Risk; stat?: Stat; label: string };
+export type Encounter = { scene: string; options: Option[] };
 type Run = typeof runs.$inferSelect;
 
 export const actions = ["go", "stop", ...riskNames] as const;
@@ -34,8 +41,16 @@ export const idleLimit = 10 * 60_000;
 const busy = new Set<string>();
 const busyKey = ({ guildId, userId }: Member) => `${guildId}/${userId}`;
 
+export const boost = ({ stat, statBonus }: Gear): string =>
+  stat ? `, +${statBonus} ${statName(stat)}` : "";
+
 export const describe = (item: Gear & { name: string }): string =>
-  `**${item.name}** (${item.rarity} ${item.slot}, +${item.attack} atk +${item.defence} def)`;
+  `**${item.name}** (${item.rarity} ${item.slot}, +${item.attack} atk +${item.defence} def${boost(item)})`;
+
+const oddsOf = ({ risk, stat }: Option, scores: Abilities): number =>
+  oddsFor(risk, stat && scores[stat]);
+
+const titled = ({ stat, label }: Option): string => (stat ? `${statName(stat)} · ${label}` : label);
 
 /**
  * The member's run, if one is under way. A run left too long is over: banked if
@@ -51,16 +66,16 @@ export function currentRun(db: Db, member: Member, now: number): Run | undefined
 }
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { health, maxHealth } = character(db, member, now);
+  const { health, maxHealth, abilities } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   if (run.encounter) {
     return {
       text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
       step: run.step,
-      buttons: run.encounter.options.map(({ risk, label }) => ({
-        action: risk,
-        label: `${Math.round(risks[risk].odds * 100)}% · ${label}`,
+      buttons: run.encounter.options.map((option) => ({
+        action: option.risk,
+        label: `${Math.round(oddsOf(option, abilities) * 100)}% ${titled(option)}`,
       })),
     };
   }
@@ -127,11 +142,19 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     return save(db, member, next, now());
   }
   if (kind === "obstacle") {
+    // A different stat for each, so that the choice is also one of strengths.
+    const unused: Stat[] = [...stats];
+    const draw = (): Stat => {
+      const stat = pick(rng, unused);
+      unused.splice(unused.indexOf(stat), 1);
+      return stat;
+    };
+    const tied = { careful: draw(), daring: draw(), reckless: draw() };
     const text = await obstacleText(pick(rng, obstacles));
     const options = riskNames
-      .map((risk) => ({ risk, label: text[risk], order: rng() }))
+      .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)
-      .map(({ risk, label }) => ({ risk, label }));
+      .map(({ risk, stat, label }) => ({ risk, stat, label }));
     next.encounter = { scene: text.scene, options };
     next.story = `Something is in your way.`;
     return save(db, member, next, now());
@@ -226,11 +249,14 @@ async function attempt(
   db: Db,
   member: Member,
   run: Run,
-  { risk, label }: Encounter["options"][number],
+  option: Option,
   now: () => number,
   rng: Rng,
 ): Promise<View> {
-  const { odds, xp, loot, damage } = risks[risk];
+  const { risk } = option;
+  const { xp, loot, damage } = risks[risk];
+  const odds = oddsOf(option, character(db, member, now()).abilities);
+  const label = titled(option);
   const challenge = character(db, member, now()).level + run.depth;
   const next = { ...run, step: run.step + 1, encounter: null };
   if (rng() >= odds) {

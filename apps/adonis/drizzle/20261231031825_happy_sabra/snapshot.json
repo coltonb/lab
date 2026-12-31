@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "1125a397-ac5d-4ed8-bd2c-d73040f53178",
+  "id": "55ccbe63-3d53-4288-b3fa-8e60642a98b9",
   "prevIds": [
     "bb86620f-a895-4767-bdc9-7d8ced8f644f"
   ],
@@ -209,6 +209,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": "0",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "players",
+      "name": "spent",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'{}'",
       "generated": null,
       "entityType": "columns"
     },

@@ -41,8 +41,11 @@ export const stats = [
 export type Stat = (typeof stats)[number];
 export type Abilities = Record<Stat, number>;
 
-/** Every score before equipment. */
+/** Every score before spent points and equipment. */
 export const baseScore = 10;
+
+/** Each level after the first gives this many to spend on ability scores. */
+export const pointsPerLevel = 1;
 
 export const statName = (stat: Stat): string => stat.charAt(0).toUpperCase() + stat.slice(1);
 
@@ -125,7 +128,7 @@ export function power(level: number, equipped: readonly Bonus[]): Bonus {
   };
 }
 
-export function abilities(equipped: readonly Boost[]): Abilities {
+export function abilities(equipped: readonly Boost[], spent: Partial<Abilities>): Abilities {
   const scores: Abilities = {
     strength: baseScore,
     dexterity: baseScore,
@@ -134,6 +137,7 @@ export function abilities(equipped: readonly Boost[]): Abilities {
     wisdom: baseScore,
     charisma: baseScore,
   };
+  for (const stat of stats) scores[stat] += spent[stat] ?? 0;
   for (const { stat, statBonus = 0 } of equipped) if (stat) scores[stat] += statBonus;
   return scores;
 }

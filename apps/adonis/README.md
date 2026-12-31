@@ -27,8 +27,10 @@ A small RPG, played in a server. Each server has its own characters.
 | `/adventure` | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`     | a fight to the death, once the other accepts; the winner gets XP     |
 
-Equipment raises D&D's ability scores. Each option at an obstacle uses one of
-them, and a higher score makes it likelier to work.
+Each option at an obstacle uses one of D&D's ability scores, and a higher score
+makes it likelier to work. Equipment raises them, as do the points each level
+gives, which are spent from `/stats` and can be taken back for free. Equipment
+and points can't be changed during an adventure.
 
 The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see

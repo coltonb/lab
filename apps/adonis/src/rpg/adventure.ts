@@ -65,6 +65,11 @@ export function currentRun(db: Db, member: Member, now: number): Run | undefined
   return undefined;
 }
 
+/** Whether the member is out, when their equipment and points stay as they are. */
+export const adventuring = (db: Db, member: Member, now: number): boolean =>
+  // A run being started is not saved yet.
+  busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
+
 export function view(db: Db, member: Member, run: Run, now: number): View {
   const { health, maxHealth, abilities } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;

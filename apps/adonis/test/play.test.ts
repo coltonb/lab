@@ -5,6 +5,8 @@ import { expect, test, vi } from "vitest";
 import { handle } from "../src/commands.ts";
 import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
+import { addXp } from "../src/rpg/character.ts";
+import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
 
@@ -73,6 +75,50 @@ test("the inventory equips and drops", async () => {
   const value = full?.components?.[0].components[0].options[0].value as string;
   const [worn] = await send("cat", { menu: "inventory:equip", values: [value] });
   expect(worn?.embeds?.[0].description).toContain("**head**: HAT");
+});
+
+test("points from levels are spent, and taken back, by their owner", async () => {
+  addXp(db, { guildId: "g", userId: "fay" }, xpFor(3), Date.now());
+  const [shown] = await send("fay", { commandName: "stats" });
+  expect(shown?.content).toContain("**Points to spend** 2");
+  const [menu] = ids(shown);
+  const [other] = await send("eve", { menu, values: ["wisdom"] });
+  expect(other?.content).toContain("aren't your stats");
+  await send("fay", { menu, values: ["wisdom"] });
+  const [done] = await send("fay", { menu, values: ["wisdom"] });
+  expect(done?.content).toContain("**Wisdom** 12");
+  expect(ids(done)).toStrictEqual(["stats:reset:fay"]);
+  // An old menu gives no more than there is.
+  const [again] = await send("fay", { menu, values: ["wisdom"] });
+  expect(again?.content).toContain("**Wisdom** 12");
+  const [reset] = await send("fay", { button: "stats:reset:fay" });
+  expect(reset?.content).toContain("**Wisdom** 10");
+  expect(reset?.content).toContain("**Points to spend** 2");
+});
+
+test("equipment and points stay put during an adventure", async () => {
+  const gus = { guildId: "g", userId: "gus" };
+  addXp(db, gus, xpFor(2), Date.now());
+  const hat = { slot: "head", rarity: "common", name: "HAT", description: "A HAT!" } as const;
+  db.insert(items)
+    .values({ ...gus, ...hat, attack: 0, defence: 1 })
+    .run();
+  const [before] = await send("gus", { commandName: "inventory" });
+  const value = before?.components?.[0].components[0].options[0].value as string;
+  const [sheet] = await send("gus", { commandName: "stats" });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ choices: [{ message: { content: "no" } }] }),
+  );
+  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  await send("gus", { commandName: "adventure" });
+
+  // Menus from before it began do nothing.
+  const [bag] = await send("gus", { menu: "inventory:equip", values: [value] });
+  expect(bag?.embeds?.[0].description).toContain("**head**: —");
+  expect(ids(bag)).toStrictEqual(["inventory:drop"]);
+  const [after] = await send("gus", { menu: ids(sheet)[0], values: ["wisdom"] });
+  expect(after?.content).toContain("**Wisdom** 10");
+  expect(after?.components).toStrictEqual([]);
 });
 
 test("an adventure's buttons are its player's", async () => {

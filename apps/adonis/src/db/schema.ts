@@ -1,0 +1,89 @@
+import { sql } from "drizzle-orm";
+import {
+  foreignKey,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+import type { Encounter, Loot } from "../rpg/adventure.ts";
+import type { Rarity, Slot } from "../rpg/rules.ts";
+
+// A character is one member of one server.
+const member = { guildId: text().notNull(), userId: text().notNull() };
+
+export const players = sqliteTable(
+  "players",
+  {
+    ...member,
+    xp: integer().notNull().default(0),
+    // When health is full again, in ms. Health is worked out from this, so that
+    // regenerating needs no timer and writes nothing.
+    fullAt: integer().notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.userId] })],
+);
+
+export const items = sqliteTable(
+  "items",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    ...member,
+    slot: text().$type<Slot>().notNull(),
+    rarity: text().$type<Rarity>().notNull(),
+    name: text().notNull(),
+    description: text().notNull(),
+    attack: integer().notNull(),
+    defence: integer().notNull(),
+    equipped: integer({ mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.guildId, table.userId],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+    uniqueIndex("one_item_per_slot")
+      .on(table.guildId, table.userId, table.slot)
+      .where(sql`${table.equipped} = 1`),
+  ],
+);
+
+// An adventure under way. Saved, as a deploy restarts the bot.
+export const runs = sqliteTable(
+  "runs",
+  {
+    ...member,
+    // Goes up with every change, so that an old message's buttons do nothing.
+    step: integer().notNull(),
+    // Successes so far.
+    depth: integer().notNull().default(0),
+    xp: integer().notNull().default(0),
+    loot: text({ mode: "json" }).$type<Loot[]>().notNull(),
+    // What happened last, to show again.
+    story: text().notNull(),
+    // The obstacle waiting for a choice, or null between encounters.
+    encounter: text({ mode: "json" }).$type<Encounter>(),
+    updatedAt: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.userId] }),
+    foreignKey({
+      columns: [table.guildId, table.userId],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+// The last XP each pair of fighters gave, to limit farming.
+export const fightRewards = sqliteTable(
+  "fight_rewards",
+  {
+    guildId: text().notNull(),
+    // The two user IDs, in order.
+    pair: text().notNull(),
+    at: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.guildId, table.pair] })],
+);

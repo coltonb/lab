@@ -1,6 +1,8 @@
 import { type Interaction, MessageFlags, SlashCommandBuilder } from "discord.js";
 
 import { ask, questionLimit } from "./ask.ts";
+import type { Db } from "./db/open.ts";
+import { gameCommands, handleButton, handleCommand, handleMenu } from "./rpg/commands.ts";
 
 export const commands = [
   new SlashCommandBuilder().setName("ping").setDescription("Check that Adonis is awake"),
@@ -14,10 +16,16 @@ export const commands = [
         .setMaxLength(questionLimit)
         .setRequired(true),
     ),
+  ...gameCommands,
 ];
 
-export async function handle(interaction: Interaction): Promise<void> {
+export async function handle(interaction: Interaction, db: Db): Promise<void> {
+  if (interaction.isButton()) return handleButton(interaction, db);
+  if (interaction.isStringSelectMenu()) return handleMenu(interaction, db);
   if (!interaction.isChatInputCommand()) return;
+  if (gameCommands.some(({ name }) => name === interaction.commandName)) {
+    return handleCommand(interaction, db);
+  }
   if (interaction.commandName === "ping") {
     await interaction.reply({
       content: "Pong!",

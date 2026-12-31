@@ -18,7 +18,8 @@ It keeps the tunnel token. If the VM was compromised, also
 ## Before you start
 
 - A GitHub sign-in that can run this repository's workflows.
-- Everything on the VM is lost, the sandbox's shared world on `lab` included.
+- Everything on the VM is lost, the sandbox's shared world and adonis's game
+  characters on `lab` included.
   Secrets come back from git. The new VM runs none of the existing [migrations](../../deploy/README.md#migrations).
 - `lab` is an Arm VM. Once terminated, Oracle may have no capacity to give you
   another for a while.

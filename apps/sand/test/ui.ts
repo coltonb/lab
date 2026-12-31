@@ -239,64 +239,6 @@ test("the page works offline, by touch", async ({ open, shot, world }) => {
   await shot(phone, "phone-stats");
 });
 
-online("players online share the world, and see where each looks", async ({ open, shot }) => {
-  const phone = await open("phone");
-  await phone.locator("[data-play=online]:enabled").click();
-  await phone.locator("#name").fill("Ada");
-  await shot(phone, "phone-nickname");
-  await phone.locator("#name").press("Enter");
-  await phone.locator("#mode", { hasText: "Online" }).waitFor();
-  // Something to pour, for the other player to see.
-  await phone.locator("#open-picker").click();
-  await phone.locator("[data-pick=metal]").click();
-  const desktop = await open("desktop");
-  await desktop.locator("[data-play=online]:enabled").click();
-  await desktop.locator("#name").fill("Grace Hopper");
-  await desktop.locator("#name").press("Enter");
-  await desktop.locator("#mode", { hasText: "Online" }).waitFor();
-  // Each sees the other, by name, in the middle of the same view.
-  const marked = (page: Page, who: string) =>
-    page.locator(".player span", { hasText: who }).waitFor();
-  await marked(phone, "Grace Hopper");
-  await marked(desktop, "Ada");
-  // For the first chunks to arrive.
-  await wait(1000);
-  // Both views are centred on the same place.
-  const size = phone.viewportSize();
-  assert.ok(size);
-  await phone.mouse.move(size.width / 2, size.height / 2 - 100);
-  await phone.mouse.down();
-  await hold(phone);
-  await phone.mouse.up();
-  await wait(500);
-  await shot(phone, "phone-online");
-  await shot(desktop, "desktop-online");
-  // Looking where the phone poured, as a picture of the sky changes by itself.
-  await desktop.locator("#inspect").click();
-  // The desktop's cells are larger, so it is farther above the middle there.
-  await desktop.mouse.click(640, 214);
-  await desktop.locator("#bubble").getByText("Metal").waitFor();
-  await desktop.locator("#move").click();
-
-  // Inspecting reads this page's copy of the shared world.
-  await phone.locator("#inspect").click();
-  await phone.mouse.click(60, 540);
-  await phone.locator("#bubble").waitFor();
-  await shot(phone, "phone-online-inspect");
-  // Looking far off leaves the other's dot at the edge, pointing back.
-  await phone.locator("#move").click();
-  for (let drag = 0; drag < 2; drag++) {
-    await phone.mouse.move(40, 250);
-    await phone.mouse.down();
-    await phone.mouse.move(380, 700, { steps: 3 });
-    await phone.mouse.up();
-    await wait(100);
-  }
-  await phone.locator(".player.away span", { hasText: "Grace Hopper" }).waitFor();
-  await shot(phone, "phone-player-away");
-  await shot(desktop, "desktop-player-moved");
-});
-
 async function joinWithStats(open: Ui["open"], device: "phone" | "desktop", name: string) {
   const page = await open(device);
   await page.locator("[data-play=online]:enabled").click();

@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import type { Encounter, Loot } from "../rpg/adventure.ts";
-import type { Rarity, Slot } from "../rpg/rules.ts";
+import type { Abilities, Rarity, Slot, Stat } from "../rpg/rules.ts";
 
 // A character is one member of one server.
 const member = { guildId: text().notNull(), userId: text().notNull() };
@@ -22,6 +22,9 @@ export const players = sqliteTable(
     // When health is full again, in ms. Health is worked out from this, so that
     // regenerating needs no timer and writes nothing.
     fullAt: integer().notNull().default(0),
+    // The points put into each ability score. What is left to spend follows
+    // from the level.
+    spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.userId] })],
 );
@@ -37,6 +40,9 @@ export const items = sqliteTable(
     description: text().notNull(),
     attack: integer().notNull(),
     defence: integer().notNull(),
+    // The ability score it raises, and by how much. Older items raise none.
+    stat: text().$type<Stat>(),
+    statBonus: integer().notNull().default(0),
     equipped: integer({ mode: "boolean" }).notNull().default(false),
   },
   (table) => [

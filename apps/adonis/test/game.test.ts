@@ -5,7 +5,15 @@ import { items, runs } from "../src/db/schema.ts";
 import { act, currentRun, idleLimit, start } from "../src/rpg/adventure.ts";
 import { addXp, character, equip, setHealth } from "../src/rpg/character.ts";
 import { cannotFight, fight } from "../src/rpg/fight.ts";
-import { duel, levelFor, msPerHealth, rarities, rollGear, xpFor } from "../src/rpg/rules.ts";
+import {
+  duel,
+  levelFor,
+  msPerHealth,
+  oddsFor,
+  rarities,
+  rollGear,
+  xpFor,
+} from "../src/rpg/rules.ts";
 
 const ann = { guildId: "g", userId: "ann" };
 const bob = { guildId: "g", userId: "bob" };
@@ -48,7 +56,38 @@ test("gear keeps to its rarity's bounds", () => {
     const { low, high } = rarities[gear.rarity];
     expect(gear.attack + gear.defence).toBeGreaterThanOrEqual(low);
     expect(gear.attack + gear.defence).toBeLessThanOrEqual(high);
+    expect(gear.statBonus).toBeGreaterThanOrEqual(rarities[gear.rarity].statLow);
+    expect(gear.statBonus).toBeLessThanOrEqual(rarities[gear.rarity].statHigh);
   }
+});
+
+test("worn equipment raises the odds of its stat's option", async () => {
+  character(db, ann, time);
+  const item = {
+    ...ann,
+    slot: "head",
+    rarity: "rare",
+    name: "HAT",
+    description: "A HAT!",
+  } as const;
+  // All zeroes tie careful to the first stat: strength.
+  db.insert(items)
+    .values({ ...item, attack: 0, defence: 0, stat: "strength", statBonus: 4, equipped: true })
+    .run();
+  const facing = await atObstacle();
+  expect(facing?.buttons.map(({ label }) => label)).toContain("93% Strength · YOU FOOL");
+  // Would fail at careful's own 85%.
+  const won = await act(db, ann, facing?.step ?? 0, "careful", now, rolls(0.9, 0.5));
+  expect(won?.text).toContain("It works!");
+  expect(oddsFor("careful", 100)).toBe(0.95);
+});
+
+test("an obstacle's buttons fit Discord's limit", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ choices: [{ message: { content: "a".repeat(200) } }] }),
+  );
+  const facing = await atObstacle();
+  for (const { label } of facing?.buttons ?? []) expect(label.length).toBeLessThanOrEqual(80);
 });
 
 test("a duel ends with one dead", () => {

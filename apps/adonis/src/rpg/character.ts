@@ -3,7 +3,16 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
 import { items, players } from "../db/schema.ts";
-import { fullAtFor, health, levelFor, maxHealth, power } from "./rules.ts";
+import {
+  abilities,
+  fullAtFor,
+  health,
+  levelFor,
+  maxHealth,
+  pointsPerLevel,
+  power,
+  type Stat,
+} from "./rules.ts";
 
 export type Member = { guildId: string; userId: string };
 
@@ -24,6 +33,7 @@ export function character(db: Db, member: Member, now: number) {
   const equipped = owned.filter((item) => item.equipped);
   const level = levelFor(player.xp);
   const max = maxHealth(level);
+  const used = Object.values(player.spent).reduce((total, points) => total + points, 0);
   return {
     xp: player.xp,
     level,
@@ -31,6 +41,9 @@ export function character(db: Db, member: Member, now: number) {
     health: health(player.fullAt, max, now),
     fullAt: player.fullAt,
     ...power(level, equipped),
+    spent: player.spent,
+    points: (level - 1) * pointsPerLevel - used,
+    abilities: abilities(equipped, player.spent),
     equipped,
     pack: owned.filter((item) => !item.equipped),
   };
@@ -51,6 +64,21 @@ export function addXp(db: Db, member: Member, xp: number, now: number): void {
     .set({ xp: before.xp + xp })
     .where(ofMember(players, member))
     .run();
+}
+
+/** Puts an unspent point, if there is one, into an ability score. */
+export function spend(db: Db, member: Member, stat: Stat, now: number): void {
+  const { spent, points } = character(db, member, now);
+  if (points < 1) return;
+  db.update(players)
+    .set({ spent: { ...spent, [stat]: (spent[stat] ?? 0) + 1 } })
+    .where(ofMember(players, member))
+    .run();
+}
+
+/** Takes back every spent point, to spend again. */
+export function respec(db: Db, member: Member): void {
+  db.update(players).set({ spent: {} }).where(ofMember(players, member)).run();
 }
 
 export function equip(db: Db, member: Member, id: number): void {

@@ -13,10 +13,19 @@ import {
 } from "discord.js";
 
 import type { Db } from "../db/open.ts";
-import { act, actions, currentRun, start, type View, view } from "./adventure.ts";
-import { character, drop, equip, type Member } from "./character.ts";
+import {
+  act,
+  actions,
+  adventuring,
+  boost,
+  currentRun,
+  start,
+  type View,
+  view,
+} from "./adventure.ts";
+import { character, drop, equip, type Member, respec, spend } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
-import { msPerHealth, type Rng, slots, xpFor } from "./rules.ts";
+import { msPerHealth, type Rng, slots, statName, stats, xpFor } from "./rules.ts";
 
 const command = (name: string, description: string) =>
   new SlashCommandBuilder()
@@ -30,7 +39,7 @@ fightCommand.addUserOption((option) =>
 );
 
 export const gameCommands = [
-  command("stats", "Your level, XP and health"),
+  command("stats", "Your level, XP, health and ability scores"),
   command("inventory", "What you have, and equip or drop it"),
   command("adventure", "Go looking for trouble"),
   fightCommand,
@@ -54,7 +63,7 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
   const member = memberOf(interaction.guildId, interaction.user.id);
   switch (interaction.commandName) {
     case "stats":
-      await interaction.reply({ content: stats(db, member), allowedMentions: quiet });
+      await interaction.reply(sheet(db, member));
       break;
     case "inventory":
       await interaction.reply({ ...inventory(db, member), flags: MessageFlags.Ephemeral });
@@ -104,9 +113,10 @@ export async function handleButton(interaction: ButtonInteraction, db: Db) {
   const [kind, ...rest] = interaction.customId.split(":");
   if (kind === "fight") await answerChallenge(interaction, db, rest);
   if (kind === "adventure") await playStep(interaction, db, rest);
+  if (kind === "stats") await changeStats(interaction, db, rest);
 }
 
-const refuse = (interaction: ButtonInteraction, content: string) =>
+const refuse = (interaction: ButtonInteraction | StringSelectMenuInteraction, content: string) =>
   interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: quiet });
 
 async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, pressed]: string[]) {
@@ -132,6 +142,29 @@ async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, p
     const again = view(db, member, run, now());
     await interaction.editReply(message(member, { ...again, text: `${again.text}\n\n${broken}` }));
   }
+}
+
+/** Spends a point, or takes them all back, from the menu and button of /stats. */
+async function changeStats(
+  interaction: ButtonInteraction | StringSelectMenuInteraction,
+  db: Db,
+  [change, userId]: string[],
+) {
+  // Anyone can see the reply, so anyone can press it.
+  if (!userId || interaction.user.id !== userId) {
+    await refuse(interaction, "Those aren't your stats. Use /stats.");
+    return;
+  }
+  const member = memberOf(interaction.guildId, userId);
+  if (!adventuring(db, member, now())) {
+    if (change === "reset") respec(db, member);
+    const stat = interaction.isStringSelectMenu()
+      ? stats.find((known) => known === interaction.values[0])
+      : undefined;
+    if (change === "spend" && stat) spend(db, member, stat, now());
+  }
+  // Out on an adventure, this takes the controls off and says why.
+  await interaction.update(sheet(db, member));
 }
 
 async function answerChallenge(
@@ -165,11 +198,18 @@ async function answerChallenge(
 }
 
 export async function handleMenu(interaction: StringSelectMenuInteraction, db: Db) {
+  const [kind, ...rest] = interaction.customId.split(":");
+  if (kind === "stats") {
+    await changeStats(interaction, db, rest);
+    return;
+  }
   const member = memberOf(interaction.guildId, interaction.user.id);
   const id = Number(interaction.values[0]);
   // The menus are on a reply that only its owner sees.
-  if (interaction.customId === "inventory:equip") equip(db, member, id);
-  else if (interaction.customId === "inventory:drop") drop(db, member, id);
+  if (interaction.customId === "inventory:equip") {
+    // The menu may be from before the adventure began.
+    if (!adventuring(db, member, now())) equip(db, member, id);
+  } else if (interaction.customId === "inventory:drop") drop(db, member, id);
   else return;
   await interaction.update(inventory(db, member));
 }
@@ -196,22 +236,48 @@ function message({ userId }: Member, { text, step, buttons }: View) {
   };
 }
 
-function stats(db: Db, member: Member): string {
+function sheet(db: Db, member: Member) {
+  // First, as it ends a run left too long, which can raise the level.
+  const out = adventuring(db, member, now());
   const me = character(db, member, now());
   const minutes = Math.ceil(((me.maxHealth - me.health) * msPerHealth) / 60_000);
-  return [
+  const spent = Object.values(me.spent).some((points) => points > 0);
+  const lines = [
     `<@${member.userId}>`,
     `**Level** ${me.level}`,
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
     `**Health** ${me.health}/${me.maxHealth}${minutes > 0 ? ` (full in ${minutes} min)` : ""}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
-  ].join("\n");
+    ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
+  ];
+  if (me.points > 0) lines.push(`**Points to spend** ${me.points}`);
+  if (out && (me.points > 0 || spent)) lines.push("Points stay put while you're adventuring.");
+
+  const components = [];
+  if (!out && me.points > 0) {
+    components.push(
+      row(
+        new StringSelectMenuBuilder()
+          .setCustomId(`stats:spend:${member.userId}`)
+          // The count changes the menu, so that the same score can be picked again.
+          .setPlaceholder(`Spend a point (${me.points} left)…`)
+          .addOptions(stats.map((stat) => ({ label: statName(stat), value: stat }))),
+      ),
+    );
+  }
+  if (!out && spent) {
+    components.push(
+      row(button(`stats:reset:${member.userId}`, "Reset points", ButtonStyle.Secondary)),
+    );
+  }
+  return { content: lines.join("\n"), components, allowedMentions: quiet };
 }
 
 function inventory(db: Db, member: Member) {
+  const out = adventuring(db, member, now());
   const me = character(db, member, now());
   const line = (item: (typeof me.pack)[number]) =>
-    `${item.name} (${item.rarity}, +${item.attack}/+${item.defence})`;
+    `${item.name} (${item.rarity}, +${item.attack}/+${item.defence}${boost(item)})`;
   const worn = slots.map((slot) => {
     const item = me.equipped.find((equipped) => equipped.slot === slot);
     return `**${slot}**: ${item ? line(item) : "—"}`;
@@ -224,7 +290,10 @@ function inventory(db: Db, member: Member) {
         .setPlaceholder(action === "equip" ? "Equip…" : "Drop for good…")
         .addOptions(
           me.pack.map((item) => ({
-            label: `${item.slot} +${item.attack}/+${item.defence} ${item.name}`.slice(0, 100),
+            label: `${item.slot} +${item.attack}/+${item.defence}${boost(item)} ${item.name}`.slice(
+              0,
+              100,
+            ),
             description: item.description.slice(0, 100),
             value: String(item.id),
           })),
@@ -234,11 +303,17 @@ function inventory(db: Db, member: Member) {
     embeds: [
       {
         title: `Attack ${me.attack} · Defence ${me.defence}`,
-        description: [...worn, "", "**Pack**", ...(carried.length ? carried : ["Empty."])]
+        description: [
+          ...worn,
+          "",
+          "**Pack**",
+          ...(carried.length ? carried : ["Empty."]),
+          ...(out ? ["", "You can't change equipment while adventuring."] : []),
+        ]
           .join("\n")
           .slice(0, 4096),
       },
     ],
-    components: me.pack.length ? [menu("equip"), menu("drop")] : [],
+    components: me.pack.length ? [...(out ? [] : [menu("equip")]), menu("drop")] : [],
   };
 }

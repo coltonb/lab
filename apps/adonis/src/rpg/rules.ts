@@ -112,8 +112,6 @@ export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slo
 export const levelFor = (xp: number): number => Math.floor((1 + Math.sqrt(1 + (4 * xp) / 50)) / 2);
 export const xpFor = (level: number): number => 50 * level * (level - 1);
 
-export const maxHealth = (level: number): number => 100 + 5 * (level - 1);
-
 export const msPerHealth = 30_000;
 
 export const health = (fullAt: number, max: number, now: number): number =>
@@ -122,13 +120,6 @@ export const health = (fullAt: number, max: number, now: number): number =>
 /** When health is full again, after it changes to `to`. */
 export const fullAtFor = (to: number, max: number, now: number): number =>
   now + (max - Math.max(0, to)) * msPerHealth;
-
-export function power(level: number, equipped: readonly Bonus[]): Bonus {
-  return {
-    attack: equipped.reduce((total, item) => total + item.attack, 10 + level),
-    defence: equipped.reduce((total, item) => total + item.defence, level),
-  };
-}
 
 export function abilities(equipped: readonly Boost[], spent: Partial<Abilities>): Abilities {
   const scores: Abilities = {
@@ -144,14 +135,27 @@ export function abilities(equipped: readonly Boost[], spent: Partial<Abilities>)
   return scores;
 }
 
+// Health, attack and defence come from ability scores, not the level, so that
+// points are a choice of build.
+export const maxHealth = ({ constitution }: Abilities): number =>
+  100 + 5 * (constitution - baseScore);
+
+export function power({ strength, dexterity }: Abilities, equipped: readonly Bonus[]): Bonus {
+  return {
+    attack: equipped.reduce((total, item) => total + item.attack, strength),
+    defence: equipped.reduce((total, item) => total + item.defence, dexterity - baseScore),
+  };
+}
+
 export type Fighter = Bonus & { health: number };
 
 export function rollEnemy(rng: Rng, challenge: number): Fighter {
-  const base = 18 + 8 * challenge;
+  // Slow enough for a character whose only growth is equipment.
+  const base = 21 + 5 * challenge;
   return {
     health: roll(rng, Math.floor(base * 0.8), Math.ceil(base * 1.2)),
-    attack: 5 + 2 * challenge,
-    defence: challenge - 1,
+    attack: 5 + Math.round(1.5 * challenge),
+    defence: Math.floor((challenge - 1) / 2),
   };
 }
 
@@ -188,7 +192,7 @@ export const risks = {
     xp: 10,
     gold: 5,
     loot: 0,
-    damage: (challenge: number) => 8 + 2 * challenge,
+    damage: (challenge: number) => 8 + challenge,
   },
   daring: {
     cr: 2,
@@ -196,7 +200,7 @@ export const risks = {
     xp: 20,
     gold: 10,
     loot: 0.35,
-    damage: (challenge: number) => 18 + 3 * challenge,
+    damage: (challenge: number) => 18 + 2 * challenge,
   },
   reckless: {
     cr: 4,
@@ -204,7 +208,7 @@ export const risks = {
     xp: 35,
     gold: 20,
     loot: 1,
-    damage: (challenge: number) => 35 + 5 * challenge,
+    damage: (challenge: number) => 35 + 3 * challenge,
   },
 } as const satisfies Record<Risk, object>;
 

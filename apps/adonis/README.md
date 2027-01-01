@@ -32,6 +32,10 @@ A small RPG, played in a server. Each server has its own characters.
 Gold is won on adventures, and kept or lost with the rest of the haul. Nothing
 spends it yet.
 
+Max health comes from Constitution, attack from Strength and defence from
+Dexterity, with equipment's attack and defence on top; levels give only points.
+Lowering max health, by changing equipment or points, keeps the health lost.
+
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
 makes it likelier to work. An option shows a CR: the higher, the harder and the
 better paid. Equipment raises them, as do the points each level

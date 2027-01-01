@@ -24,7 +24,10 @@ export const packSize = 25;
 export const ofMember = (table: { guildId: any; userId: any }, { guildId, userId }: Member) =>
   and(eq(table.guildId, guildId), eq(table.userId, userId));
 
-/** A member's character, made on first sight. */
+/**
+ * A member's character, made on first sight. Health lost stays lost when the
+ * maximum changes: otherwise changing equipment would heal.
+ */
 export function character(db: Db, member: Member, now: number) {
   const { guildId, userId } = member;
   db.insert(players).values({ guildId, userId }).onConflictDoNothing().run();
@@ -33,7 +36,8 @@ export function character(db: Db, member: Member, now: number) {
   const owned = db.select().from(items).where(ofMember(items, member)).orderBy(items.id).all();
   const equipped = owned.filter((item) => item.equipped);
   const level = levelFor(player.xp);
-  const max = maxHealth(level);
+  const scores = abilities(equipped, player.spent);
+  const max = maxHealth(scores);
   const used = Object.values(player.spent).reduce((total, points) => total + points, 0);
   return {
     xp: player.xp,
@@ -43,10 +47,10 @@ export function character(db: Db, member: Member, now: number) {
     fullAt: player.fullAt,
     wishedAt: player.wishedAt,
     gold: player.gold,
-    ...power(level, equipped),
+    ...power(scores, equipped),
     spent: player.spent,
     points: (level - 1) * pointsPerLevel - used,
-    abilities: abilities(equipped, player.spent),
+    abilities: scores,
     equipped,
     pack: owned.filter((item) => !item.equipped),
   };
@@ -69,7 +73,7 @@ export function hurt(db: Db, member: Member, damage: number, now: number): void 
     .run();
 }
 
-/** Adds XP. Health lost stays lost, so a new level's health is there at once. */
+/** Adds XP. */
 export function addXp(db: Db, member: Member, xp: number, now: number): void {
   const before = character(db, member, now);
   db.update(players)

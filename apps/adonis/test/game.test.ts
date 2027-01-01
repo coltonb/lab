@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { open, type Db } from "../src/db/open.ts";
 import { items, runs } from "../src/db/schema.ts";
 import { act, currentRun, idleLimit, start } from "../src/rpg/adventure.ts";
-import { addXp, character, equip, setHealth } from "../src/rpg/character.ts";
+import { addXp, character, equip, respec, setHealth, spend } from "../src/rpg/character.ts";
 import { cannotFight, fight } from "../src/rpg/fight.ts";
 import {
   duel,
@@ -43,11 +43,29 @@ test("health comes back with time", () => {
   expect(character(db, ann, time + 1000 * msPerHealth).health).toBe(100);
 });
 
-test("a new level's health is there at once, and what was lost stays lost", () => {
-  setHealth(db, ann, 40, time);
-  addXp(db, ann, xpFor(2), time);
-  expect(character(db, ann, time)).toMatchObject({ level: 2, health: 45, maxHealth: 105 });
+test("health, attack and defence come from scores, not the level", () => {
+  addXp(db, ann, xpFor(4), time);
+  const bare = { maxHealth: 100, attack: 10, defence: 0 };
+  expect(character(db, ann, time)).toMatchObject({ level: 4, ...bare });
+  for (const stat of ["constitution", "strength", "dexterity"] as const) spend(db, ann, stat, time);
+  expect(character(db, ann, time)).toMatchObject({ maxHealth: 105, attack: 11, defence: 1 });
   expect(levelFor(xpFor(7) - 1)).toBe(6);
+});
+
+test("health lost stays lost when the maximum changes", () => {
+  addXp(db, ann, xpFor(3), time);
+  setHealth(db, ann, 3, time);
+  spend(db, ann, "constitution", time);
+  expect(character(db, ann, time)).toMatchObject({ health: 8, maxHealth: 105 });
+  respec(db, ann);
+  expect(character(db, ann, time)).toMatchObject({ health: 3, maxHealth: 100 });
+  // Below nothing, it stops at 0, and coming back gives nothing extra.
+  spend(db, ann, "constitution", time);
+  setHealth(db, ann, 0, time);
+  respec(db, ann);
+  expect(character(db, ann, time).health).toBe(0);
+  spend(db, ann, "constitution", time);
+  expect(character(db, ann, time).health).toBe(0);
 });
 
 test("gear keeps to its rarity's bounds", () => {

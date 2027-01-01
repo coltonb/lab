@@ -44,7 +44,7 @@ const action: Style = {
     ["HOW DO I RECKLESSLY GET PAST A SLEEPING BEAR?", "KICK IT IN THE FACE, GENIUS"],
   ],
   tokens: 20,
-  // Discord's limit for a button's label is 80.
+  // Discord's limit for a button's label is 80, and the CR and stat take some.
   length: 60,
 };
 

@@ -2,6 +2,7 @@
 // stops, and lost if they die.
 import type { Db } from "../db/open.ts";
 import { items, runs } from "../db/schema.ts";
+import { log } from "../log.ts";
 import {
   addGold,
   addXp,
@@ -10,6 +11,7 @@ import {
   ofMember,
   packSize,
   setHealth,
+  tally,
 } from "./character.ts";
 import {
   type Abilities,
@@ -29,6 +31,7 @@ import {
   type Slot,
   type Stat,
   statName,
+  statShort,
   stats,
 } from "./rules.ts";
 import { itemText, monsters, monsterText, type Named, obstacles, obstacleText } from "./text.ts";
@@ -60,7 +63,8 @@ export const describe = (item: Gear & { name: string }): string =>
 const oddsOf = ({ risk, stat }: Option, scores: Abilities): number =>
   oddsFor(risk, stat && scores[stat]);
 
-const titled = ({ stat, label }: Option): string => (stat ? `${statName(stat)} · ${label}` : label);
+const titled = ({ stat, label }: Option): string =>
+  stat ? `${statShort(stat)} · ${label}` : label;
 
 /**
  * The member's run, if one is under way. A run left too long is over: banked if
@@ -70,8 +74,10 @@ const titled = ({ stat, label }: Option): string => (stat ? `${statName(stat)} �
 export function currentRun(db: Db, member: Member, now: number): Run | undefined {
   const run = db.select().from(runs).where(ofMember(runs, member)).get();
   if (!run || busy.has(busyKey(member)) || now - run.updatedAt < idleLimit) return run;
-  if (run.encounter) db.delete(runs).where(ofMember(runs, member)).run();
-  else bank(db, member, run, now);
+  if (run.encounter) {
+    db.delete(runs).where(ofMember(runs, member)).run();
+    ended(member, run, "abandoned");
+  } else bank(db, member, run, now, "idle");
   return undefined;
 }
 
@@ -81,16 +87,16 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { level, health, maxHealth, abilities } = character(db, member, now);
+  const { level, health, maxHealth } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   if (run.encounter) {
     return {
-      text: `${run.story}\n\n🚧 ${run.encounter.scene} (CR ${level + run.depth})\n\n${footer}`,
+      text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
       step: run.step,
       buttons: run.encounter.options.map((option) => ({
         action: option.risk,
-        label: `${Math.round(oddsOf(option, abilities) * 100)}% ${titled(option)}`,
+        label: `CR ${level + run.depth + risks[option.risk].cr} · ${titled(option)}`,
       })),
     };
   }
@@ -104,8 +110,12 @@ export function view(db: Db, member: Member, run: Run, now: number): View {
   };
 }
 
+/** How a run ended, and what it held. Only "stopped" and "idle" keep it. */
+const ended = (member: Member, { depth, xp, gold, loot }: Run, how: string) =>
+  log("run_end", { ...member, how, depth, xp, gold, items: loot.length });
+
 /** Ends a run, keeping the best of what fits. */
-function bank(db: Db, member: Member, run: Run, now: number): View {
+function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "idle"): View {
   const before = character(db, member, now);
   const rank = (item: Loot) => rarityNames.indexOf(item.rarity);
   const best = run.loot.toSorted((a, b) => rank(b) - rank(a));
@@ -120,6 +130,7 @@ function bank(db: Db, member: Member, run: Run, now: number): View {
     }
     db.delete(runs).where(ofMember(runs, member)).run();
   });
+  ended(member, run, how);
   const { level } = character(db, member, now);
   const lines = [`🏕️ You head home with ${run.xp} XP and ${run.gold} gold.`];
   if (level > before.level) lines.push(`🎉 Level ${level}!`);
@@ -128,9 +139,11 @@ function bank(db: Db, member: Member, run: Run, now: number): View {
   return { text: lines.join("\n"), buttons: [] };
 }
 
-function die(db: Db, member: Member, story: string, now: number): View {
+function die(db: Db, member: Member, run: Run, story: string, now: number): View {
   setHealth(db, member, 0, now);
   db.delete(runs).where(ofMember(runs, member)).run();
+  tally(db, member, "deaths");
+  ended(member, run, "died");
   return { text: `${story}\n\n💀 You died, and lose everything from this run.`, buttons: [] };
 }
 
@@ -152,8 +165,12 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
       : (["treasure", "monster", "monster", "obstacle", "obstacle"] as const),
   );
   const next = { ...run, step: run.step + 1, encounter: null as Encounter | null };
+  const began = now();
+  const met = (more: Record<string, unknown> = {}) =>
+    log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
     const loot = await findLoot(rng, challenge);
+    met({ rarity: loot.rarity });
     Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
     return save(db, member, next, now());
   }
@@ -173,6 +190,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
       .map(({ risk, stat, label }) => ({ risk, stat, label }));
     next.encounter = { scene: text.scene, options };
     next.story = `Something is in your way.`;
+    met();
     return save(db, member, next, now());
   }
   const kindOfMonster = pick(rng, monsters);
@@ -186,7 +204,9 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     `**${monster.name}** (CR ${challenge})`,
     `> ${monster.description}`,
   ].join("\n");
-  if (fight.winner === 1) return die(db, member, `${story}\nYou lose the fight.`, now());
+  const won = fight.winner === 0;
+  met({ monster: kindOfMonster, won, hpLost: player.health - fight.left[0] });
+  if (!won) return die(db, member, run, `${story}\nYou lose the fight.`, now());
   setHealth(db, member, fight.left[0], now());
   const xp = monsterReward.xp * challenge;
   const gold = monsterReward.gold * challenge;
@@ -244,7 +264,10 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
       encounter: null,
       updatedAt: now(),
     };
-    return encounter(db, member, run, now, rng);
+    const first = await encounter(db, member, run, now, rng);
+    // After, so that one the model couldn't write isn't counted.
+    tally(db, member, "adventures");
+    return first;
   });
 }
 
@@ -262,7 +285,7 @@ export function act(
   const run = currentRun(db, member, now());
   if (!run || run.step !== step) return Promise.resolve(undefined);
   return alone(member, async () => {
-    if (action === "stop" && !run.encounter) return bank(db, member, run, now());
+    if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
     if (action === "go" && !run.encounter) return encounter(db, member, run, now, rng);
     const option = run.encounter?.options.find(({ risk }) => risk === action);
     if (!option) return view(db, member, run, now());
@@ -284,7 +307,10 @@ async function attempt(
   const label = titled(option);
   const challenge = character(db, member, now()).level + run.depth;
   const next = { ...run, step: run.step + 1, encounter: null };
-  if (rng() >= odds) {
+  const success = rng() < odds;
+  const chose = (more: Record<string, unknown>) =>
+    log("choice", { ...member, risk, stat: option.stat, odds, cr: challenge, success, ...more });
+  if (!success) {
     const hurt = roll(
       rng,
       Math.floor(damage(challenge) * 0.75),
@@ -292,12 +318,14 @@ async function attempt(
     );
     const left = character(db, member, now()).health - hurt;
     const story = `❌ ${label}\nIt goes badly: -${hurt} HP.`;
-    if (left <= 0) return die(db, member, story, now());
+    chose({ damage: hurt });
+    if (left <= 0) return die(db, member, run, story, now());
     setHealth(db, member, left, now());
     return save(db, member, { ...next, story }, now());
   }
   const item = rng() < loot ? await findLoot(rng, challenge) : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
+  chose({ ...won, rarity: item?.rarity });
   const story = [
     `✅ ${label}\nIt works! +${won.xp} XP, +${won.gold} gold`,
     ...(item ? [found(item)] : []),

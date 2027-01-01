@@ -75,7 +75,7 @@ test("worn equipment raises the odds of its stat's option", async () => {
     .values({ ...item, attack: 0, defence: 0, stat: "strength", statBonus: 4, equipped: true })
     .run();
   const facing = await atObstacle();
-  expect(facing?.buttons.map(({ label }) => label)).toContain("93% Strength · YOU FOOL");
+  expect(facing?.buttons.map(({ label }) => label)).toContain("CR 1 · STR · YOU FOOL");
   // Would fail at careful's own 85%.
   const won = await act(db, ann, facing?.step ?? 0, "careful", now, rolls(0.9, 0.5));
   expect(won?.text).toContain("It works!");

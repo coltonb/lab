@@ -45,6 +45,19 @@ test("a wish for money gives a set amount of gold", async () => {
   expect(character(db, ann, time).gold).toBe(25);
 });
 
+test("a wish is logged with how it went", async () => {
+  models("weapon");
+  const lines = vi.spyOn(console, "log");
+  await wish(0.99);
+  expect(JSON.parse(lines.mock.lastCall?.[0] as string)).toMatchObject({
+    event: "wish",
+    words: "please",
+    wish: "weapon",
+    probability: 0.9,
+    outcome: "failed",
+  });
+});
+
 test("a failed wish hurts, and still costs with no health left", async () => {
   models("experience");
   setHealth(db, ann, 0, time);

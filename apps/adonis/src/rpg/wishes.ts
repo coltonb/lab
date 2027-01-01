@@ -3,6 +3,7 @@
 import type { Db } from "../db/open.ts";
 import { items, players } from "../db/schema.ts";
 import { choose } from "../kev.ts";
+import { log } from "../log.ts";
 import { adventuring, describe, findLoot } from "./adventure.ts";
 import {
   addGold,
@@ -151,15 +152,17 @@ export function cannotWish(db: Db, member: Member, now: number): string | undefi
   return undefined;
 }
 
-async function route(words: string): Promise<Wish> {
+/** The wish the words ask for, and what the decision model made of them. */
+async function route(words: string) {
   const { choice, probability } = await choose(
     words,
     "A player of a fantasy game makes a wish. What are they wishing for?",
     Object.fromEntries(Object.entries(wishes).map(([name, { means }]) => [name, means])),
   );
-  const wish = wishes[probability < sureEnough ? "forbidden" : choice];
+  const name = probability < sureEnough ? "forbidden" : choice;
+  const wish = wishes[name];
   if (!wish) throw new Error("there is no such wish");
-  return wish;
+  return { wish, name, choice, probability };
 }
 
 /** Grants or punishes a wish, and says which. */
@@ -174,24 +177,43 @@ export async function makeWish(
   if (refused) return refused;
   const key = `${member.guildId}/${member.userId}`;
   wishing.add(key);
+  const began = now();
+  // Filled in as the wish goes, and logged however it ends.
+  const seen: Record<string, unknown> = { ...member, words, outcome: "error" };
   try {
-    const wish = await route(words);
+    const { wish, name, choice, probability } = await route(words);
+    Object.assign(seen, {
+      wish: name,
+      choice,
+      probability,
+      odds: wish.odds,
+      routeMs: now() - began,
+    });
     const before = character(db, member, now());
     const wasted = wish.cannot?.(before);
-    if (wasted) return wasted;
-    const prize = rng() < wish.odds ? await wish.grant?.(rng, before) : undefined;
+    if (wasted) {
+      seen["outcome"] = "wasted";
+      return wasted;
+    }
+    const roll = rng();
+    seen["roll"] = roll;
+    const prize = roll < wish.odds ? await wish.grant?.(rng, before) : undefined;
     const event = prize?.event ?? pick(rng, mishaps);
     const { shout, story } = await wishText(wish.thing, event);
 
     // The models took a while, in which the member may have set off.
     wishing.delete(key);
     const late = cannotWish(db, member, now()) ?? wish.cannot?.(character(db, member, now()));
-    if (late) return late;
+    if (late) {
+      seen["outcome"] = "late";
+      return late;
+    }
     db.transaction(() => {
       db.update(players).set({ wishedAt: now() }).where(ofMember(players, member)).run();
       if (prize) prize.give(db, member, now());
       else hurt(db, member, wishDamage(before.maxHealth), now());
     });
+    Object.assign(seen, { outcome: prize ? "granted" : "failed", prize: prize?.outcome });
     const { health, maxHealth } = character(db, member, now());
     const known = wish.grant ? "" : "That's no wish the genie grants. ";
     return [
@@ -205,5 +227,6 @@ export async function makeWish(
     ].join("\n");
   } finally {
     wishing.delete(key);
+    log("wish", { ...seen, ms: now() - began });
   }
 }

@@ -87,10 +87,10 @@ export const wishes: Record<string, Wish> = {
     thing: "HEALING",
     odds: 0.75,
     cannot: (me) => (me.health >= me.maxHealth ? "You're already in full health." : undefined),
-    grant: async (_rng, me) => ({
+    grant: async () => ({
       event: "You feel healthy again.",
-      outcome: `You are healed to full: ${me.maxHealth}/${me.maxHealth} HP.`,
-      give: (db, member, now) => setHealth(db, member, me.maxHealth, now),
+      outcome: "You are healed to full.",
+      give: (db, member, now) => setHealth(db, member, character(db, member, now).maxHealth, now),
     }),
   },
   experience: {
@@ -208,10 +208,12 @@ export async function makeWish(
       seen["outcome"] = "late";
       return late;
     }
+    // From now, as points and equipment may have changed the maximum since.
+    const damage = wishDamage(character(db, member, now()).maxHealth);
     db.transaction(() => {
       db.update(players).set({ wishedAt: now() }).where(ofMember(players, member)).run();
       if (prize) prize.give(db, member, now());
-      else hurt(db, member, wishDamage(before.maxHealth), now());
+      else hurt(db, member, damage, now());
     });
     Object.assign(seen, { outcome: prize ? "granted" : "failed", prize: prize?.outcome });
     const { health, maxHealth } = character(db, member, now());
@@ -222,8 +224,7 @@ export async function makeWish(
       `*${story}*`,
       prize
         ? `✨ **Wish granted!** ${prize.outcome}`
-        : `💥 **Wish failed!** ${known}You take ${wishDamage(maxHealth)} damage: ` +
-          `❤️ ${health}/${maxHealth}.`,
+        : `💥 **Wish failed!** ${known}You take ${damage} damage: ` + `❤️ ${health}/${maxHealth}.`,
     ].join("\n");
   } finally {
     wishing.delete(key);

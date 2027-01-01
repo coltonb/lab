@@ -25,7 +25,7 @@ import {
 } from "./adventure.ts";
 import { character, drop, equip, type Member, respec, spend } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
-import { msPerHealth, type Rng, slots, statName, stats, xpFor } from "./rules.ts";
+import { type Rng, slots, type Stat, statName, stats, xpFor } from "./rules.ts";
 import { cannotWish, makeWish, wishLimit } from "./wishes.ts";
 
 const command = (name: string, description: string) =>
@@ -268,11 +268,19 @@ function message({ userId }: Member, { text, step, buttons }: View) {
   };
 }
 
+/** What a score does besides swaying obstacles, which no one would guess. */
+const raises: Partial<Record<Stat, string>> = {
+  strength: "Raises attack",
+  dexterity: "Raises defence",
+  constitution: "Raises max health",
+};
+
 function sheet(db: Db, member: Member) {
   // First, as it ends a run left too long, which can raise the level.
   const out = adventuring(db, member, now());
   const me = character(db, member, now());
-  const minutes = Math.ceil(((me.maxHealth - me.health) * msPerHealth) / 60_000);
+  // Not from health, which stops at 0 while more can be lost.
+  const minutes = Math.ceil(Math.max(0, me.fullAt - now()) / 60_000);
   const spent = Object.values(me.spent).some((points) => points > 0);
   const lines = [
     `<@${member.userId}>`,
@@ -294,7 +302,13 @@ function sheet(db: Db, member: Member) {
           .setCustomId(`stats:spend:${member.userId}`)
           // The count changes the menu, so that the same score can be picked again.
           .setPlaceholder(`Spend a point (${me.points} left)…`)
-          .addOptions(stats.map((stat) => ({ label: statName(stat), value: stat }))),
+          .addOptions(
+            stats.map((stat) => ({
+              label: statName(stat),
+              value: stat,
+              ...(raises[stat] ? { description: raises[stat] } : {}),
+            })),
+          ),
       ),
     );
   }
@@ -335,7 +349,7 @@ function inventory(db: Db, member: Member) {
   return {
     embeds: [
       {
-        title: `Attack ${me.attack} · Defence ${me.defence}`,
+        title: `Attack ${me.attack} · Defence ${me.defence} · Health ${me.health}/${me.maxHealth}`,
         description: [
           ...worn,
           "",

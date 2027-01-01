@@ -4,7 +4,16 @@ import type { Db } from "../db/open.ts";
 import { items, players } from "../db/schema.ts";
 import { choose } from "../kev.ts";
 import { adventuring, describe, findLoot } from "./adventure.ts";
-import { addXp, character, hurt, type Member, ofMember, packSize, setHealth } from "./character.ts";
+import {
+  addGold,
+  addXp,
+  character,
+  hurt,
+  type Member,
+  ofMember,
+  packSize,
+  setHealth,
+} from "./character.ts";
 import { pick, type Rng, type Slot, slots } from "./rules.ts";
 import { wishText } from "./text.ts";
 
@@ -96,12 +105,25 @@ export const wishes: Record<string, Wish> = {
       };
     },
   },
+  gold: {
+    means: "money: gold, coins, cash or riches",
+    thing: "GOLD",
+    odds: 0.5,
+    grant: async (_rng, me) => {
+      const gold = 25 * me.level;
+      return {
+        event: "A pouch of coins drops into your hands.",
+        outcome: `You gain ${gold} gold.`,
+        give: (db, member, now) => addGold(db, member, gold, now),
+      };
+    },
+  },
   equipment: gear("equipment or loot in general, without naming which piece", "A PRESENT", 0.55),
   ...Object.fromEntries(
     slots.map((slot) => [slot, gear(...slotWishes[slot], 0.45, slot)] as const),
   ),
   forbidden: {
-    means: "anything else, such as money, love, harm to someone, or more wishes",
+    means: "anything else, such as love, harm to someone, or more wishes",
     thing: "SOMETHING FORBIDDEN",
     odds: 0,
   },

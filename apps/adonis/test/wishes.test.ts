@@ -39,6 +39,12 @@ test("a granted wish gives what was asked for, then cools down", async () => {
   expect(await wish(0)).toContain("Wish granted!");
 });
 
+test("a wish for money gives a set amount of gold", async () => {
+  models("gold");
+  expect(await wish(0)).toContain("You gain 25 gold.");
+  expect(character(db, ann, time).gold).toBe(25);
+});
+
 test("a failed wish hurts, and still costs with no health left", async () => {
   models("experience");
   setHealth(db, ann, 0, time);

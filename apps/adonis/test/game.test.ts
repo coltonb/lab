@@ -121,12 +121,13 @@ test("a run's haul is kept on stopping", async () => {
 
   // Succeeds, and the reckless option always brings loot.
   const won = await act(db, ann, facing?.step ?? 0, "reckless", now, rolls(0, 0.5));
-  expect(won?.text).toContain("+35 XP");
+  expect(won?.text).toContain("+35 XP, +20 gold");
   expect(character(db, ann, time).xp).toBe(0);
 
   await act(db, ann, won?.step ?? 0, "stop", now, rolls(0));
   const after = character(db, ann, time);
   expect(after.xp).toBe(35);
+  expect(after.gold).toBe(20);
   expect(after.pack).toMatchObject([{ name: "YOU FOOL" }]);
   equip(db, ann, after.pack[0]?.id ?? 0);
   expect(character(db, ann, time).equipped).toHaveLength(1);

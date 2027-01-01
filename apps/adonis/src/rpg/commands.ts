@@ -43,7 +43,7 @@ const wishCommand = command("wish", "Ask for something, at your own risk");
 wishCommand.addStringOption((option) =>
   option
     .setName("wish")
-    .setDescription("What you want: gear, health or experience")
+    .setDescription("What you want: gear, health, gold or experience")
     .setMaxLength(wishLimit)
     .setRequired(true),
 );
@@ -278,6 +278,7 @@ function sheet(db: Db, member: Member) {
     `<@${member.userId}>`,
     `**Level** ${me.level}`,
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
+    `**Gold** ${me.gold}`,
     `**Health** ${me.health}/${me.maxHealth}${minutes > 0 ? ` (full in ${minutes} min)` : ""}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),

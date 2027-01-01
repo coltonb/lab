@@ -27,6 +27,8 @@ export const players = sqliteTable(
     spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),
     // When the last wish was made, in ms, for its cooldown.
     wishedAt: integer().notNull().default(0),
+    // For a shop to come.
+    gold: integer().notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.userId] })],
 );
@@ -68,6 +70,7 @@ export const runs = sqliteTable(
     // Successes so far.
     depth: integer().notNull().default(0),
     xp: integer().notNull().default(0),
+    gold: integer().notNull().default(0),
     loot: text({ mode: "json" }).$type<Loot[]>().notNull(),
     // What happened last, to show again.
     story: text().notNull(),

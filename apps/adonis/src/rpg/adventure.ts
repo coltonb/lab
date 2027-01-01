@@ -2,11 +2,20 @@
 // stops, and lost if they die.
 import type { Db } from "../db/open.ts";
 import { items, runs } from "../db/schema.ts";
-import { addXp, character, type Member, ofMember, packSize, setHealth } from "./character.ts";
+import {
+  addGold,
+  addXp,
+  character,
+  type Member,
+  ofMember,
+  packSize,
+  setHealth,
+} from "./character.ts";
 import {
   type Abilities,
   duel,
   type Gear,
+  monsterReward,
   oddsFor,
   pick,
   rarityNames,
@@ -73,7 +82,7 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
   const { level, health, maxHealth, abilities } = character(db, member, now);
-  const haul = `${run.xp} XP, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
+  const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   if (run.encounter) {
     return {
@@ -103,6 +112,7 @@ function bank(db: Db, member: Member, run: Run, now: number): View {
   const room = Math.max(0, packSize - before.pack.length);
   db.transaction(() => {
     addXp(db, member, run.xp, now);
+    addGold(db, member, run.gold, now);
     for (const item of best.slice(0, room)) {
       db.insert(items)
         .values({ ...item, ...member })
@@ -111,7 +121,7 @@ function bank(db: Db, member: Member, run: Run, now: number): View {
     db.delete(runs).where(ofMember(runs, member)).run();
   });
   const { level } = character(db, member, now);
-  const lines = [`🏕️ You head home with ${run.xp} XP.`];
+  const lines = [`🏕️ You head home with ${run.xp} XP and ${run.gold} gold.`];
   if (level > before.level) lines.push(`🎉 Level ${level}!`);
   for (const item of best.slice(0, room)) lines.push(describe(item));
   if (best.length > room) lines.push(`Your pack is full: ${best.length - room} left behind.`);
@@ -178,14 +188,16 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
   ].join("\n");
   if (fight.winner === 1) return die(db, member, `${story}\nYou lose the fight.`, now());
   setHealth(db, member, fight.left[0], now());
-  const xp = 20 * challenge;
+  const xp = monsterReward.xp * challenge;
+  const gold = monsterReward.gold * challenge;
   return save(
     db,
     member,
     {
       ...next,
-      story: `${story}\nYou win the fight, losing ${player.health - fight.left[0]} HP. +${xp} XP`,
+      story: `${story}\nYou win the fight, losing ${player.health - fight.left[0]} HP. +${xp} XP, +${gold} gold`,
       xp: run.xp + xp,
+      gold: run.gold + gold,
       depth: run.depth + 1,
     },
     now(),
@@ -226,6 +238,7 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
       step: now(),
       depth: 0,
       xp: 0,
+      gold: 0,
       loot: [],
       story: "",
       encounter: null,
@@ -266,7 +279,7 @@ async function attempt(
   rng: Rng,
 ): Promise<View> {
   const { risk } = option;
-  const { xp, loot, damage } = risks[risk];
+  const { xp, gold, loot, damage } = risks[risk];
   const odds = oddsOf(option, character(db, member, now()).abilities);
   const label = titled(option);
   const challenge = character(db, member, now()).level + run.depth;
@@ -284,13 +297,23 @@ async function attempt(
     return save(db, member, { ...next, story }, now());
   }
   const item = rng() < loot ? await findLoot(rng, challenge) : undefined;
-  const won = xp * challenge;
-  const story = [`✅ ${label}\nIt works! +${won} XP`, ...(item ? [found(item)] : [])].join("\n");
+  const won = { xp: xp * challenge, gold: gold * challenge };
+  const story = [
+    `✅ ${label}\nIt works! +${won.xp} XP, +${won.gold} gold`,
+    ...(item ? [found(item)] : []),
+  ].join("\n");
   const haul = item ? [...run.loot, item] : run.loot;
   return save(
     db,
     member,
-    { ...next, story, xp: run.xp + won, loot: haul, depth: run.depth + 1 },
+    {
+      ...next,
+      story,
+      xp: run.xp + won.xp,
+      gold: run.gold + won.gold,
+      loot: haul,
+      depth: run.depth + 1,
+    },
     now(),
   );
 }

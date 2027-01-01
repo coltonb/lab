@@ -42,6 +42,7 @@ export function character(db: Db, member: Member, now: number) {
     health: health(player.fullAt, max, now),
     fullAt: player.fullAt,
     wishedAt: player.wishedAt,
+    gold: player.gold,
     ...power(level, equipped),
     spent: player.spent,
     points: (level - 1) * pointsPerLevel - used,
@@ -73,6 +74,14 @@ export function addXp(db: Db, member: Member, xp: number, now: number): void {
   const before = character(db, member, now);
   db.update(players)
     .set({ xp: before.xp + xp })
+    .where(ofMember(players, member))
+    .run();
+}
+
+export function addGold(db: Db, member: Member, gold: number, now: number): void {
+  const before = character(db, member, now);
+  db.update(players)
+    .set({ gold: before.gold + gold })
     .where(ofMember(players, member))
     .run();
 }

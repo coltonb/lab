@@ -3,3 +3,7 @@ pre-commit:
   jobs:
     - name: check
       run: just check
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}

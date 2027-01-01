@@ -107,7 +107,7 @@ test("equipment and points stay put during an adventure", async () => {
   const value = before?.components?.[0].components[0].options[0].value as string;
   const [sheet] = await send("gus", { commandName: "stats" });
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "no" } }] }),
+    Response.json({ choices: [{ message: { content: "hm" } }] }),
   );
   vi.spyOn(Math, "random").mockReturnValue(0.9);
   await send("gus", { commandName: "adventure" });
@@ -123,7 +123,7 @@ test("equipment and points stay put during an adventure", async () => {
 
 test("an adventure's buttons are its player's", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "no" } }] }),
+    Response.json({ choices: [{ message: { content: "hm" } }] }),
   );
   vi.spyOn(Math, "random").mockReturnValue(0.9);
   const [shown] = await send("dee", { commandName: "adventure" });

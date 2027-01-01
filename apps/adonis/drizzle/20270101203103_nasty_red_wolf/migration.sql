@@ -1,0 +1,1 @@
+ALTER TABLE `players` ADD `wishedAt` integer DEFAULT 0 NOT NULL;

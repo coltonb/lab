@@ -84,8 +84,7 @@ function rollRarity(rng: Rng, challenge: number): Rarity {
   return "common";
 }
 
-export function rollGear(rng: Rng, challenge: number): Gear {
-  const slot = pick(rng, slots);
+export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slots)): Gear {
   const rarity = rollRarity(rng, challenge);
   const bonus = roll(rng, rarities[rarity].low, rarities[rarity].high);
   const attack = {
@@ -173,16 +172,37 @@ export function duel(rng: Rng, first: Fighter, second: Fighter) {
   return { winner, left, hits };
 }
 
-// An obstacle's three options. Reward is XP per challenge rating, and the
-// chance of loot; damage is what failing costs.
+// An obstacle's three options. Reward is XP and gold per challenge rating, and
+// the chance of loot; damage is what failing costs.
 export const riskNames = ["careful", "daring", "reckless"] as const;
 export type Risk = (typeof riskNames)[number];
 
 export const risks = {
-  careful: { odds: 0.85, xp: 10, loot: 0, damage: (challenge: number) => 8 + 2 * challenge },
-  daring: { odds: 0.6, xp: 20, loot: 0.35, damage: (challenge: number) => 18 + 3 * challenge },
-  reckless: { odds: 0.35, xp: 35, loot: 1, damage: (challenge: number) => 35 + 5 * challenge },
+  careful: {
+    odds: 0.85,
+    xp: 10,
+    gold: 5,
+    loot: 0,
+    damage: (challenge: number) => 8 + 2 * challenge,
+  },
+  daring: {
+    odds: 0.6,
+    xp: 20,
+    gold: 10,
+    loot: 0.35,
+    damage: (challenge: number) => 18 + 3 * challenge,
+  },
+  reckless: {
+    odds: 0.35,
+    xp: 35,
+    gold: 20,
+    loot: 1,
+    damage: (challenge: number) => 35 + 5 * challenge,
+  },
 } as const satisfies Record<Risk, object>;
+
+/** What beating a monster wins, per challenge rating. */
+export const monsterReward = { xp: 20, gold: 10 } as const;
 
 /** What each point of the option's ability score above the base adds to its odds. */
 const oddsPerPoint = 0.02;

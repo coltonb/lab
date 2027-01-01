@@ -8,7 +8,15 @@ const voice =
   "YOU ARE ADONIS, A FURIOUS, HOT-HEADED DISCORD BOT. EVERY QUESTION ENRAGES YOU. " +
   "ALWAYS SHOUT IN ALL CAPS. ";
 
-type Style = { prompt: string; examples: [string, string][]; tokens: number; length: number };
+type Style = {
+  prompt: string;
+  examples: [string, string][];
+  tokens: number;
+  length: number;
+  // Left as written, where not shouted.
+  calm?: boolean;
+  temperature?: number;
+};
 
 const name: Style = {
   prompt: `${voice}REPLY WITH ONLY A SHORT INSULTING NAME.`,
@@ -40,8 +48,33 @@ const action: Style = {
   length: 60,
 };
 
+const outburst: Style = {
+  prompt: `${voice}INSULT THE PLAYER. ONE SHORT SENTENCE.`,
+  examples: [
+    ["DESCRIBE A PLAYER WISHING FOR A PONY.", "A PONY?! YOU CAN BARELY FEED YOURSELF, TURNIP!"],
+  ],
+  tokens: 40,
+  length: 180,
+};
+
+// A fairy tale, as it refuses much that sounds like harm or wishing.
+const narration: Style = {
+  prompt:
+    "You are the storyteller of a children's fairy tale. " +
+    'Retell each line as one short, plain sentence about "you".',
+  examples: [
+    ["A lantern appears before you.", "Before you, a little brass lantern pops into view."],
+    ["A flower pot falls on your head.", "Down comes a flower pot, right onto your head."],
+  ],
+  tokens: 40,
+  length: 180,
+  calm: true,
+  temperature: 0.3,
+};
+
 // It sometimes drops the act to say that it can't.
-const refusal = /AI ASSISTANT|LANGUAGE MODEL|GUIDELINES|I (CAN'T|CANNOT) (PARTICIPATE|DESCRIBE)/;
+const refusal =
+  /AI ASSISTANT|LANGUAGE MODEL|GUIDELINES|POLIC(Y|IES)|VIOLAT|^NO\.?$|I (CAN'T|CANNOT|DO NOT|AM (NOT|UNABLE|SORRY|A BOT))|I'M (SORRY|NOT)/i;
 
 async function write(style: Style, question: string): Promise<string> {
   const messages: Message[] = [{ role: "system", content: style.prompt }];
@@ -50,8 +83,14 @@ async function write(style: Style, question: string): Promise<string> {
   }
   messages.push({ role: "user", content: question });
   for (let attempt = 1; ; attempt++) {
-    const reply = await complete(messages, { max_tokens: style.tokens, stop: ["\n"] });
-    const text = clip(reply.replaceAll(/[*_"`#]/g, "").toUpperCase(), style.length);
+    const { tokens: max_tokens, temperature, calm } = style;
+    const reply = await complete(messages, {
+      max_tokens,
+      stop: ["\n"],
+      ...(temperature === undefined ? {} : { temperature }),
+    });
+    const plain = reply.replaceAll(/[*_"`#]/g, "");
+    const text = clip(calm ? plain : plain.toUpperCase(), style.length);
     if (text && !refusal.test(text)) return text;
     if (attempt === 3) throw new Error("the model won't write it");
   }
@@ -134,3 +173,24 @@ export async function obstacleText(obstacle: string): Promise<ObstacleText> {
   ]);
   return { scene, careful, daring, reckless };
 }
+
+/** Flavour only, so a stock line does when the model can't. */
+async function flavour(style: Style, question: string, stock: string): Promise<string> {
+  try {
+    return await write(style, question);
+  } catch (error) {
+    console.error(error);
+    return stock;
+  }
+}
+
+/** What Adonis shouts at a wish, and how what happens is told. */
+export const wishText = async (thing: string, event: string) => {
+  // In turn, as the model takes one request at a time.
+  const shout = await flavour(
+    outburst,
+    `DESCRIBE A PLAYER WISHING FOR ${thing}.`,
+    "HOW DARE YOU WISH AT ME!",
+  );
+  return { shout, story: await flavour(narration, event, event) };
+};

@@ -26,6 +26,7 @@ import {
 import { character, drop, equip, type Member, respec, spend } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
 import { msPerHealth, type Rng, slots, statName, stats, xpFor } from "./rules.ts";
+import { cannotWish, makeWish, wishLimit } from "./wishes.ts";
 
 const command = (name: string, description: string) =>
   new SlashCommandBuilder()
@@ -38,11 +39,21 @@ fightCommand.addUserOption((option) =>
   option.setName("opponent").setDescription("Who to fight").setRequired(true),
 );
 
+const wishCommand = command("wish", "Ask for something, at your own risk");
+wishCommand.addStringOption((option) =>
+  option
+    .setName("wish")
+    .setDescription("What you want: gear, health, gold or experience")
+    .setMaxLength(wishLimit)
+    .setRequired(true),
+);
+
 export const gameCommands = [
   command("stats", "Your level, XP, health and ability scores"),
   command("inventory", "What you have, and equip or drop it"),
   command("adventure", "Go looking for trouble"),
   fightCommand,
+  wishCommand,
 ];
 
 const now = () => Date.now();
@@ -76,6 +87,27 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
         await interaction.editReply(
           shown ? message(member, shown) : { content: "I'm still writing the last one!" },
         );
+      } catch (error) {
+        console.error(error);
+        await interaction.editReply({ content: broken });
+      }
+      break;
+    }
+    case "wish": {
+      const why = cannotWish(db, member, now());
+      if (why) {
+        await interaction.reply({ content: why, flags: MessageFlags.Ephemeral });
+        break;
+      }
+      // The models take longer than the 3 seconds Discord waits for a reply.
+      await interaction.deferReply();
+      try {
+        const words = interaction.options.getString("wish", true);
+        const text = await makeWish(db, member, words, now, rng);
+        await interaction.editReply({
+          content: `<@${member.userId}>\n${text}`,
+          allowedMentions: quiet,
+        });
       } catch (error) {
         console.error(error);
         await interaction.editReply({ content: broken });
@@ -246,6 +278,7 @@ function sheet(db: Db, member: Member) {
     `<@${member.userId}>`,
     `**Level** ${me.level}`,
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
+    `**Gold** ${me.gold}`,
     `**Health** ${me.health}/${me.maxHealth}${minutes > 0 ? ` (full in ${minutes} min)` : ""}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),

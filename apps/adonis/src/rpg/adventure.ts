@@ -164,12 +164,18 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     next.story = `Something is in your way.`;
     return save(db, member, next, now());
   }
-  const monster = await monsterText(pick(rng, monsters));
+  const kindOfMonster = pick(rng, monsters);
+  const monster = await monsterText(kindOfMonster);
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
   const fight = duel(rng, player, enemy);
-  const story = `⚔️ **${monster.name}** (challenge ${challenge})\n> ${monster.description}`;
-  if (fight.winner === 1) return die(db, member, story, now());
+  // The model's names seldom say what a thing is, so the game does.
+  const story = [
+    `⚔️ **Fight!** A ${kindOfMonster.toLowerCase()} attacks you.`,
+    `**${monster.name}** (challenge ${challenge})`,
+    `> ${monster.description}`,
+  ].join("\n");
+  if (fight.winner === 1) return die(db, member, `${story}\nYou lose the fight.`, now());
   setHealth(db, member, fight.left[0], now());
   const xp = 20 * challenge;
   return save(
@@ -177,7 +183,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     member,
     {
       ...next,
-      story: `${story}\nYou win, losing ${player.health - fight.left[0]} HP. +${xp} XP`,
+      story: `${story}\nYou win the fight, losing ${player.health - fight.left[0]} HP. +${xp} XP`,
       xp: run.xp + xp,
       depth: run.depth + 1,
     },

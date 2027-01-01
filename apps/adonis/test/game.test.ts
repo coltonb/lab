@@ -132,6 +132,11 @@ test("a run's haul is kept on stopping", async () => {
   expect(character(db, ann, time).equipped).toHaveLength(1);
 });
 
+test("a monster is introduced as a fight", async () => {
+  const fought = await start(db, ann, now, rolls(0));
+  expect(fought?.text).toContain("**Fight!** A swamp troll attacks you.");
+});
+
 test("dying loses the haul", async () => {
   const facing = await atObstacle();
   setHealth(db, ann, 1, time);

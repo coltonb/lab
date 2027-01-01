@@ -1,5 +1,5 @@
 // What a character has, as the database holds it.
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
 import { items, players } from "../db/schema.ts";
@@ -89,6 +89,25 @@ export function addGold(db: Db, member: Member, gold: number, now: number): void
     .where(ofMember(players, member))
     .run();
 }
+
+/** Counts one more for the leaderboard. */
+export function tally(db: Db, member: Member, count: "adventures" | "kills" | "deaths"): void {
+  db.update(players)
+    .set({ [count]: sql`${players[count]} + 1` })
+    .where(ofMember(players, member))
+    .run();
+}
+
+/** A server's best, by level and then XP. */
+export const leaders = (db: Db, guildId: string) =>
+  db
+    .select()
+    .from(players)
+    .where(eq(players.guildId, guildId))
+    .orderBy(desc(players.xp), desc(players.kills), desc(players.gold))
+    .limit(10)
+    .all()
+    .map((player) => ({ ...player, level: levelFor(player.xp) }));
 
 /** Puts an unspent point, if there is one, into an ability score. */
 export function spend(db: Db, member: Member, stat: Stat, now: number): void {

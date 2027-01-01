@@ -29,6 +29,10 @@ export const players = sqliteTable(
     wishedAt: integer().notNull().default(0),
     // For a shop to come.
     gold: integer().notNull().default(0),
+    // For the leaderboard.
+    adventures: integer().notNull().default(0),
+    kills: integer().notNull().default(0),
+    deaths: integer().notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.userId] })],
 );

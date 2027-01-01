@@ -20,13 +20,14 @@ it to be wrong.
 
 A small RPG, played in a server. Each server has its own characters.
 
-| Command      | Does                                                                   |
-| ------------ | ---------------------------------------------------------------------- |
-| `/stats`     | level, XP, gold, ability scores and health, which comes back with time |
-| `/inventory` | what is worn, in Old School RuneScape's slots, and equips or drops     |
-| `/adventure` | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
-| `/fight`     | a fight to the death, once the other accepts; the winner gets XP       |
-| `/wish`      | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
+| Command        | Does                                                                   |
+| -------------- | ---------------------------------------------------------------------- |
+| `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold    |
+| `/stats`       | level, XP, gold, ability scores and health, which comes back with time |
+| `/inventory`   | what is worn, in Old School RuneScape's slots, and equips or drops     |
+| `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
+| `/fight`       | a fight to the death, once the other accepts; the winner gets XP       |
+| `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
 
 Gold is won on adventures, and kept or lost with the rest of the haul. Nothing
 spends it yet.

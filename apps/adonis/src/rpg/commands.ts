@@ -23,7 +23,7 @@ import {
   type View,
   view,
 } from "./adventure.ts";
-import { character, drop, equip, type Member, respec, spend } from "./character.ts";
+import { character, drop, equip, leaders, type Member, respec, spend } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
 import { type Rng, slots, type Stat, statName, stats, xpFor } from "./rules.ts";
 import { cannotWish, makeWish, wishLimit } from "./wishes.ts";
@@ -54,6 +54,7 @@ export const gameCommands = [
   command("adventure", "Go looking for trouble"),
   fightCommand,
   wishCommand,
+  command("leaderboard", "The server's best, by level"),
 ];
 
 const now = () => Date.now();
@@ -75,6 +76,12 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
   switch (interaction.commandName) {
     case "stats":
       await interaction.reply(sheet(db, member));
+      break;
+    case "leaderboard":
+      await interaction.reply({
+        content: leaderboard(db, member.guildId),
+        allowedMentions: quiet,
+      });
       break;
     case "inventory":
       await interaction.reply({ ...inventory(db, member), flags: MessageFlags.Ephemeral });
@@ -266,6 +273,19 @@ function message({ userId }: Member, { text, step, buttons }: View) {
     components: rows.map((part) => row(part)),
     allowedMentions: quiet,
   };
+}
+
+function leaderboard(db: Db, guildId: string): string {
+  // Lines, not a table: Discord shows no names inside a code block.
+  const lines = leaders(db, guildId).map(
+    (player, place) =>
+      `${place + 1}. <@${player.userId}> · **Level ${player.level}** · ` +
+      `🗺️ ${player.adventures} · ⚔️ ${player.kills} · 💀 ${player.deaths} · 💰 ${player.gold}`,
+  );
+  if (!lines.length) return "Nobody has played yet.";
+  return ["🏆 **Leaderboard**", "🗺️ adventures · ⚔️ player kills · 💀 deaths · 💰 gold", ...lines]
+    .join("\n")
+    .slice(0, 2000);
 }
 
 /** What a score does besides swaying obstacles, which no one would guess. */

@@ -1,4 +1,5 @@
 import { complete } from "./llm.ts";
+import { failed } from "./log.ts";
 
 // In capitals, as the small model takes after the prompt's tone.
 const system =
@@ -30,7 +31,7 @@ export async function ask(question: string): Promise<string> {
     // Discord doesn't show what was asked, so quote it.
     return `> ${question.replaceAll("\n", " ")}\n${answer}`.slice(0, messageLimit);
   } catch (error) {
-    console.error(error);
+    failed("ask", error);
     return "My brain isn't working right now. Try again later.";
   } finally {
     busy = false;

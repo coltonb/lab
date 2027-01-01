@@ -75,8 +75,10 @@ Start with `_time:`, or all 30 days are searched.
 | words, in any case            | `_time:1d (i(error) OR i(panic))`                              |
 | errors from the host          | `_time:1d PRIORITY:<4 AND NOT CONTAINER_NAME:*`                |
 
-The game in `adonis` logs a JSON line for each outcome, with an `event` of
-`wish`, `encounter`, `choice`, `run_end` or `fight`:
+`adonis` logs a JSON line for each thing that happens, named by its `event`:
+every command and button (`interaction`), the connection to Discord (`gateway`),
+what went wrong (`error`, `model_refusal`) and the game's outcomes (`wish`,
+`encounter`, `choice`, `run_end`, `fight`).
 [`unpack_json`](https://docs.victoriametrics.com/victorialogs/logsql/#unpack_json-pipe)
 makes its keys fields. A wish's line holds what the player typed.
 
@@ -86,6 +88,10 @@ makes its keys fields. A wish's line holds what the player typed.
 | wishes kev is unsure of | `\| filter event:=wish probability:<0.5 \| fields words, choice, probability` |
 | how long wishes take    | `\| filter event:=wish \| stats median(routeMs), median(ms), max(ms)`         |
 | obstacle choices        | `\| filter event:=choice \| stats by (risk, success) count()`                 |
+| presses that failed     | `\| filter event:=interaction ok:=false`                                      |
+| one player's presses    | `\| filter event:=interaction userId:=<id> \| fields _time, name, ageMs, ms`  |
+| connection trouble      | `\| filter event:=gateway \| fields _time, type`                              |
+| what went wrong         | `\| filter event:=error \| fields _time, where, error`                        |
 | how adventures end      | `\| filter event:=run_end \| stats by (how) count(), avg(depth)`              |
 
 `PRIORITY` is the journal's: 3 is an error, 6 is information. For a container it
@@ -96,7 +102,8 @@ search its words instead.
 
 What there is to read is the sand server's, in
 [its source](../../apps/sand/server/src/metrics.rs), each name starting with
-`sand_`, and the host's memory, from `node-exporter`, each name starting with
+`sand_`, the bot's, in [its source](../../apps/adonis/src/metrics.ts), each name
+starting with `adonis_`, the model servers' own, and the host's memory, from `node-exporter`, each name starting with
 `node_`. The phone sign-in and the agents' network secret are the ones
 [above](#steps).
 

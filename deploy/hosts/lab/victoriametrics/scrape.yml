@@ -12,3 +12,16 @@ scrape_configs:
   - job_name: node
     static_configs:
       - targets: ["node-exporter:9100"]
+
+  # apps/adonis/src/metrics.ts says what there is.
+  - job_name: adonis
+    static_configs:
+      - targets: ["adonis:9464"]
+
+  # The model servers' own, each name starting with llamacpp:.
+  - job_name: llm
+    static_configs:
+      - targets: ["llm:8080"]
+  - job_name: kev
+    static_configs:
+      - targets: ["kev:8080"]

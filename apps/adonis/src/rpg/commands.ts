@@ -13,6 +13,7 @@ import {
 } from "discord.js";
 
 import type { Db } from "../db/open.ts";
+import { failed } from "../log.ts";
 import {
   act,
   actions,
@@ -95,7 +96,7 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
           shown ? message(member, shown) : { content: "I'm still writing the last one!" },
         );
       } catch (error) {
-        console.error(error);
+        failed("adventure", error);
         await interaction.editReply({ content: broken });
       }
       break;
@@ -116,7 +117,7 @@ export async function handleCommand(interaction: ChatInputCommandInteraction, db
           allowedMentions: quiet,
         });
       } catch (error) {
-        console.error(error);
+        failed("wish", error);
         await interaction.editReply({ content: broken });
       }
       break;
@@ -176,7 +177,7 @@ async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, p
     const shown = await act(db, member, run.step, action, now, rng);
     if (shown) await interaction.editReply(message(member, shown));
   } catch (error) {
-    console.error(error);
+    failed("step", error);
     // Nothing was saved, so the same choice is there to make again.
     const again = view(db, member, run, now());
     await interaction.editReply(message(member, { ...again, text: `${again.text}\n\n${broken}` }));

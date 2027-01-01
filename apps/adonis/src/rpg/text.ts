@@ -2,6 +2,7 @@
 // after the prompt's tone and one or two examples, and follows little else, so
 // each kind of text has its own.
 import { complete, type Message } from "../llm.ts";
+import { failed, log } from "../log.ts";
 import type { Rarity, Slot } from "./rules.ts";
 
 const voice =
@@ -92,6 +93,7 @@ async function write(style: Style, question: string): Promise<string> {
     const plain = reply.replaceAll(/[*_"`#]/g, "");
     const text = clip(calm ? plain : plain.toUpperCase(), style.length);
     if (text && !refusal.test(text)) return text;
+    log("model_refusal", { question, reply, attempt });
     if (attempt === 3) throw new Error("the model won't write it");
   }
 }
@@ -179,7 +181,7 @@ async function flavour(style: Style, question: string, stock: string): Promise<s
   try {
     return await write(style, question);
   } catch (error) {
-    console.error(error);
+    failed("flavour", error);
     return stock;
   }
 }

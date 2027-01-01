@@ -17,6 +17,7 @@ import {
   roll,
   rollEnemy,
   rollGear,
+  type Slot,
   type Stat,
   statName,
   stats,
@@ -125,8 +126,8 @@ function die(db: Db, member: Member, story: string, now: number): View {
 
 const found = (item: Loot): string => `💰 ${describe(item)}\n> ${item.description}`;
 
-async function findLoot(rng: Rng, challenge: number): Promise<Loot> {
-  const gear = rollGear(rng, challenge);
+export async function findLoot(rng: Rng, challenge: number, slot?: Slot): Promise<Loot> {
+  const gear = rollGear(rng, challenge, slot);
   return { ...gear, ...(await itemText(gear.slot, gear.rarity)) };
 }
 

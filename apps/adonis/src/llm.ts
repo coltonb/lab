@@ -8,7 +8,7 @@ type Completion = { choices: { message: { content: string } }[] };
 /** The model's reply to a conversation. Throws if it has none. */
 export async function complete(
   messages: Message[],
-  options: { max_tokens: number; stop?: string[] },
+  options: { max_tokens: number; stop?: string[]; temperature?: number },
 ): Promise<string> {
   const response = await fetch(url, {
     method: "POST",

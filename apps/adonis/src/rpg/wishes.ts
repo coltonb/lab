@@ -1,0 +1,187 @@
+// Wishes. A decision model only picks which one was asked for: what each gives,
+// and how likely, is fixed here.
+import type { Db } from "../db/open.ts";
+import { items, players } from "../db/schema.ts";
+import { choose } from "../kev.ts";
+import { adventuring, describe, findLoot } from "./adventure.ts";
+import { addXp, character, hurt, type Member, ofMember, packSize, setHealth } from "./character.ts";
+import { pick, type Rng, type Slot, slots } from "./rules.ts";
+import { wishText } from "./text.ts";
+
+export const wishEvery = 60 * 60_000;
+export const wishLimit = 200;
+/** Less sure than this, and it isn't a wish the game knows. */
+const sureEnough = 0.3;
+
+type Character = ReturnType<typeof character>;
+
+type Prize = {
+  /** What happens, for the storyteller. */
+  event: string;
+  /** What the player got, said plainly. */
+  outcome: string;
+  give: (db: Db, member: Member, now: number) => void;
+};
+
+export type Wish = {
+  /** What the decision model matches a player's words against. */
+  means: string;
+  /** What Adonis shouts about. */
+  thing: string;
+  /** The chance that it is granted. */
+  odds: number;
+  /** Why it would be wasted on this character. Costs them nothing. */
+  cannot?: (me: Character) => string | undefined;
+  /** Without one, the wish always fails. */
+  grant?: (rng: Rng, me: Character) => Promise<Prize>;
+};
+
+const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => ({
+  means,
+  thing,
+  odds,
+  cannot: (me) =>
+    me.pack.length >= packSize ? "Your pack is full. Drop something first." : undefined,
+  grant: async (rng, me) => {
+    const item = await findLoot(rng, me.level, slot);
+    return {
+      event: `${thing.charAt(0)}${thing.slice(1).toLowerCase()} appears before you.`,
+      outcome: `${describe(item)} is in your pack.`,
+      give: (db, member) =>
+        void db
+          .insert(items)
+          .values({ ...item, ...member })
+          .run(),
+    };
+  },
+});
+
+const slotWishes: Record<Slot, [means: string, thing: string]> = {
+  head: ["a helmet, hat or crown", "A HELMET"],
+  cape: ["a cape or cloak", "A CAPE"],
+  neck: ["an amulet or necklace", "AN AMULET"],
+  ammo: ["arrows or a quiver", "A QUIVER"],
+  weapon: ["a weapon such as a sword, axe, bow or staff", "A WEAPON"],
+  body: ["body armour or a chestplate", "A CHESTPLATE"],
+  shield: ["a shield", "A SHIELD"],
+  legs: ["leg armour or trousers", "A PAIR OF PLATE LEGS"],
+  hands: ["gloves or gauntlets", "A PAIR OF GLOVES"],
+  feet: ["boots or shoes", "A PAIR OF BOOTS"],
+  ring: ["a ring", "A RING"],
+};
+
+/** To add a wish, add it here. */
+export const wishes: Record<string, Wish> = {
+  health: {
+    means: "to be healed: health, HP, rest, a potion, not dying",
+    thing: "HEALING",
+    odds: 0.75,
+    cannot: (me) => (me.health >= me.maxHealth ? "You're already in full health." : undefined),
+    grant: async (_rng, me) => ({
+      event: "You feel healthy again.",
+      outcome: `You are healed to full: ${me.maxHealth}/${me.maxHealth} HP.`,
+      give: (db, member, now) => setHealth(db, member, me.maxHealth, now),
+    }),
+  },
+  experience: {
+    means: "experience points, levels, getting stronger, wisdom or training",
+    thing: "MORE BRAINS",
+    odds: 0.6,
+    grant: async (_rng, me) => {
+      const xp = 40 * me.level;
+      return {
+        event: "You feel much wiser.",
+        outcome: `You gain ${xp} XP.`,
+        give: (db, member, now) => addXp(db, member, xp, now),
+      };
+    },
+  },
+  equipment: gear("equipment or loot in general, without naming which piece", "A PRESENT", 0.55),
+  ...Object.fromEntries(
+    slots.map((slot) => [slot, gear(...slotWishes[slot], 0.45, slot)] as const),
+  ),
+  forbidden: {
+    means: "anything else, such as money, love, harm to someone, or more wishes",
+    thing: "SOMETHING FORBIDDEN",
+    odds: 0,
+  },
+};
+
+/** What a failed wish looks like. Each costs the same. */
+const mishaps = [
+  "An anvil falls on your head.",
+  "Lightning zaps you.",
+  "A swarm of bees chases you.",
+  "A goose bites you.",
+];
+
+export const wishDamage = (maxHealth: number): number => Math.ceil(maxHealth / 2);
+
+const wishing = new Set<string>();
+
+/** Why the member can't wish now, if they can't. */
+export function cannotWish(db: Db, member: Member, now: number): string | undefined {
+  if (wishing.has(`${member.guildId}/${member.userId}`)) return "One wish at a time.";
+  if (adventuring(db, member, now)) return "No wishing while you're adventuring.";
+  const next = character(db, member, now).wishedAt + wishEvery;
+  // Discord shows this as a time from now.
+  if (now < next) return `You can wish again <t:${Math.ceil(next / 1000)}:R>.`;
+  return undefined;
+}
+
+async function route(words: string): Promise<Wish> {
+  const { choice, probability } = await choose(
+    words,
+    "A player of a fantasy game makes a wish. What are they wishing for?",
+    Object.fromEntries(Object.entries(wishes).map(([name, { means }]) => [name, means])),
+  );
+  const wish = wishes[probability < sureEnough ? "forbidden" : choice];
+  if (!wish) throw new Error("there is no such wish");
+  return wish;
+}
+
+/** Grants or punishes a wish, and says which. */
+export async function makeWish(
+  db: Db,
+  member: Member,
+  words: string,
+  now: () => number,
+  rng: Rng,
+): Promise<string> {
+  const refused = cannotWish(db, member, now());
+  if (refused) return refused;
+  const key = `${member.guildId}/${member.userId}`;
+  wishing.add(key);
+  try {
+    const wish = await route(words);
+    const before = character(db, member, now());
+    const wasted = wish.cannot?.(before);
+    if (wasted) return wasted;
+    const prize = rng() < wish.odds ? await wish.grant?.(rng, before) : undefined;
+    const event = prize?.event ?? pick(rng, mishaps);
+    const { shout, story } = await wishText(wish.thing, event);
+
+    // The models took a while, in which the member may have set off.
+    wishing.delete(key);
+    const late = cannotWish(db, member, now()) ?? wish.cannot?.(character(db, member, now()));
+    if (late) return late;
+    db.transaction(() => {
+      db.update(players).set({ wishedAt: now() }).where(ofMember(players, member)).run();
+      if (prize) prize.give(db, member, now());
+      else hurt(db, member, wishDamage(before.maxHealth), now());
+    });
+    const { health, maxHealth } = character(db, member, now());
+    const known = wish.grant ? "" : "That's no wish the genie grants. ";
+    return [
+      `> ${words.replaceAll("\n", " ")}`,
+      `**ADONIS:** ${shout}`,
+      `*${story}*`,
+      prize
+        ? `✨ **Wish granted!** ${prize.outcome}`
+        : `💥 **Wish failed!** ${known}You take ${wishDamage(maxHealth)} damage: ` +
+          `❤️ ${health}/${maxHealth}.`,
+    ].join("\n");
+  } finally {
+    wishing.delete(key);
+  }
+}

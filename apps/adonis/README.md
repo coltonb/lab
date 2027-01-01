@@ -26,11 +26,17 @@ A small RPG, played in a server. Each server has its own characters.
 | `/inventory` | what is worn, in Old School RuneScape's slots, and equips or drops   |
 | `/adventure` | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`     | a fight to the death, once the other accepts; the winner gets XP     |
+| `/wish`      | gear, health or XP by asking for it, or a mishap; once an hour       |
 
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
 makes it likelier to work. Equipment raises them, as do the points each level
 gives, which are spent from `/stats` and can be taken back for free. Equipment
 and points can't be changed during an adventure.
+
+A wish is sorted into one of a fixed list by `kev`, a
+[decision model](https://github.com/jaredpalmer/kev) in the same compose file,
+so that words can't change what it gives or how likely it is. Add wishes in
+[`wishes.ts`](src/rpg/wishes.ts).
 
 The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see

@@ -84,8 +84,7 @@ function rollRarity(rng: Rng, challenge: number): Rarity {
   return "common";
 }
 
-export function rollGear(rng: Rng, challenge: number): Gear {
-  const slot = pick(rng, slots);
+export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slots)): Gear {
   const rarity = rollRarity(rng, challenge);
   const bonus = roll(rng, rarities[rarity].low, rarities[rarity].high);
   const attack = {

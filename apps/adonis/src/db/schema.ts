@@ -25,6 +25,8 @@ export const players = sqliteTable(
     // The points put into each ability score. What is left to spend follows
     // from the level.
     spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),
+    // When the last wish was made, in ms, for its cooldown.
+    wishedAt: integer().notNull().default(0),
   },
   (table) => [primaryKey({ columns: [table.guildId, table.userId] })],
 );

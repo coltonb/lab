@@ -99,6 +99,45 @@ services:
       # Time for the first download.
       start_period: 3m
 
+  # Picks adonis's /wish from its options. No ports, like llm.
+  kev:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13741@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
+    command:
+      - --model-url
+      - "https://huggingface.co/ggml-org/Kev-4B-GGUF/resolve/f4624b6bb7072f1bab726a622c1cad3f96030b9e/Kev-4B-Q4_K_M.gguf"
+      - --model
+      - "/models/Kev-4B-Q4_K_M.gguf"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --threads
+      - "2"
+      # A repacked copy of the weights would double the memory.
+      - --no-repack
+      - --no-ui
+      - --cache-ram
+      - "0"
+    volumes:
+      - llm-models:/models
+    restart: unless-stopped
+    logging:
+      driver: journald
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    # The other services go first.
+    cpus: 2
+    cpu_shares: 256
+    healthcheck:
+      test: [CMD, curl, -f, "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # Time for the first download.
+      start_period: 15m
+
   # Source in apps/sand/server. No ports: nginx passes /sand to it.
   sand:
     image: ghcr.io/coltonb/sand-server:489c2aef81e7875b9614ee740d84ee793882747e@sha256:22a71a7ef5da0fb1b5073a060f48ac7fcb7b8ec37034167c7c3f0c89596b1cfc

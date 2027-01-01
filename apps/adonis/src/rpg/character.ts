@@ -9,6 +9,7 @@ import {
   health,
   levelFor,
   maxHealth,
+  msPerHealth,
   pointsPerLevel,
   power,
   type Stat,
@@ -40,6 +41,7 @@ export function character(db: Db, member: Member, now: number) {
     maxHealth: max,
     health: health(player.fullAt, max, now),
     fullAt: player.fullAt,
+    wishedAt: player.wishedAt,
     ...power(level, equipped),
     spent: player.spent,
     points: (level - 1) * pointsPerLevel - used,
@@ -53,6 +55,15 @@ export function setHealth(db: Db, member: Member, to: number, now: number): void
   const { maxHealth: max } = character(db, member, now);
   db.update(players)
     .set({ fullAt: fullAtFor(to, max, now) })
+    .where(ofMember(players, member))
+    .run();
+}
+
+/** Takes health. What is more than there is delays recovery, so it always costs. */
+export function hurt(db: Db, member: Member, damage: number, now: number): void {
+  const { fullAt } = character(db, member, now);
+  db.update(players)
+    .set({ fullAt: Math.max(fullAt, now) + damage * msPerHealth })
     .where(ofMember(players, member))
     .run();
 }

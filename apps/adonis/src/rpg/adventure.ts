@@ -11,6 +11,7 @@ import {
   ofMember,
   packSize,
   setHealth,
+  tally,
 } from "./character.ts";
 import {
   type Abilities,
@@ -30,6 +31,7 @@ import {
   type Slot,
   type Stat,
   statName,
+  statShort,
   stats,
 } from "./rules.ts";
 import { itemText, monsters, monsterText, type Named, obstacles, obstacleText } from "./text.ts";
@@ -61,7 +63,8 @@ export const describe = (item: Gear & { name: string }): string =>
 const oddsOf = ({ risk, stat }: Option, scores: Abilities): number =>
   oddsFor(risk, stat && scores[stat]);
 
-const titled = ({ stat, label }: Option): string => (stat ? `${statName(stat)} · ${label}` : label);
+const titled = ({ stat, label }: Option): string =>
+  stat ? `${statShort(stat)} · ${label}` : label;
 
 /**
  * The member's run, if one is under way. A run left too long is over: banked if
@@ -139,6 +142,7 @@ function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "i
 function die(db: Db, member: Member, run: Run, story: string, now: number): View {
   setHealth(db, member, 0, now);
   db.delete(runs).where(ofMember(runs, member)).run();
+  tally(db, member, "deaths");
   ended(member, run, "died");
   return { text: `${story}\n\n💀 You died, and lose everything from this run.`, buttons: [] };
 }
@@ -260,7 +264,10 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
       encounter: null,
       updatedAt: now(),
     };
-    return encounter(db, member, run, now, rng);
+    const first = await encounter(db, member, run, now, rng);
+    // After, so that one the model couldn't write isn't counted.
+    tally(db, member, "adventures");
+    return first;
   });
 }
 

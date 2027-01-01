@@ -4,7 +4,7 @@ import type { Db } from "../db/open.ts";
 import { fightRewards } from "../db/schema.ts";
 import { log } from "../log.ts";
 import { currentRun } from "./adventure.ts";
-import { addXp, character, type Member, setHealth } from "./character.ts";
+import { addXp, character, type Member, setHealth, tally } from "./character.ts";
 import { duel, type Rng } from "./rules.ts";
 
 /** How often the same two can earn XP from each other. */
@@ -52,6 +52,8 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
     reward = `+${xp} XP`;
     earned = xp;
   }
+  tally(db, sides[winner], "kills");
+  tally(db, sides[loser], "deaths");
   log("fight", {
     guildId: a.guildId,
     winner: sides[winner].userId,

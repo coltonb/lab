@@ -45,7 +45,7 @@ const action: Style = {
   ],
   tokens: 20,
   // Discord's limit for a button's label is 80, and the CR and stat take some.
-  length: 55,
+  length: 60,
 };
 
 const outburst: Style = {

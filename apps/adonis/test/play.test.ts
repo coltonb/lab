@@ -132,3 +132,16 @@ test("an adventure's buttons are its player's", async () => {
   const [other] = await send("eve", { button: first });
   expect(other?.content).toContain("your own");
 });
+
+test("the leaderboard counts fights, in order of level", async () => {
+  // Someone no earlier test has fought.
+  const ivy = { getUser: () => ({ id: "ivy", bot: false }) };
+  const [challenge] = await send("hal", { commandName: "fight", options: ivy });
+  addXp(db, { guildId: "g", userId: "hal" }, xpFor(9), Date.now());
+  await send("ivy", { button: ids(challenge)[0] });
+  const [board] = await send("hal", { commandName: "leaderboard" });
+  expect(board?.content).toMatch(/1\. <@hal> · \*\*Level 9/);
+  // Either may win.
+  expect(board?.content).toMatch(/⚔️ 1 · 💀 0/);
+  expect(board?.content).toMatch(/⚔️ 0 · 💀 1/);
+});

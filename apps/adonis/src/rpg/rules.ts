@@ -47,6 +47,9 @@ export const baseScore = 10;
 /** Each level after the first gives this many to spend on ability scores. */
 export const pointsPerLevel = 1;
 
+/** As D&D abbreviates it: STR, DEX and so on. */
+export const statShort = (stat: Stat): string => stat.slice(0, 3).toUpperCase();
+
 export const statName = (stat: Stat): string => stat.charAt(0).toUpperCase() + stat.slice(1);
 
 // From most to least common. low and high bound the attack and defence each

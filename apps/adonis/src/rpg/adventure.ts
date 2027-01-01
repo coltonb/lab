@@ -71,12 +71,12 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { health, maxHealth, abilities } = character(db, member, now);
+  const { level, health, maxHealth, abilities } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   if (run.encounter) {
     return {
-      text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
+      text: `${run.story}\n\n🚧 ${run.encounter.scene} (CR ${level + run.depth})\n\n${footer}`,
       step: run.step,
       buttons: run.encounter.options.map((option) => ({
         action: option.risk,
@@ -172,7 +172,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
   // The model's names seldom say what a thing is, so the game does.
   const story = [
     `⚔️ **Fight!** A ${kindOfMonster.toLowerCase()} attacks you.`,
-    `**${monster.name}** (challenge ${challenge})`,
+    `**${monster.name}** (CR ${challenge})`,
     `> ${monster.description}`,
   ].join("\n");
   if (fight.winner === 1) return die(db, member, `${story}\nYou lose the fight.`, now());

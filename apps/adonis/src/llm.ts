@@ -1,12 +1,16 @@
 // The llm service in deploy/hosts/lab/compose.yaml, a llama.cpp server.
 const url = "http://llm:8080/v1/chat/completions";
 
+import { timed } from "./metrics.ts";
+
 export type Message = { role: "system" | "user" | "assistant"; content: string };
 
 type Completion = { choices: { message: { content: string } }[] };
 
 /** The model's reply to a conversation. Throws if it has none. */
-export async function complete(
+export const complete: typeof request = (...args) => timed("llm", () => request(...args));
+
+async function request(
   messages: Message[],
   options: { max_tokens: number; stop?: string[]; temperature?: number },
 ): Promise<string> {

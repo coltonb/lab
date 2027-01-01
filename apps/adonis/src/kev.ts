@@ -1,11 +1,16 @@
 // The kev service in deploy/hosts/lab/compose.yaml: a decision model, which
 // picks from options instead of writing.
+import { timed } from "./metrics.ts";
+
 const url = "http://kev:8080/v1/systemone";
 
 type Decision = { answers: { pick: { choice: string; probabilities: Record<string, number> } } };
 
 /** The option that fits the text best, and how likely the model finds it. */
-export async function choose<Option extends string>(
+export const choose = <Option extends string>(...args: Parameters<typeof request<Option>>) =>
+  timed("kev", () => request<Option>(...args));
+
+async function request<Option extends string>(
   state: string,
   instructions: string,
   options: Record<Option, string>,

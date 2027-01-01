@@ -1,0 +1,168 @@
+{
+  "title": "adonis",
+  "rows": [
+    {
+      "title": "Commands and buttons",
+      "panels": [
+        {
+          "title": "Handled, each 5 minutes",
+          "expr": ["sum(increase(adonis_interactions_total[5m])) by (name)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{name}}"]
+        },
+        {
+          "title": "Failed, each 5 minutes",
+          "expr": ["sum(increase(adonis_interactions_total{ok=\"false\"}[5m])) by (name)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{name}}"]
+        },
+        {
+          "title": "Time to handle, 95th percentile, s",
+          "expr": [
+            "histogram_quantile(0.95, sum(rate(adonis_interaction_seconds_bucket[5m])) by (le, name))"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{name}}"],
+          "unit": "s"
+        },
+        {
+          "title": "Age on arrival, 95th percentile, s (Discord gives up at 3)",
+          "expr": [
+            "histogram_quantile(0.95, sum(rate(adonis_interaction_age_seconds_bucket[5m])) by (le))"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["age"],
+          "unit": "s"
+        }
+      ]
+    },
+    {
+      "title": "Models",
+      "panels": [
+        {
+          "title": "Call time, 95th percentile, s",
+          "expr": [
+            "histogram_quantile(0.95, sum(rate(adonis_model_seconds_bucket[5m])) by (le, model))"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{model}}"],
+          "unit": "s"
+        },
+        {
+          "title": "Failed calls, each 5 minutes",
+          "expr": ["sum(increase(adonis_model_seconds_count{ok=\"false\"}[5m])) by (model)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{model}}"]
+        },
+        {
+          "title": "Tokens written per second",
+          "expr": ["rate(llamacpp:tokens_predicted_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{job}}"]
+        },
+        {
+          "title": "Tokens read per second",
+          "expr": ["rate(llamacpp:prompt_tokens_total[5m])"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{job}}"]
+        },
+        {
+          "title": "Requests waiting",
+          "expr": ["llamacpp:requests_deferred"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{job}}"]
+        }
+      ]
+    },
+    {
+      "title": "Game, each hour",
+      "panels": [
+        {
+          "title": "Wishes",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=\"wish\"}[1h])) by (what, outcome)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}} {{outcome}}"]
+        },
+        {
+          "title": "Obstacle choices",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=\"choice\"}[1h])) by (what, outcome)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}} {{outcome}}"]
+        },
+        {
+          "title": "Runs ended",
+          "expr": ["sum(increase(adonis_game_events_total{event=\"run_end\"}[1h])) by (what)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}}"]
+        },
+        {
+          "title": "Model refusals and errors",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=~\"model_refusal|error\"}[1h])) by (event, what)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{event}} {{what}}"]
+        }
+      ]
+    },
+    {
+      "title": "Health",
+      "panels": [
+        {
+          "title": "Scraped (1) or not (0)",
+          "expr": ["up{job=~\"adonis|llm|kev\"}"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{job}}"]
+        },
+        {
+          "title": "Discord connection trouble, each 5 minutes",
+          "expr": ["sum(increase(adonis_gateway_events_total[5m])) by (type)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{type}}"]
+        },
+        {
+          "title": "Discord ping, s",
+          "expr": ["adonis_gateway_ping_seconds"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["ping"],
+          "unit": "s"
+        },
+        {
+          "title": "Event loop lag, 99th percentile, s",
+          "expr": ["nodejs_eventloop_lag_p99_seconds{job=\"adonis\"}"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["lag"],
+          "unit": "s"
+        },
+        {
+          "title": "Bot memory, bytes",
+          "expr": ["process_resident_memory_bytes{job=\"adonis\"}"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["memory"]
+        }
+      ]
+    }
+  ]
+}

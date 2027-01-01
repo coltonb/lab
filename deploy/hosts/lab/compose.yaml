@@ -45,6 +45,8 @@ services:
     # rotating the VM.
     volumes:
       - adonis-data:/data
+    # default, for the other services, and metrics, to be scraped.
+    networks: [default, metrics]
     restart: unless-stopped
     logging:
       driver: journald
@@ -76,11 +78,14 @@ services:
       - --reasoning
       - "off"
       - --no-ui
+      - --metrics
       # It would otherwise keep old prompts, up to more than the memory limit.
       - --cache-ram
       - "0"
     volumes:
       - llm-models:/models
+    # default, for the other services, and metrics, to be scraped.
+    networks: [default, metrics]
     restart: unless-stopped
     logging:
       driver: journald
@@ -114,10 +119,13 @@ services:
       - --threads
       - "2"
       - --no-ui
+      - --metrics
       - --cache-ram
       - "0"
     volumes:
       - llm-models:/models
+    # default, for the other services, and metrics, to be scraped.
+    networks: [default, metrics]
     restart: unless-stopped
     logging:
       driver: journald
@@ -205,10 +213,12 @@ services:
       - metrics:/data
       - ./victoriametrics/scrape.yml:/etc/victoriametrics/scrape.yml:ro
       - ./victoriametrics/dashboards/sand.json:/etc/victoriametrics/dashboards/sand.json:ro
+      - ./victoriametrics/dashboards/adonis.json:/etc/victoriametrics/dashboards/adonis.json:ro
     labels:
       # The hashes of the two files above, so that a change to them is deployed.
-      scrape: "a5269fed0d0e"
+      scrape: "b8a667bd744c"
       dashboard: "d263ea9daee0"
+      adonis-dashboard: "0cdd4d884bfa"
     restart: unless-stopped
     logging:
       driver: journald

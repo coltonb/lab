@@ -51,6 +51,12 @@ The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see
 [`rules.ts`](src/rpg/rules.ts).
 
+## Metrics and logs
+
+The bot serves Prometheus metrics to `lab`'s VictoriaMetrics, and logs a line for
+each thing that happens. [Read both](../../docs/runbooks/read-logs.md), or open
+the `adonis` dashboard there.
+
 ## Database
 
 SQLite, in the file that `ADONIS_DB` names, on the `adonis-data` volume. It

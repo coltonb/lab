@@ -3,6 +3,9 @@ import { Client, Events, GatewayIntentBits } from "discord.js";
 
 import { commands, handle } from "./commands.ts";
 import { open } from "./db/open.ts";
+import { failed, log } from "./log.ts";
+import { gatewayEvents, gatewayPing, serveMetrics } from "./metrics.ts";
+import { observe } from "./observe.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
@@ -11,6 +14,9 @@ if (!token) {
 
 // Before connecting, so that a failed migration stops the bot here.
 const db = open(process.env.ADONIS_DB ?? "adonis.db");
+
+// For victoriametrics, on the compose network only.
+serveMetrics(9464);
 
 // The Dockerfile's HEALTHCHECK fails once this file stops being updated.
 const heartbeatFile = "/tmp/heartbeat";
@@ -26,17 +32,38 @@ client.once(Events.ClientReady, async (ready) => {
   console.log(`Logged in as ${ready.user.tag}`);
 
   const beat = () => {
-    if (client.isReady()) writeFileSync(heartbeatFile, "");
+    if (!client.isReady()) return;
+    writeFileSync(heartbeatFile, "");
+    // -1 until the first heartbeat.
+    if (client.ws.ping >= 0) gatewayPing.set(client.ws.ping / 1000);
   };
   beat();
   setInterval(beat, 15_000);
 });
 
 // oxlint-disable-next-line typescript/no-misused-promises
-client.on(Events.InteractionCreate, (interaction) => handle(interaction, db));
+client.on(Events.InteractionCreate, (interaction) =>
+  observe(interaction, () => handle(interaction, db)),
+);
 
 // Log failed handlers instead of crashing.
-client.on(Events.Error, (error) => console.error(error));
+client.on(Events.Error, (error) => failed("client", error));
+
+/** A drop in the connection is when presses go missing. */
+function gateway(type: string, fields: Record<string, unknown> = {}): void {
+  gatewayEvents.inc({ type });
+  log("gateway", { type, ...fields });
+}
+client.on(Events.ShardDisconnect, ({ code }) => gateway("disconnect", { code }));
+client.on(Events.ShardReconnecting, () => gateway("reconnecting"));
+client.on(Events.ShardResume, (_shard, replayed) => gateway("resume", { replayed }));
+client.on(Events.ShardReady, () => gateway("ready"));
+client.on(Events.ShardError, (error) => gateway("error", { error: error.message }));
+client.on(Events.Invalidated, () => gateway("invalidated"));
+client.on(Events.Warn, (message) => gateway("warn", { message }));
+client.rest.on("rateLimited", ({ route, retryAfter }) =>
+  gateway("rate_limited", { route, retryAfter }),
+);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

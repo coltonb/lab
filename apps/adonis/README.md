@@ -24,7 +24,7 @@ A small RPG, played in a server. Each server has its own characters.
 | -------------- | ---------------------------------------------------------------------- |
 | `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold    |
 | `/stats`       | level, XP, gold, ability scores and health, which comes back with time |
-| `/inventory`   | what is worn, in Old School RuneScape's slots, and equips or drops     |
+| `/inventory`   | what is worn, in Old School RuneScape's slots, and potions             |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP       |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
@@ -41,6 +41,17 @@ makes it likelier to work. An option shows a CR: the higher, the harder and the
 better paid. Equipment raises them, as do the points each level
 gives, which are spent from `/stats` and can be taken back for free. Equipment
 and points can't be changed during an adventure.
+
+Monsters are fought a turn at a time: attack, use an item or flee, and the
+monster replies. Auto battle, offered before the first move, attacks until one
+side is dead. Fleeing uses Dexterity against the monster's CR; getting away
+pays nothing and keeps the haul, and failing gives the monster a free hit. A
+fight left idle is a death. The model writes the monster once, so a turn is
+answered at once.
+
+Health potions drop from beaten monsters and can be wished for. They are kept
+even on death, and can be drunk from `/inventory` outside a fight. To add another
+item, add it to `consumables` in [`rules.ts`](src/rpg/rules.ts).
 
 A wish is sorted into one of a fixed list by `kev`, a
 [decision model](https://github.com/jaredpalmer/kev) in the same compose file,

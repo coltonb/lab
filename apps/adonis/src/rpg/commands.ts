@@ -20,13 +20,27 @@ import {
   adventuring,
   boost,
   currentRun,
+  drink,
+  type Move,
+  moves,
   start,
+  turn,
   type View,
   view,
 } from "./adventure.ts";
 import { character, drop, equip, leaders, type Member, respec, spend } from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
-import { type Rng, slots, type Stat, statName, stats, xpFor } from "./rules.ts";
+import {
+  type Consumable,
+  consumableNames,
+  consumables,
+  type Rng,
+  slots,
+  type Stat,
+  statName,
+  stats,
+  xpFor,
+} from "./rules.ts";
 import { cannotWish, makeWish, wishLimit } from "./wishes.ts";
 
 const command = (name: string, description: string) =>
@@ -59,7 +73,7 @@ export const gameCommands = [
 ];
 
 const now = () => Date.now();
-const rng: Rng = Math.random;
+const rng: Rng = () => Math.random();
 const broken = "My brain isn't working right now. Try again later.";
 /** How long a challenge to fight stands. */
 const challengeLimit = 5 * 60_000;
@@ -154,12 +168,28 @@ export async function handleButton(interaction: ButtonInteraction, db: Db) {
   if (kind === "fight") await answerChallenge(interaction, db, rest);
   if (kind === "adventure") await playStep(interaction, db, rest);
   if (kind === "stats") await changeStats(interaction, db, rest);
+  if (kind === "inventory") await drinkFromInventory(interaction, db, rest);
 }
 
-const refuse = (interaction: ButtonInteraction | StringSelectMenuInteraction, content: string) =>
+/** The inventory is on a reply that only its owner sees. */
+async function drinkFromInventory(
+  interaction: ButtonInteraction,
+  db: Db,
+  [action, item]: string[],
+) {
+  const member = memberOf(interaction.guildId, interaction.user.id);
+  const known = consumableNames.find((name) => name === item);
+  if (action !== "drink" || !known) return;
+  drink(db, member, known, now());
+  await interaction.update(inventory(db, member));
+}
+
+type Pressed = ButtonInteraction | StringSelectMenuInteraction;
+
+const refuse = (interaction: Pressed, content: string) =>
   interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: quiet });
 
-async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, pressed]: string[]) {
+async function playStep(interaction: Pressed, db: Db, [userId, step, pressed]: string[]) {
   const action = actions.find((known) => known === pressed);
   if (!action || interaction.user.id !== userId) {
     await refuse(interaction, "Get your own adventure.");
@@ -169,6 +199,11 @@ async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, p
   const run = currentRun(db, member, now());
   if (!run || run.step !== Number(step)) {
     await refuse(interaction, "That's over. Use /adventure.");
+    return;
+  }
+  const move = moves.find((known) => known === action);
+  if (move) {
+    await playTurn(interaction, db, member, run.step, move);
     return;
   }
   // Takes the buttons away while the model writes.
@@ -182,6 +217,16 @@ async function playStep(interaction: ButtonInteraction, db: Db, [userId, step, p
     const again = view(db, member, run, now());
     await interaction.editReply(message(member, { ...again, text: `${again.text}\n\n${broken}` }));
   }
+}
+
+/** A turn needs nothing from the model, so it is answered at once. */
+async function playTurn(interaction: Pressed, db: Db, member: Member, step: number, move: Move) {
+  const item = interaction.isStringSelectMenu()
+    ? consumableNames.find((known) => known === interaction.values[0])
+    : undefined;
+  const shown = turn(db, member, step, move, item, now(), rng);
+  if (shown) await interaction.update(message(member, shown));
+  else await refuse(interaction, "That's over. Use /adventure.");
 }
 
 /** Spends a point, or takes them all back, from the menu and button of /stats. */
@@ -243,6 +288,10 @@ export async function handleMenu(interaction: StringSelectMenuInteraction, db: D
     await changeStats(interaction, db, rest);
     return;
   }
+  if (kind === "adventure") {
+    await playStep(interaction, db, rest);
+    return;
+  }
   const member = memberOf(interaction.guildId, interaction.user.id);
   const id = Number(interaction.values[0]);
   // The menus are on a reply that only its owner sees.
@@ -260,21 +309,41 @@ const row = <T extends ButtonBuilder | StringSelectMenuBuilder>(...parts: T[]) =
 const button = (id: string, label: string, style: ButtonStyle) =>
   new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 
-function message({ userId }: Member, { text, step, buttons }: View) {
-  // An obstacle's options each need the whole width to be read.
-  const rows = buttons.map(({ action, label }) =>
+function message({ userId }: Member, { text, step, buttons, bag }: View) {
+  const id = (action: string) => `adventure:${userId}:${step}:${action}`;
+  const parts = buttons.map(({ action, label }) =>
     button(
-      `adventure:${userId}:${step}:${action}`,
+      id(action),
       label,
-      action === "stop" ? ButtonStyle.Secondary : ButtonStyle.Primary,
+      action === "stop" || action === "auto" ? ButtonStyle.Secondary : ButtonStyle.Primary,
     ),
   );
   return {
     content: `<@${userId}>\n${text}`.slice(0, 2000),
-    components: rows.map((part) => row(part)),
+    // A fight's moves sit side by side. An obstacle's options each need the
+    // whole width to be read.
+    components: bag ? fightRows(id("item"), parts, bag) : parts.map((part) => row(part)),
     allowedMentions: quiet,
   };
 }
+
+/** Item is a menu when there is something to use, which Discord puts on its own row. */
+function fightRows(id: string, parts: ButtonBuilder[], bag: NonNullable<View["bag"]>) {
+  if (!bag.length) {
+    const none = button(id, "No items", ButtonStyle.Secondary).setDisabled(true);
+    return [row(...parts.toSpliced(1, 0, none))];
+  }
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(id)
+    .setPlaceholder("Item…")
+    .addOptions(bag.map(({ kind, count }) => ({ label: held(kind, count), value: kind })));
+  return [row(...parts), row(menu)];
+}
+
+const held = (kind: Consumable, count: number): string => {
+  const { name, heal } = consumables[kind];
+  return `${name} ×${count} (+${heal} HP)`;
+};
 
 function leaderboard(db: Db, guildId: string): string {
   // Lines, not a table: Discord shows no names inside a code block.
@@ -374,14 +443,35 @@ function inventory(db: Db, member: Member) {
         description: [
           ...worn,
           "",
+          "**Items**",
+          ...(me.bag.length
+            ? me.bag.map(({ kind, count }) => `${consumables[kind].emoji} ${held(kind, count)}`)
+            : ["None."]),
+          "",
           "**Pack**",
           ...(carried.length ? carried : ["Empty."]),
           ...(out ? ["", "You can't change equipment while adventuring."] : []),
+          ...(me.fighting && me.bag.length ? ["In a fight, use items from its Item menu."] : []),
         ]
           .join("\n")
           .slice(0, 4096),
       },
     ],
-    components: me.pack.length ? [...(out ? [] : [menu("equip")]), menu("drop")] : [],
+    components: [
+      ...(me.pack.length ? [...(out ? [] : [menu("equip")]), menu("drop")] : []),
+      ...(me.bag.length
+        ? [
+            row(
+              ...me.bag.map(({ kind }) =>
+                button(
+                  `inventory:drink:${kind}`,
+                  `Use ${consumables[kind].name}`,
+                  ButtonStyle.Success,
+                ).setDisabled(me.fighting || me.health >= me.maxHealth),
+              ),
+            ),
+          ]
+        : []),
+    ],
   };
 }

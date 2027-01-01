@@ -8,8 +8,8 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-import type { Encounter, Loot } from "../rpg/adventure.ts";
-import type { Abilities, Rarity, Slot, Stat } from "../rpg/rules.ts";
+import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
+import type { Abilities, Consumable, Rarity, Slot, Stat } from "../rpg/rules.ts";
 
 // A character is one member of one server.
 const member = { guildId: text().notNull(), userId: text().notNull() };
@@ -64,6 +64,23 @@ export const items = sqliteTable(
   ],
 );
 
+// Things used up by using them, such as potions.
+export const consumables = sqliteTable(
+  "consumables",
+  {
+    ...member,
+    kind: text().$type<Consumable>().notNull(),
+    count: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.userId, table.kind] }),
+    foreignKey({
+      columns: [table.guildId, table.userId],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
 // An adventure under way. Saved, as a deploy restarts the bot.
 export const runs = sqliteTable(
   "runs",
@@ -80,6 +97,8 @@ export const runs = sqliteTable(
     story: text().notNull(),
     // The obstacle waiting for a choice, or null between encounters.
     encounter: text({ mode: "json" }).$type<Encounter>(),
+    // The monster being fought, or null.
+    battle: text({ mode: "json" }).$type<Battle>(),
     updatedAt: integer().notNull(),
   },
   (table) => [

@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import { handle } from "../src/commands.ts";
 import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
-import { addXp } from "../src/rpg/character.ts";
+import { addXp, character, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
@@ -144,4 +144,42 @@ test("the leaderboard counts fights, in order of level", async () => {
   // Either may win.
   expect(board?.content).toMatch(/⚔️ 1 · 💀 0/);
   expect(board?.content).toMatch(/⚔️ 0 · 💀 1/);
+});
+
+test("a fight is played through Discord", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ choices: [{ message: { content: "hm" } }] }),
+  );
+  // A monster, which the player moves before.
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  const kim = { guildId: "g", userId: "kim" };
+  character(db, kim, Date.now());
+  give(db, kim, "potion");
+  const [shown] = await send("kim", { commandName: "adventure" });
+  const [attack, flee, auto, item] = ids(shown);
+  expect([attack, flee, auto, item].map((id) => id?.split(":").at(-1))).toStrictEqual([
+    "attack",
+    "flee",
+    "auto",
+    "item",
+  ]);
+  const [other] = await send("eve", { menu: item, values: ["potion"] });
+  expect(other?.content).toContain("your own");
+  const [used] = await send("kim", { menu: item, values: ["potion"] });
+  expect(used?.content).toContain("You use a Health potion");
+  expect(ids(used)).toHaveLength(3);
+  // The message it came from is a turn old.
+  const [late] = await send("kim", { button: attack });
+  expect(late?.flags).toBe(MessageFlags.Ephemeral);
+});
+
+test("a potion is used from the inventory", async () => {
+  const lou = { guildId: "g", userId: "lou" };
+  setHealth(db, lou, 10, Date.now());
+  give(db, lou, "potion");
+  const [bag] = await send("lou", { commandName: "inventory" });
+  expect(bag?.embeds?.[0].description).toContain("Health potion ×1");
+  const [drunk] = await send("lou", { button: ids(bag)[0] });
+  expect(drunk?.embeds?.[0].title).toContain("Health 60/100");
+  expect(drunk?.components).toStrictEqual([]);
 });

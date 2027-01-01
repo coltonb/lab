@@ -1,12 +1,14 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 import { open, type Db } from "../src/db/open.ts";
-import { items, runs } from "../src/db/schema.ts";
-import { act, currentRun, idleLimit, start } from "../src/rpg/adventure.ts";
-import { addXp, character, equip, respec, setHealth, spend } from "../src/rpg/character.ts";
+import { items, players, runs } from "../src/db/schema.ts";
+import { act, currentRun, drink, idleLimit, type Move, start, turn } from "../src/rpg/adventure.ts";
+import { addXp, character, equip, give, respec, setHealth, spend } from "../src/rpg/character.ts";
 import { cannotFight, fight } from "../src/rpg/fight.ts";
 import {
+  type Consumable,
   duel,
+  fleeOdds,
   levelFor,
   msPerHealth,
   oddsFor,
@@ -151,9 +153,106 @@ test("a run's haul is kept on stopping", async () => {
   expect(character(db, ann, time).equipped).toHaveLength(1);
 });
 
-test("a monster is introduced as a fight", async () => {
-  const fought = await start(db, ann, now, rolls(0));
-  expect(fought?.text).toContain("**Fight!** A swamp troll attacks you.");
+// A monster first, and the player to move first.
+const atMonster = () => start(db, ann, now, rolls(0));
+const press = (step: number | undefined, move: Move, rng = rolls(0), item?: Consumable) =>
+  turn(db, ann, step ?? 0, move, item, time, rng);
+
+test("a monster is fought a turn at a time, to a reward", async () => {
+  let shown = await atMonster();
+  expect(shown?.text).toContain("**Fight!** A swamp troll attacks you.");
+  expect(shown?.text).toContain("(CR 1)");
+  expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["attack", "flee", "auto"]);
+  shown = press(shown?.step, "attack");
+  expect(shown?.text).toContain("You hit for 1.");
+  expect(shown?.text).toContain("It hits you for 1.");
+  expect(shown?.text).toContain("❤️ 99/100");
+  expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["attack", "flee"]);
+  while (shown?.bag) shown = press(shown.step, "attack", rolls(0, 0.99, 0));
+  expect(shown?.text).toContain("You win the fight");
+  expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["go", "stop"]);
+  expect(db.select().from(runs).get()).toMatchObject({ depth: 1, xp: 20, gold: 10, battle: null });
+});
+
+test("a monster that gets in first has struck already", async () => {
+  const shown = await start(db, ann, now, rolls(0, 0, 0, 0.5, 0));
+  expect(shown?.text).toContain("It hits you for 1.");
+  expect(character(db, ann, time).health).toBe(99);
+});
+
+test("auto battle fights to the end", async () => {
+  const facing = await atMonster();
+  const done = press(facing?.step, "auto");
+  expect(done?.text).toContain("Auto battle");
+  expect(done?.text).toContain("You win the fight");
+  expect(done?.text).toContain("dropped a Health potion");
+  expect(character(db, ann, time).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
+});
+
+test("health doesn't come back during a fight", async () => {
+  const facing = await atMonster();
+  press(facing?.step, "attack");
+  time += idleLimit - 1;
+  expect(character(db, ann, time).health).toBe(99);
+});
+
+test("getting away pays nothing and keeps the haul", async () => {
+  const facing = await atMonster();
+  const fled = press(facing?.step, "flee");
+  expect(fled?.text).toContain("You get away");
+  expect(db.select().from(runs).get()).toMatchObject({ depth: 0, xp: 0, gold: 0, battle: null });
+});
+
+test("failing to get away gives the monster a hit", async () => {
+  const facing = await atMonster();
+  const held = press(facing?.step, "flee", rolls(0.99, 0, 0));
+  expect(held?.text).toContain("can't get away");
+  expect(character(db, ann, time).health).toBe(99);
+});
+
+test("dexterity helps to flee, and a higher CR hinders, but never hopelessly", () => {
+  expect(fleeOdds(12, 1)).toBeGreaterThan(fleeOdds(10, 1));
+  expect(fleeOdds(10, 5)).toBeLessThan(fleeOdds(10, 1));
+  expect(fleeOdds(10, 100)).toBe(0.2);
+});
+
+test("a potion costs the turn and heals, once for each held", async () => {
+  setHealth(db, ann, 40, time);
+  give(db, ann, "potion");
+  const facing = await atMonster();
+  const healed = press(facing?.step, "item", rolls(0), "potion");
+  expect(healed?.text).toContain("+50 HP");
+  expect(character(db, ann, time).health).toBe(89);
+  expect(healed?.bag).toStrictEqual([]);
+  // There is no other, so no turn passes.
+  expect(press(healed?.step, "item", rolls(0), "potion")?.step).toBe(healed?.step);
+});
+
+test("a potion is drunk outside a fight only, and not for nothing", async () => {
+  character(db, ann, time);
+  give(db, ann, "potion", 2);
+  drink(db, ann, "potion", time);
+  expect(character(db, ann, time).bag[0]?.count).toBe(2);
+  setHealth(db, ann, 40, time);
+  drink(db, ann, "potion", time);
+  expect(character(db, ann, time)).toMatchObject({ health: 90, bag: [{ count: 1 }] });
+  await atMonster();
+  drink(db, ann, "potion", time);
+  expect(character(db, ann, time).bag[0]?.count).toBe(1);
+});
+
+test("an old turn button does nothing", async () => {
+  const facing = await atMonster();
+  press(facing?.step, "attack");
+  expect(press(facing?.step, "attack")).toBeUndefined();
+});
+
+test("leaving a fight is a death, as of when the time ran out", async () => {
+  await atMonster();
+  time += idleLimit + 10 * msPerHealth;
+  expect(currentRun(db, ann, time)).toBeUndefined();
+  expect(character(db, ann, time).health).toBe(10);
+  expect(db.select().from(players).get()?.deaths).toBe(1);
 });
 
 test("dying loses the haul", async () => {

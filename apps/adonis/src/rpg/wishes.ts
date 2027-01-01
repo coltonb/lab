@@ -9,13 +9,14 @@ import {
   addGold,
   addXp,
   character,
+  give,
   hurt,
   type Member,
   ofMember,
   packSize,
   setHealth,
 } from "./character.ts";
-import { pick, type Rng, type Slot, slots } from "./rules.ts";
+import { consumables, pick, type Rng, type Slot, slots } from "./rules.ts";
 import { wishText } from "./text.ts";
 
 export const wishEvery = 60 * 60_000;
@@ -83,7 +84,7 @@ const slotWishes: Record<Slot, [means: string, thing: string]> = {
 /** To add a wish, add it here. */
 export const wishes: Record<string, Wish> = {
   health: {
-    means: "to be healed: health, HP, rest, a potion, not dying",
+    means: "to be healed now: health, HP, rest, not dying",
     thing: "HEALING",
     odds: 0.75,
     cannot: (me) => (me.health >= me.maxHealth ? "You're already in full health." : undefined),
@@ -91,6 +92,16 @@ export const wishes: Record<string, Wish> = {
       event: "You feel healthy again.",
       outcome: "You are healed to full.",
       give: (db, member, now) => setHealth(db, member, character(db, member, now).maxHealth, now),
+    }),
+  },
+  potion: {
+    means: "potions to carry and drink later: a health potion, elixir or medicine",
+    thing: "A HEALTH POTION",
+    odds: 0.6,
+    grant: async () => ({
+      event: "Two little red bottles appear before you.",
+      outcome: `Two ${consumables.potion.name}s are in your pack.`,
+      give: (db, member) => give(db, member, "potion", 2),
     }),
   },
   experience: {

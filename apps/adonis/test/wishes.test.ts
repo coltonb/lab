@@ -77,3 +77,9 @@ test("a wasted wish costs nothing", async () => {
   expect(await wish(0)).toBe("You're already in full health.");
   expect(character(db, ann, time).wishedAt).toBe(0);
 });
+
+test("a wish for potions adds them to the pack", async () => {
+  models("potion");
+  expect(await wish(0)).toContain("Two Health potions");
+  expect(character(db, ann, time).bag).toStrictEqual([{ kind: "potion", count: 2 }]);
+});

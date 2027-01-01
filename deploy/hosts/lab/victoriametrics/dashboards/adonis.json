@@ -105,6 +105,31 @@
           "alias": ["{{what}} {{outcome}}"]
         },
         {
+          "title": "Monster fights",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=\"battle\"}[1h])) by (what, outcome)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}} {{outcome}}"]
+        },
+        {
+          "title": "Tries at fleeing",
+          "expr": ["sum(increase(adonis_game_events_total{event=\"flee\"}[1h])) by (outcome)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{outcome}}"]
+        },
+        {
+          "title": "Items used",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=\"item\"}[1h])) by (what, outcome)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}} {{outcome}}"]
+        },
+        {
           "title": "Runs ended",
           "expr": ["sum(increase(adonis_game_events_total{event=\"run_end\"}[1h])) by (what)"],
           "width": 12,

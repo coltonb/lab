@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
 import { fightRewards } from "../db/schema.ts";
+import { log } from "../log.ts";
 import { currentRun } from "./adventure.ts";
 import { addXp, character, type Member, setHealth } from "./character.ts";
 import { duel, type Rng } from "./rules.ts";
@@ -28,8 +29,8 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
   const loser = winner === 0 ? 1 : 0;
   const mention = (side: 0 | 1) => `<@${sides[side].userId}>`;
 
-  const log = hits.slice(-6).map(({ by, damage }) => `${mention(by)} hits for ${damage}.`);
-  if (hits.length > log.length) log.unshift("…");
+  const blows = hits.slice(-6).map(({ by, damage }) => `${mention(by)} hits for ${damage}.`);
+  if (hits.length > blows.length) blows.unshift("…");
 
   setHealth(db, a, left[0], now);
   setHealth(db, b, left[1], now);
@@ -40,6 +41,7 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
     .where(and(eq(fightRewards.guildId, a.guildId), eq(fightRewards.pair, pair)))
     .get();
   let reward = "No XP: these two fought too recently.";
+  let earned = 0;
   if (!last || now - last.at >= rewardEvery) {
     const xp = 25 * fighters[loser].level;
     addXp(db, sides[winner], xp, now);
@@ -48,10 +50,17 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
       .onConflictDoUpdate({ target: [fightRewards.guildId, fightRewards.pair], set: { at: now } })
       .run();
     reward = `+${xp} XP`;
+    earned = xp;
   }
+  log("fight", {
+    guildId: a.guildId,
+    winner: sides[winner].userId,
+    loser: sides[loser].userId,
+    xp: earned,
+  });
   return [
     `⚔️ ${mention(0)} vs ${mention(1)}`,
-    ...log,
+    ...blows,
     `💀 ${mention(loser)} is dead. ${mention(winner)} wins with ${left[winner]} HP left. ${reward}`,
   ].join("\n");
 }

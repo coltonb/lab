@@ -75,6 +75,19 @@ Start with `_time:`, or all 30 days are searched.
 | words, in any case            | `_time:1d (i(error) OR i(panic))`                              |
 | errors from the host          | `_time:1d PRIORITY:<4 AND NOT CONTAINER_NAME:*`                |
 
+The game in `adonis` logs a JSON line for each outcome, with an `event` of
+`wish`, `encounter`, `choice`, `run_end` or `fight`:
+[`unpack_json`](https://docs.victoriametrics.com/victorialogs/logsql/#unpack_json-pipe)
+makes its keys fields. A wish's line holds what the player typed.
+
+| What                    | Query, after `_time:30d {CONTAINER_NAME="lab-apps-adonis-1"} \| unpack_json`  |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| wishes and how they go  | `\| filter event:=wish \| stats by (wish, outcome) count()`                   |
+| wishes kev is unsure of | `\| filter event:=wish probability:<0.5 \| fields words, choice, probability` |
+| how long wishes take    | `\| filter event:=wish \| stats median(routeMs), median(ms), max(ms)`         |
+| obstacle choices        | `\| filter event:=choice \| stats by (risk, success) count()`                 |
+| how adventures end      | `\| filter event:=run_end \| stats by (how) count(), avg(depth)`              |
+
 `PRIORITY` is the journal's: 3 is an error, 6 is information. For a container it
 only says which stream a line came from, 3 for stderr and 6 for stdout, so
 search its words instead.

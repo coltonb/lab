@@ -113,8 +113,6 @@ services:
       - "1"
       - --threads
       - "2"
-      # A repacked copy of the weights would double the memory.
-      - --no-repack
       - --no-ui
       - --cache-ram
       - "0"
@@ -126,7 +124,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 4g
+    # Room for the weights twice: they are repacked for the CPU, to be faster.
+    mem_limit: 7g
     # The other services go first.
     cpus: 2
     cpu_shares: 256

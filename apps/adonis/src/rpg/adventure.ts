@@ -84,16 +84,16 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { level, health, maxHealth, abilities } = character(db, member, now);
+  const { level, health, maxHealth } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   if (run.encounter) {
     return {
-      text: `${run.story}\n\n🚧 ${run.encounter.scene} (CR ${level + run.depth})\n\n${footer}`,
+      text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
       step: run.step,
       buttons: run.encounter.options.map((option) => ({
         action: option.risk,
-        label: `${Math.round(oddsOf(option, abilities) * 100)}% ${titled(option)}`,
+        label: `CR ${level + run.depth + risks[option.risk].cr} · ${titled(option)}`,
       })),
     };
   }

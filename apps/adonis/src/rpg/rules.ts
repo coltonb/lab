@@ -172,13 +172,15 @@ export function duel(rng: Rng, first: Fighter, second: Fighter) {
   return { winner, left, hits };
 }
 
-// An obstacle's three options. Reward is XP and gold per challenge rating, and
+// An obstacle's three options. A button shows cr above the challenge rating,
+// in place of the odds: higher is harder and pays more. Reward is XP and gold per challenge rating, and
 // the chance of loot; damage is what failing costs.
 export const riskNames = ["careful", "daring", "reckless"] as const;
 export type Risk = (typeof riskNames)[number];
 
 export const risks = {
   careful: {
+    cr: 0,
     odds: 0.85,
     xp: 10,
     gold: 5,
@@ -186,6 +188,7 @@ export const risks = {
     damage: (challenge: number) => 8 + 2 * challenge,
   },
   daring: {
+    cr: 2,
     odds: 0.6,
     xp: 20,
     gold: 10,
@@ -193,6 +196,7 @@ export const risks = {
     damage: (challenge: number) => 18 + 3 * challenge,
   },
   reckless: {
+    cr: 4,
     odds: 0.35,
     xp: 35,
     gold: 20,

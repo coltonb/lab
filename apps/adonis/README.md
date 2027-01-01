@@ -32,7 +32,8 @@ Gold is won on adventures, and kept or lost with the rest of the haul. Nothing
 spends it yet.
 
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
-makes it likelier to work. Equipment raises them, as do the points each level
+makes it likelier to work. An option shows a CR: the higher, the harder and the
+better paid. Equipment raises them, as do the points each level
 gives, which are spent from `/stats` and can be taken back for free. Equipment
 and points can't be changed during an adventure.
 

@@ -9,6 +9,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
+import type { Written } from "../rpg/ahead.ts";
 import type { Abilities, Consumable, Rarity, Slot, Stat } from "../rpg/rules.ts";
 import type { Offer } from "../rpg/shop.ts";
 
@@ -131,6 +132,14 @@ export const shops = sqliteTable(
     }).onDelete("cascade"),
   ],
 );
+
+// Written before anyone wants it, and no one's until taken.
+export const spares = sqliteTable("spares", {
+  id: integer().primaryKey({ autoIncrement: true }),
+  // Which kind of thing, and for loot, the challenge it was rolled for.
+  key: text().notNull(),
+  value: text({ mode: "json" }).$type<Written>().notNull(),
+});
 
 // The last XP each pair of fighters gave, to limit farming.
 export const fightRewards = sqliteTable(

@@ -15,13 +15,14 @@ if (!token) {
   throw new Error("DISCORD_TOKEN is not set");
 }
 
-const ahead = writeAhead(models(), () => Math.random());
+// Before connecting, so that a failed migration stops the bot here.
+const db = open(process.env.ADONIS_DB ?? "adonis.db");
+const ahead = writeAhead(models(), () => Math.random(), db);
 // So that the first adventure needn't wait.
 ahead.refill();
 
-// Before connecting, so that a failed migration stops the bot here.
 const game: Game = {
-  db: open(process.env.ADONIS_DB ?? "adonis.db"),
+  db,
   now: () => Date.now(),
   rng: () => Math.random(),
   models: ahead.models,

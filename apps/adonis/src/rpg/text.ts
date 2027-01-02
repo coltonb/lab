@@ -4,7 +4,7 @@
 import type { Message } from "../llm.ts";
 import { failed, log } from "../log.ts";
 import type { Models } from "../models.ts";
-import type { Rarity, Slot } from "./rules.ts";
+import type { Rarity, Risk, Slot, Stat } from "./rules.ts";
 
 const voice =
   "You are Adonis, a hot-headed game master in a Discord RPG who mocks the player. " +
@@ -80,19 +80,32 @@ const description: Style = {
   temperature: 1,
 };
 
+// What using each ability score looks like, which the model is told with its name.
+const means: Record<Stat, string> = {
+  strength: "MUSCLE AND FORCE",
+  dexterity: "AGILITY AND SNEAKING",
+  constitution: "TOUGHNESS AND ENDURING IT",
+  intelligence: "CLEVERNESS AND KNOWLEDGE",
+  wisdom: "NOTICING THINGS AND PATIENCE",
+  charisma: "TALKING, CHARM AND JOKES",
+};
+
+const using = (how: string, stat: Stat, obstacle: string): string =>
+  `HOW DO I ${how} GET PAST ${obstacle} USING ${stat.toUpperCase()} (${means[stat]})?`;
+
 const action: Style = {
   prompt:
     `${voice}Reply with only one way past the obstacle, as an order of at most six words. ` +
-    "Use the obstacle and what might be lying near it. " +
-    "CAREFULLY means slow, sneaky or clever, never jumping or fighting. " +
-    "BOLDLY means brave and direct. RECKLESSLY means a ridiculous, terrible idea.",
+    "It must be a way of using the ability named, and suit that obstacle. " +
+    "CAREFULLY means slow and safe. BOLDLY means brave and direct. " +
+    "RECKLESSLY means a ridiculous, terrible idea.",
   examples: [
-    ["HOW DO I CAREFULLY GET PAST A POOL OF ACID?", "LAY PLANKS AND TIPTOE ACROSS"],
-    ["HOW DO I BOLDLY GET PAST A POOL OF ACID?", "SWING OVER ON A VINE"],
-    ["HOW DO I RECKLESSLY GET PAST A POOL OF ACID?", "BACKSTROKE, WHAT COULD GO WRONG"],
-    ["HOW DO I CAREFULLY GET PAST A SLEEPING BEAR?", "SNEAK BY IN YOUR SOCKS"],
-    ["HOW DO I BOLDLY GET PAST A SWARM OF BEES?", "MARCH THROUGH UNDER YOUR CLOAK"],
-    ["HOW DO I RECKLESSLY GET PAST A LOCKED DOOR?", "HEADBUTT IT UNTIL SOMETHING BREAKS"],
+    [using("CAREFULLY", "intelligence", "A POOL OF ACID"), "NEUTRALIZE IT WITH BAKING SODA"],
+    [using("BOLDLY", "charisma", "A GRUMPY GUARD"), "COMPLIMENT HIS MAGNIFICENT MOUSTACHE"],
+    [using("RECKLESSLY", "constitution", "A POOL OF ACID"), "BACKSTROKE ACROSS AND WALK IT OFF"],
+    [using("CAREFULLY", "wisdom", "A SLEEPING BEAR"), "WAIT FOR THE DEEPEST SNORE"],
+    [using("BOLDLY", "dexterity", "A SWARM OF BEES"), "WEAVE BETWEEN EVERY LAST STINGER"],
+    [using("RECKLESSLY", "strength", "A LOCKED DOOR"), "HEADBUTT IT OFF ITS HINGES"],
   ],
   tokens: 20,
   // Discord's limit for a button's label is 80, and the CR and stat take some.
@@ -249,13 +262,17 @@ export async function monsterText(complete: Complete, monster: string): Promise<
 
 export type ObstacleText = { scene: string; careful: string; daring: string; reckless: string };
 
-export async function obstacleText(complete: Complete, obstacle: string): Promise<ObstacleText> {
-  const way = (how: string) => write(complete, action, `HOW DO I ${how} GET PAST ${obstacle}?`);
+export async function obstacleText(
+  complete: Complete,
+  obstacle: string,
+  tied: Record<Risk, Stat>,
+): Promise<ObstacleText> {
+  const way = (how: string, stat: Stat) => write(complete, action, using(how, stat, obstacle));
   const [scene, careful, daring, reckless] = await Promise.all([
     write(complete, description, `DESCRIBE ${obstacle} IN MY WAY.`),
-    way("CAREFULLY"),
-    way("BOLDLY"),
-    way("RECKLESSLY"),
+    way("CAREFULLY", tied.careful),
+    way("BOLDLY", tied.daring),
+    way("RECKLESSLY", tied.reckless),
   ]);
   return { scene, careful, daring, reckless };
 }

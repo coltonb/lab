@@ -30,7 +30,7 @@ export const beingStocked = (member: Member): boolean => stocking.has(key(member
 
 /** The stock on offer, writing one if need be. Undefined if one is being written. */
 export async function stockUp(
-  { db, now, rng, models }: Game,
+  { db, now, rng, models, ahead }: Game,
   member: Member,
 ): Promise<Stock | undefined> {
   const current = currentStock(db, member, now());
@@ -40,15 +40,16 @@ export async function stockUp(
   try {
     const began = now();
     const { level } = character(db, member);
+    const offer = (item: Loot): Offer => ({ item, price: worth(item.rarity, level), sold: false });
+    const ready = ahead?.wares(level, offerCount) ?? [];
+    const offers = ready.map(offer);
     // A different slot for each, so that there is something to choose.
-    const unused: Slot[] = [...slots];
-    const offers: Offer[] = [];
+    const unused: Slot[] = slots.filter((slot) => ready.every((item) => item.slot !== slot));
     // One at a time, as the model takes one request at a time.
     while (offers.length < offerCount) {
       const slot = pick(rng, unused);
       unused.splice(unused.indexOf(slot), 1);
-      const item = await findLoot(models.complete, rng, level, slot);
-      offers.push({ item, price: worth(item.rarity, level), sold: false });
+      offers.push(offer(await findLoot(models.complete, rng, level, slot)));
     }
     // From now, so that the hour isn't shortened by the writing.
     const stock = { ...member, stockedAt: now(), offers };
@@ -57,7 +58,8 @@ export async function stockUp(
       .onConflictDoUpdate({ target: [shops.guildId, shops.userId], set: stock })
       .run();
     const rarities = offers.map(({ item }) => item.rarity).join(" ");
-    log("stock", { ...member, level, rarities, ms: now() - began });
+    log("stock", { ...member, level, rarities, ready: ready.length, ms: now() - began });
+    ahead?.refill(level);
     return stock;
   } finally {
     stocking.delete(key(member));

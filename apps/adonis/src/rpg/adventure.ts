@@ -497,7 +497,7 @@ async function alone(member: Member, play: () => Promise<View>): Promise<View | 
 function prepare({ db, now, ahead }: Game, member: Member) {
   if (!ahead) return;
   const run = currentRun(db, member, now());
-  const challenge = run && character(db, member).level + run.depth;
+  const challenge = character(db, member).level + (run?.depth ?? 0);
   ahead.refill(challenge, Boolean(run?.encounter));
 }
 

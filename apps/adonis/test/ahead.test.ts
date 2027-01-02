@@ -1,10 +1,12 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { writeAhead } from "../src/rpg/ahead.ts";
+import { open } from "../src/db/open.ts";
+import { perShelf, writeAhead } from "../src/rpg/ahead.ts";
+import { stockUp } from "../src/rpg/shop.ts";
 import { stub } from "../playtest/stub.ts";
 
 /** A model that answers only when told to, and notes what it was hung up on. */
-function slow() {
+function slow(db = open(":memory:")) {
   const asked: { answer: () => void; signal: AbortSignal | undefined }[] = [];
   const complete: typeof stub.complete = (messages, options) =>
     new Promise((resolve, reject) => {
@@ -12,34 +14,48 @@ function slow() {
       asked.push({ answer: () => resolve(stub.complete(messages, options)), signal });
       signal?.addEventListener("abort", () => reject(new Error("hung up")));
     });
-  const ahead = writeAhead({ ...stub, complete }, () => 0);
+  const ahead = writeAhead({ ...stub, complete }, Math.random, db);
   const settle = () => new Promise((resolve) => setImmediate(resolve));
+  let answered = 0;
   /** Answers all that is asked, until no more is. */
   const answerAll = async () => {
     await settle();
-    for (let next = 0; next < asked.length; next++) {
-      asked[next]?.answer();
+    for (; answered < asked.length; answered++) {
+      asked[answered]?.answer();
       await settle();
       await settle();
     }
   };
-  return { ahead, asked, settle, answerAll };
+  return { db, ahead, asked, settle, answerAll };
 }
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("what is written ahead is ready once, then written again", async () => {
-  const { ahead, asked, answerAll } = slow();
+test("a few of each are written ahead, and kept over a restart", async () => {
+  const first = slow();
+  first.ahead.refill(1);
+  await first.answerAll();
+  const { ahead, asked } = slow(first.db);
+  for (let i = 0; i < perShelf; i++) {
+    await expect(ahead.monster()).resolves.toMatchObject({ kind: expect.any(String) });
+    await expect(ahead.obstacle()).resolves.toMatchObject({ text: expect.any(Object) });
+    await expect(ahead.loot(1)).resolves.toMatchObject({ name: expect.any(String) });
+  }
+  expect(ahead.monster()).toBeUndefined();
+  expect(ahead.loot(2)).toBeUndefined();
+  expect(asked).toHaveLength(0);
+});
+
+test("a shop is stocked from what is written, a slot each", async () => {
+  const { db, ahead, asked, answerAll } = slow();
   ahead.refill(1);
   await answerAll();
   const calls = asked.length;
-  await expect(ahead.monster()).resolves.toMatchObject({ kind: expect.any(String) });
-  await expect(ahead.obstacle()).resolves.toMatchObject({ text: expect.any(Object) });
-  await expect(ahead.loot(1)).resolves.toMatchObject({ name: expect.any(String) });
-  expect(ahead.monster()).toBeUndefined();
-  expect(ahead.loot(2)).toBeUndefined();
+  const game = { db, now: () => 1, rng: Math.random, models: ahead.models, ahead };
+  const stock = await stockUp(game, { guildId: "g", userId: "ann" });
+  expect(new Set(stock?.offers.map(({ item }) => item.slot)).size).toBe(3);
   expect(asked).toHaveLength(calls);
 });
 

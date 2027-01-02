@@ -77,8 +77,8 @@ so that words can't change what it gives or how likely it is. Add wishes in
 
 The `llm` service writes all the names, descriptions and options, as they are
 needed, which takes it some seconds. So the bot
-[writes ahead](src/rpg/ahead.ts) what an adventure may want next, and a player
-waits only when they outpace it. The play test doesn't. The code rolls
+[writes ahead](src/rpg/ahead.ts) a pool of what adventures and shops may want,
+and players wait only when they outpace it. The play test doesn't. The code rolls
 everything that counts: see [`rules.ts`](src/rpg/rules.ts).
 
 ## Code

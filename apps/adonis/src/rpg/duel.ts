@@ -8,29 +8,17 @@ import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import { mention, when } from "../protocol.ts";
 import type { View } from "./adventure.ts";
+import { addXp, character, type Member, ofMember, setHealth, tally } from "./character.ts";
 import {
-  addXp,
-  character,
-  type Member,
-  ofMember,
-  setHealth,
-  spendMana,
-  take,
-  tally,
-} from "./character.ts";
-import { blow, castable, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
-import {
-  canCast,
-  type Consumable,
-  consumableNames,
-  consumables,
-  spellCost,
-  turnLimit,
-} from "./rules.ts";
-
-/** What can be done on your turn. */
-export const duelMoves = ["attack", "item", "cast"] as const;
-export type DuelMove = (typeof duelMoves)[number];
+  castable,
+  type Effect,
+  effectLines,
+  fade,
+  type Fighter,
+  type FightMove,
+  makeMove,
+} from "./battle.ts";
+import { turnLimit } from "./rules.ts";
 
 export type Duel = typeof duels.$inferSelect;
 
@@ -139,10 +127,7 @@ function show(db: Db, duel: Duel): View {
     const me = character(db, { guildId, userId });
     return [
       `${mention(userId)} ❤️ ${me.health}/${me.maxHealth} · 🔷 ${me.mana}/${me.maxMana}`,
-      ...(effects[userId] ?? []).map(
-        ({ kind, power, turns }) =>
-          `✨ ${kind}: ${power}, ${turns} more turn${turns === 1 ? "" : "s"}`,
-      ),
+      ...effectLines(effects[userId]),
     ];
   };
   const me = character(db, { guildId, userId: turn });
@@ -173,7 +158,7 @@ export function duelTurn(
   { db, now, rng }: Game,
   member: Member,
   step: number,
-  move: DuelMove,
+  move: FightMove,
   // The item or spell picked.
   value: string | undefined,
 ): { view: View } | { refused: string } {
@@ -191,7 +176,7 @@ function play(
   db: Db,
   duel: Duel,
   member: Member,
-  move: DuelMove,
+  move: FightMove,
   value: string | undefined,
   now: number,
   rng: Game["rng"],
@@ -210,42 +195,18 @@ function play(
   });
   const mine = fighter(member, me);
   const theirs = fighter(other, them);
+  // Escaping is fleeing.
+  const spell = move === "cast" && me.spellbook.find(({ id }) => String(id) === value);
+  if (spell && spell.spell.kind === "escape") return show(db, duel);
   const who = mention(member.userId);
-  const lines: string[] = [];
-
-  if (move === "attack") {
-    const { damage, pricked, leeched } = blow(rng, mine, theirs);
-    lines.push(damage ? `🗡️ ${who} hits for ${damage}.` : `🗡️ ${who} misses.`);
-    if (pricked) lines.push(`🌵 Thorns do ${pricked} back.`);
-    if (leeched) lines.push(`🩸 ${who} leeches ${leeched} HP.`);
-  } else if (move === "cast") {
-    const known = me.spellbook.find(({ id }) => String(id) === value);
-    if (!known || known.spell.kind === "escape") return show(db, duel);
-    const mana = spellCost(known.spell, me.abilities.intelligence);
-    if (me.mana < mana || !canCast(known, me.abilities.wisdom)) return show(db, duel);
-    const done = enchantment(rng, known.spell, me.abilities.intelligence, mine, theirs);
-    if (!done) return show(db, duel);
-    spendMana(db, member, mana);
-    const { id, rarity, spell, name } = known;
-    log("cast", { ...member, spell: spell.kind, rarity, id });
-    lines.push(`🪄 ${who} casts ${name}. ${done.told}`);
-  } else {
-    const item: Consumable | undefined = consumableNames.find((name) => name === value);
-    if (!item) return show(db, duel);
-    const { name, emoji, heal } = consumables[item];
-    const healed = Math.min(heal, me.maxHealth - me.health);
-    // Wasted at full health, so neither it nor the turn is used up.
-    if (healed <= 0 || !take(db, member, item)) return show(db, duel);
-    mine.hp += healed;
-    log("item", { ...member, item, where: "fight", healed });
-    lines.push(`${emoji} ${who} uses a ${name}: +${healed} HP.`);
-  }
+  const done = makeMove(db, member, rng, { move, value, me: mine, foe: theirs, who });
+  if (!done) return show(db, duel);
 
   // A turn ends what the other's spells had left for it.
   fade(theirs);
   setHealth(db, member, mine.hp);
   setHealth(db, other, theirs.hp);
-  const told = lines.join("\n");
+  const told = done.lines.join("\n");
   // Thorns can kill on the attacker's own turn.
   const dead = mine.hp <= 0 ? member : theirs.hp <= 0 ? other : undefined;
   if (dead) {

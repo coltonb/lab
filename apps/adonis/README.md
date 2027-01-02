@@ -62,7 +62,7 @@ Wisdom, as points are free to move and gear to swap. The numbers are in
 [`rules.ts`](src/rpg/rules.ts).
 
 A `/duel` is played in turns like a monster fight, with the same blows and spells
-([`combat.ts`](src/rpg/combat.ts)). Losing deletes the loser's character, so
+([`battle.ts`](src/rpg/battle.ts)). Losing deletes the loser's character, so
 nothing gets out of it: there is no fleeing or auto battle, escape spells can't
 be cast, and whoever leaves their turn idle dies.
 An adventure holds nobody else up, so it waits for good.

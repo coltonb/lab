@@ -1,13 +1,19 @@
-// Blows and spells, whoever is fighting. Nothing here touches the database.
+// A fight between two sides, whoever they are: blows, spells, and what a player
+// can do on their turn. adventure.ts fights monsters with it, and duel.ts players.
+import type { Db } from "../db/open.ts";
+import { log } from "../log.ts";
+import { character, type Member, spendMana, take } from "./character.ts";
 import {
   type Abilities,
-  type Rarity,
   backfireChance,
   type Bonus,
   canCast,
+  consumableNames,
+  consumables,
   effect,
   executeBelow,
   fightDamage,
+  type Rarity,
   type Rng,
   roll,
   type Spell,
@@ -130,9 +136,87 @@ export function enchantment(
   return { told, away, burnt };
 }
 
+/** The spells still at work, as a fight shows them. */
+export const effectLines = (effects: Effect[] = []): string[] =>
+  effects.map(
+    ({ kind, power, turns }) => `✨ ${kind}: ${power}, ${turns} more turn${turns === 1 ? "" : "s"}`,
+  );
+
 /** Counts every spell's time down by a turn. */
 export function fade(side: Side): void {
   side.effects = (side.effects ?? [])
     .map((effect) => ({ ...effect, turns: effect.turns - 1 }))
     .filter(({ turns }) => turns > 0);
+}
+
+/** What every fight offers on your turn. */
+export const fightMoves = ["attack", "item", "cast"] as const;
+export type FightMove = (typeof fightMoves)[number];
+
+export type Moved = {
+  lines: string[];
+  /** Whether they got away. */
+  away: boolean;
+  /** Health the move cost them. */
+  burnt: number;
+};
+
+type Turn = {
+  move: FightMove;
+  /** The item or spell picked. */
+  value: string | undefined;
+  /** Both sides, which the move changes. */
+  me: Fighter;
+  foe: Fighter;
+  /** Who to name, where more than one player reads it. Left out to say "You". */
+  who?: string;
+  /** The monster's, to log. */
+  cr?: number;
+};
+
+/** Makes a move. Undefined if it would be wasted, when nothing is used up. */
+export function makeMove(
+  db: Db,
+  member: Member,
+  rng: Rng,
+  { move, value, me, foe, who, cr }: Turn,
+): Moved | undefined {
+  const does = (verb: string, verbs: string) => (who ? `${who} ${verbs}` : `You ${verb}`);
+  const moved = (lines: string[], away = false, burnt = 0) => ({ lines, away, burnt });
+
+  if (move === "attack") {
+    const { damage, pricked, leeched } = blow(rng, me, foe);
+    const lines = [
+      damage ? `🗡️ ${does("hit", "hits")} for ${damage}.` : `🗡️ ${does("miss", "misses")}.`,
+    ];
+    if (pricked) lines.push(`🌵 Thorns do ${pricked} back.`);
+    if (leeched) lines.push(`🩸 ${does("leech", "leeches")} ${leeched} HP.`);
+    return moved(lines);
+  }
+
+  if (move === "cast") {
+    const { spellbook, mana, abilities } = character(db, member);
+    const known = spellbook.find(({ id }) => String(id) === value);
+    if (!known) return undefined;
+    const { id, name, rarity, spell } = known;
+    const cost = spellCost(spell, abilities.intelligence);
+    if (mana < cost || !canCast(known, abilities.wisdom)) return undefined;
+    const done = enchantment(rng, spell, abilities.intelligence, me, foe);
+    if (!done) return undefined;
+    spendMana(db, member, cost);
+    const power = spellPower(spell, abilities.intelligence);
+    log("cast", { ...member, spell: spell.kind, rarity, id, power, cr });
+    const line = `🪄 ${does("cast", "casts")} ${name}. ${done.told}`;
+    return moved([line], done.away, done.burnt);
+  }
+
+  const item = consumableNames.find((name) => name === value);
+  if (!item) return undefined;
+  const { name, emoji, heal } = consumables[item];
+  const healed = Math.min(heal, me.maxHealth - me.hp);
+  // Wasted at full health.
+  if (healed <= 0 || !take(db, member, item)) return undefined;
+  me.hp += healed;
+  log("item", { ...member, item, where: "fight", healed });
+  return moved([`${emoji} ${does("use", "uses")} a ${name}: +${healed} HP.`]);
 }

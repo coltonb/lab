@@ -15,23 +15,29 @@ import {
   ofMember,
   packSize,
   setHealth,
-  spendMana,
   take,
   tally,
 } from "./character.ts";
-import { blow, castable, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
+import {
+  blow,
+  castable,
+  effectLines,
+  type Effect,
+  fade,
+  type Fighter,
+  type FightMove,
+  fightMoves,
+  makeMove,
+} from "./battle.ts";
 import { busy, busyWith, hold } from "./activity.ts";
 import {
   type Abilities,
   type Bonus,
   type Consumable,
-  consumableNames,
-  canCast,
   consumables,
   fleeOdds,
   type Gear,
   type LootKind,
-  type Rarity,
   monsterReward,
   oddsFor,
   pick,
@@ -45,9 +51,6 @@ import {
   roll,
   rollEnemy,
   rollGear,
-  type Spell,
-  spellCost,
-  spellPower,
   type Stat,
   statName,
   statShort,
@@ -80,7 +83,7 @@ export type Battle = {
 type Run = typeof runs.$inferSelect;
 
 /** What can be done in a fight. */
-export const moves = ["attack", "item", "cast", "flee", "auto"] as const;
+export const moves = [...fightMoves, "flee", "auto"] as const;
 export type Move = (typeof moves)[number];
 
 export const actions = ["go", "stop", ...riskNames, ...moves] as const;
@@ -139,10 +142,7 @@ export function view(db: Db, member: Member, run: Run): View {
         "",
         `👹 ${battle.monster}: ❤️ ${battle.health}/${battle.maxHealth}`,
         `🧍 You: ${footer}`,
-        ...(battle.effects ?? []).map(
-          ({ kind, power, turns }) =>
-            `✨ ${kind}: ${power}, ${turns} more turn${turns === 1 ? "" : "s"}`,
-        ),
+        ...effectLines(battle.effects),
         "Your move.",
       ].join("\n"),
       step: run.step,
@@ -365,32 +365,6 @@ function monsterStrikes(rng: Rng, battle: Battle, player: Bonus & { maxHealth: n
 }
 
 /**
- * Casts a spell, and says what came of it and whether they got away. Undefined
- * if it can't be cast, or would be wasted.
- */
-function cast(
-  db: Db,
-  member: Member,
-  battle: Battle,
-  { id, name, rarity, spell }: { id: number; name: string; rarity: Rarity; spell: Spell },
-  rng: Rng,
-): { told: string; away: boolean } | undefined {
-  const player = character(db, member);
-  const { abilities } = player;
-  const cost = spellCost(spell, abilities.intelligence);
-  if (player.mana < cost || !canCast({ id, rarity }, abilities.wisdom)) return undefined;
-  const { me, monster, keep } = sides(battle, player);
-  const done = enchantment(rng, spell, abilities.intelligence, me, monster);
-  if (!done) return undefined;
-  keep();
-  battle.taken += done.burnt;
-  spendMana(db, member, cost);
-  const power = spellPower(spell, abilities.intelligence);
-  log("cast", { ...member, spell: spell.kind, rarity, id, power, cr: battle.cr });
-  return { told: `🪄 You cast ${name}. ${done.told}`, away: done.away };
-}
-
-/**
  * Plays a turn of a fight. Undefined if the button is out of date. It waits on
  * nothing, so a second click finds the turn already taken.
  */
@@ -425,6 +399,7 @@ function play(
   const next = { ...run, step: run.step + 1, battle: null as Battle | null };
   const mode = move === "auto" ? "auto" : "manual";
   let lines: string[] = [];
+  let away = false;
   const escaped = (how: string) => {
     fought(member, battle, "fled");
     const story = `${intro(battle)}\n\n${how} No XP or gold for this one, and your haul is safe.`;
@@ -441,20 +416,25 @@ function play(
     battle.turns++;
     wear();
   };
-  const attack = () => {
+  // False if the move would be wasted.
+  const made = (kind: FightMove): boolean => {
     const { me, monster, keep } = sides(battle, player);
-    const { damage, leeched } = blow(rng, me, monster);
+    const turn = { move: kind, value, me, foe: monster, cr: battle.cr };
+    const done = makeMove(db, member, rng, turn);
+    if (!done) return false;
     keep();
-    lines.push(damage ? `🗡️ You hit for ${damage}.` : "🗡️ You miss.");
-    if (leeched) lines.push(`🩸 You leech ${leeched} HP.`);
-    end();
+    battle.taken += done.burnt;
+    lines.push(...done.lines);
+    if (done.away) battle.turns++;
+    else end();
+    away = done.away;
+    return true;
   };
 
-  if (move === "attack") attack();
-  else if (move === "auto") {
+  if (move === "auto") {
     // Only before the first turn, which is when the button shows.
     if (battle.turns > 0) return view(db, member, run);
-    while (battle.hp > 0 && battle.health > 0) attack();
+    while (battle.hp > 0 && battle.health > 0) made("attack");
     if (lines.length > 6) lines = ["…", ...lines.slice(-6)];
     lines.unshift(`🤖 Auto battle, ${battle.turns} turn${battle.turns === 1 ? "" : "s"}.`);
   } else if (move === "flee") {
@@ -466,28 +446,12 @@ function play(
     if (success) return escaped("🏃 You get away.");
     lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
     wear();
-  } else if (move === "cast") {
-    const spell = player.spellbook.find(({ id }) => String(id) === value);
-    const done = spell && cast(db, member, battle, spell, rng);
-    if (!done) return view(db, member, run);
-    if (done.away) {
-      battle.turns++;
-      setHealth(db, member, battle.hp);
-      return escaped(done.told);
-    }
-    lines.push(done.told);
-    end();
   } else {
-    const item = consumableNames.find((name) => name === value);
-    if (!item) return view(db, member, run);
-    const { name, emoji, heal } = consumables[item];
-    const healed = Math.min(heal, player.maxHealth - battle.hp);
-    // Wasted at full health, so neither it nor the turn is used up.
-    if (healed <= 0 || !take(db, member, item)) return view(db, member, run);
-    battle.hp += healed;
-    log("item", { ...member, item, where: "fight", healed });
-    lines.push(`${emoji} You use a ${name}: +${healed} HP.`);
-    end();
+    if (!made(move)) return view(db, member, run);
+    if (away) {
+      setHealth(db, member, battle.hp);
+      return escaped(lines.join("\n"));
+    }
   }
 
   setHealth(db, member, battle.hp);

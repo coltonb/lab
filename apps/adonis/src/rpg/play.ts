@@ -41,7 +41,8 @@ import {
   respec,
   spend,
 } from "./character.ts";
-import { duelMoves, duelTurn, startDuel } from "./duel.ts";
+import { duelTurn, startDuel } from "./duel.ts";
+import { fightMoves } from "./battle.ts";
 import {
   type Consumable,
   consumableNames,
@@ -197,7 +198,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       await answerChallenge(game, actor, command, screen);
       break;
     case "move": {
-      const move = duelMoves.find((known) => known === command.action);
+      const move = fightMoves.find((known) => known === command.action);
       if (!move) break;
       const member = me();
       const played = duelTurn(game, member, command.step, move, command.value);

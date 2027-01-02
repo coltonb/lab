@@ -52,7 +52,7 @@ const wish = inServer("wish", "Ask for something, at your own risk");
 wish.addStringOption((option) =>
   option
     .setName("wish")
-    .setDescription("What you want: gear, health, gold or experience")
+    .setDescription("What you want: gear, a spell, health, gold or experience")
     .setMaxLength(wishLimit)
     .setRequired(true),
 );

@@ -8,11 +8,11 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
-import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
-import type { Written } from "../rpg/ahead.ts";
-import type { Effect } from "../rpg/combat.ts";
-import type { Abilities, Consumable, LootKind, Rarity, Spell, Stat } from "../rpg/rules.ts";
-import type { Offer } from "../rpg/shop.ts";
+import type { Battle, Encounter, Loot } from "#/src/rpg/adventure.ts";
+import type { Written } from "#/src/rpg/ahead.ts";
+import type { Effect } from "#/src/rpg/combat.ts";
+import type { Abilities, Consumable, LootKind, Rarity, Spell, Stat } from "#/src/rpg/rules.ts";
+import type { Offer } from "#/src/rpg/shop.ts";
 
 // A character is one member of one server.
 const member = { guildId: text().notNull(), userId: text().notNull() };

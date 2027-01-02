@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { open } from "../src/db/open.ts";
-import { perShelf, writeAhead } from "../src/rpg/ahead.ts";
-import { stockUp } from "../src/rpg/shop.ts";
-import { stub } from "../playtest/stub.ts";
+import { open } from "#/src/db/open.ts";
+import { perShelf, writeAhead } from "#/src/rpg/ahead.ts";
+import { stockUp } from "#/src/rpg/shop.ts";
+import { stub } from "#/playtest/stub.ts";
 
 /** A model that answers only when told to, and notes what it was hung up on. */
 function slow(db = open(":memory:")) {

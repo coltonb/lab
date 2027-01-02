@@ -1,6 +1,6 @@
 // Where zooming leaves the view.
-import type { Pinch } from "./input.ts";
-import type { View } from "./view.ts";
+import type { Pinch } from "#/web/src/input.ts";
+import type { View } from "#/web/src/view.ts";
 
 /**
  * How many cells to move the view, after resizing it around its middle, and the

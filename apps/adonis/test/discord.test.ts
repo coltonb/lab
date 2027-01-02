@@ -2,7 +2,7 @@
 // same.
 import { expect, test } from "vitest";
 
-import { decode, encode } from "../src/discord/ids.ts";
+import { decode, encode } from "#/src/discord/ids.ts";
 
 test.each([
   "adventure:ann:1799999999999:go",

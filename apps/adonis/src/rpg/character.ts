@@ -1,9 +1,9 @@
 // What a character has, as the database holds it.
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 
-import type { Db } from "../db/open.ts";
-import { consumables, items, learned, players, runs } from "../db/schema.ts";
-import { log } from "../log.ts";
+import type { Db } from "#/src/db/open.ts";
+import { consumables, items, learned, players, runs } from "#/src/db/schema.ts";
+import { log } from "#/src/log.ts";
 import {
   abilities,
   type Consumable,
@@ -17,7 +17,7 @@ import {
   spellbookSize,
   starterSpell,
   type Stat,
-} from "./rules.ts";
+} from "#/src/rpg/rules.ts";
 
 export type Member = { guildId: string; userId: string };
 

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { compact, warmth } from "../web/src/readout.ts";
+import { compact, warmth } from "#/web/src/readout.ts";
 
 test("a count is put short, and never rounded up", () => {
   expect([940, 1000, 15493, 123456, 1299999].map(compact)).toStrictEqual([

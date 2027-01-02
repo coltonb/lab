@@ -2,14 +2,14 @@
 import { type Interaction, MessageFlags } from "discord.js";
 import { beforeEach, expect, test } from "vitest";
 
-import { stub } from "../playtest/stub.ts";
-import { open } from "../src/db/open.ts";
-import { items } from "../src/db/schema.ts";
-import { abandon, handle } from "../src/discord/adapter.ts";
-import { encode } from "../src/discord/ids.ts";
-import type { Game } from "../src/game.ts";
-import { addGold, addXp, give, setHealth } from "../src/rpg/character.ts";
-import { xpFor } from "../src/rpg/rules.ts";
+import { stub } from "#/playtest/stub.ts";
+import { open } from "#/src/db/open.ts";
+import { items } from "#/src/db/schema.ts";
+import { abandon, handle } from "#/src/discord/adapter.ts";
+import { encode } from "#/src/discord/ids.ts";
+import type { Game } from "#/src/game.ts";
+import { addGold, addXp, give, setHealth } from "#/src/rpg/character.ts";
+import { xpFor } from "#/src/rpg/rules.ts";
 
 const db = open(":memory:");
 

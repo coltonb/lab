@@ -1,7 +1,7 @@
 // This page's own world, as this browser remembers it. It is gzipped to fit in
 // what a site may store.
 
-import { piped } from "./gzip.ts";
+import { piped } from "#/web/src/gzip.ts";
 
 const WORLD = "sand.world";
 

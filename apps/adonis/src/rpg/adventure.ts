@@ -1,11 +1,11 @@
 // An adventure is a run of encounters. What it wins is held until the player
 // stops, and lost if they die.
-import type { Db } from "../db/open.ts";
-import { items, players, runs } from "../db/schema.ts";
-import type { Game } from "../game.ts";
-import { log } from "../log.ts";
-import type { Models } from "../models.ts";
-import { when } from "../protocol.ts";
+import type { Db } from "#/src/db/open.ts";
+import { items, players, runs } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import { log } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
+import { when } from "#/src/protocol.ts";
 import {
   addGold,
   addXp,
@@ -18,9 +18,9 @@ import {
   spendMana,
   take,
   tally,
-} from "./character.ts";
-import { blow, castable, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
-import { busy, busyWith, hold } from "./activity.ts";
+} from "#/src/rpg/character.ts";
+import { blow, castable, type Effect, enchantment, fade, type Fighter } from "#/src/rpg/combat.ts";
+import { busy, busyWith, hold } from "#/src/rpg/activity.ts";
 import {
   type Abilities,
   type Bonus,
@@ -52,9 +52,16 @@ import {
   statName,
   statShort,
   stats,
-} from "./rules.ts";
-import { about, scrollFacts, title } from "./scrolls.ts";
-import { itemText, monsterText, type Named, obstacleText, places, spellText } from "./text.ts";
+} from "#/src/rpg/rules.ts";
+import { about, scrollFacts, title } from "#/src/rpg/scrolls.ts";
+import {
+  itemText,
+  monsterText,
+  type Named,
+  obstacleText,
+  places,
+  spellText,
+} from "#/src/rpg/text.ts";
 
 export type Loot = Gear & Named;
 // A run saved before ability scores has options with no stat.

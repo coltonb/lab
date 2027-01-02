@@ -3,12 +3,12 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { perform } from "../src/commands.ts";
-import { open } from "../src/db/open.ts";
-import type { Game } from "../src/game.ts";
-import { failed } from "../src/log.ts";
-import type { Models } from "../src/models.ts";
-import { type Command, type Control, fill, type Reply } from "../src/protocol.ts";
+import { perform } from "#/src/commands.ts";
+import { open } from "#/src/db/open.ts";
+import type { Game } from "#/src/game.ts";
+import { failed } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
+import { type Command, type Control, fill, type Reply } from "#/src/protocol.ts";
 
 export const help = `Type a command, or the number of a button or menu option:
   /adventure  /rest  /stats  /inventory  /spells  /shop  /sell  /leaderboard  /ping  /help

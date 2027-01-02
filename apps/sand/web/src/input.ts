@@ -1,4 +1,4 @@
-import type { View } from "./view.ts";
+import type { View } from "#/web/src/view.ts";
 
 type Point = { x: number; y: number };
 /** How much to zoom by, taking what is at `from`, in CSS pixels, to `at`. */

@@ -1,10 +1,10 @@
 import { beforeEach, expect, test } from "vitest";
 
-import { open, type Db } from "../src/db/open.ts";
-import { items, learned, runs } from "../src/db/schema.ts";
-import type { Game } from "../src/game.ts";
-import type { Models } from "../src/models.ts";
-import { act, currentRun, drink, type Move, rest, start, turn } from "../src/rpg/adventure.ts";
+import { open, type Db } from "#/src/db/open.ts";
+import { items, learned, runs } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import type { Models } from "#/src/models.ts";
+import { act, currentRun, drink, type Move, rest, start, turn } from "#/src/rpg/adventure.ts";
 import {
   addGold,
   addXp,
@@ -14,13 +14,13 @@ import {
   respec,
   setHealth,
   spend,
-} from "../src/rpg/character.ts";
-import { busyWith } from "../src/rpg/activity.ts";
-import { currentDuel } from "../src/rpg/duel.ts";
-import { duelTurn, startDuel } from "../src/rpg/duel.ts";
-import { cannotDuel } from "../src/rpg/play.ts";
-import { makeWish } from "../src/rpg/wishes.ts";
-import { stub } from "../playtest/stub.ts";
+} from "#/src/rpg/character.ts";
+import { busyWith } from "#/src/rpg/activity.ts";
+import { currentDuel } from "#/src/rpg/duel.ts";
+import { duelTurn, startDuel } from "#/src/rpg/duel.ts";
+import { cannotDuel } from "#/src/rpg/play.ts";
+import { makeWish } from "#/src/rpg/wishes.ts";
+import { stub } from "#/playtest/stub.ts";
 import {
   type Consumable,
   fleeOdds,
@@ -31,7 +31,7 @@ import {
   restEvery,
   rollGear,
   xpFor,
-} from "../src/rpg/rules.ts";
+} from "#/src/rpg/rules.ts";
 
 const ann = { guildId: "g", userId: "ann" };
 const bob = { guildId: "g", userId: "bob" };

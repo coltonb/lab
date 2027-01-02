@@ -1,9 +1,9 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { open, type Db } from "../src/db/open.ts";
-import type { Models } from "../src/models.ts";
-import { character, setHealth } from "../src/rpg/character.ts";
-import { makeWish, wishEvery } from "../src/rpg/wishes.ts";
+import { open, type Db } from "#/src/db/open.ts";
+import type { Models } from "#/src/models.ts";
+import { character, setHealth } from "#/src/rpg/character.ts";
+import { makeWish, wishEvery } from "#/src/rpg/wishes.ts";
 
 const ann = { guildId: "g", userId: "ann" };
 

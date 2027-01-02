@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { clampZoom, fit, mark, MAX_ZOOM } from "../web/src/view.ts";
+import { clampZoom, fit, mark, MAX_ZOOM } from "#/web/src/view.ts";
 
 const screens = [
   [320, 568],

@@ -16,7 +16,7 @@ import {
   spellPower,
   spells,
   strike,
-} from "./rules.ts";
+} from "#/src/rpg/rules.ts";
 
 /** A spell still at work on whoever cast it. */
 export type Effect = { kind: SpellKind; power: number; turns: number };

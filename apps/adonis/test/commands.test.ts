@@ -1,9 +1,9 @@
 import { expect, test, vi } from "vitest";
 import { type Interaction, MessageFlags } from "discord.js";
 
-import { open } from "../src/db/open.ts";
-import { commands, handle } from "../src/discord/adapter.ts";
-import { models } from "../src/models.ts";
+import { open } from "#/src/db/open.ts";
+import { commands, handle } from "#/src/discord/adapter.ts";
+import { models } from "#/src/models.ts";
 
 const game = {
   db: open(":memory:"),

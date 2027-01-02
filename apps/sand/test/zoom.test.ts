@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import { fit, type View } from "../web/src/view.ts";
-import { zoomShift } from "../web/src/zoom.ts";
+import { fit, type View } from "#/web/src/view.ts";
+import { zoomShift } from "#/web/src/zoom.ts";
 
 /** The cell under a point, counted from where the world's view starts. */
 const under = (view: View, camera: number, point: number, axis: "x" | "y") =>

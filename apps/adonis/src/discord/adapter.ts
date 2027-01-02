@@ -13,10 +13,10 @@ import {
   ThreadAutoArchiveDuration,
 } from "discord.js";
 
-import { questionLimit } from "../ask.ts";
-import { perform } from "../commands.ts";
-import type { Game } from "../game.ts";
-import { failed } from "../log.ts";
+import { questionLimit } from "#/src/ask.ts";
+import { perform } from "#/src/commands.ts";
+import type { Game } from "#/src/game.ts";
+import { failed } from "#/src/log.ts";
 import {
   type Button,
   type Command,
@@ -24,9 +24,9 @@ import {
   fill,
   type Reply,
   type Screen,
-} from "../protocol.ts";
-import { wishLimit } from "../rpg/wishes.ts";
-import { decode, encode } from "./ids.ts";
+} from "#/src/protocol.ts";
+import { wishLimit } from "#/src/rpg/wishes.ts";
+import { decode, encode } from "#/src/discord/ids.ts";
 
 const command = (name: string, description: string) =>
   new SlashCommandBuilder().setName(name).setDescription(description);

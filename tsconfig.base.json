@@ -8,6 +8,8 @@
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
+    // Node runs the .ts itself, so it must see which imports are only types.
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true
   }

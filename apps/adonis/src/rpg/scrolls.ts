@@ -1,5 +1,5 @@
 // What someone can make of a scroll, which goes by their Wisdom.
-import { effect, type Gear, scrollWisdom, spellCost } from "./rules.ts";
+import { effect, type Gear, scrollWisdom, spellCost } from "#/src/rpg/rules.ts";
 
 type Item = Gear & { name: string; description: string };
 

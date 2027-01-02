@@ -1,7 +1,7 @@
 // One JSON line for each thing that happens, so that the logs can be queried by
 // field: see docs/runbooks/read-logs.md. Game events are counted too, as metrics
 // outlive the logs.
-import { gameEvents } from "./metrics.ts";
+import { gameEvents } from "#/src/metrics.ts";
 
 /** The fields that say what an event was about, and how it went. */
 const counted: Record<string, [what: string, outcome: string]> = {

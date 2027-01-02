@@ -2,10 +2,10 @@
 // The page's controls, against a fake of what they drive.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { fit, MAX_ZOOM } from "../web/src/view.ts";
-import { message, Sandbox } from "./fake-sand.ts";
-import { $, load, pressed } from "./page.ts";
-import { FakeSocket } from "./socket.ts";
+import { fit, MAX_ZOOM } from "#/web/src/view.ts";
+import { message, Sandbox } from "#/test/fake-sand.ts";
+import { $, load, pressed } from "#/test/page.ts";
+import { FakeSocket } from "#/test/socket.ts";
 
 let now = 0;
 let draw: FrameRequestCallback;
@@ -31,9 +31,9 @@ function finger(type: "down" | "move" | "up", x: number, y: number, pointerId = 
 async function start() {
   vi.resetModules();
   load();
-  await import("../web/src/main.ts");
+  await import("#/web/src/main.ts");
   await vi.waitFor(() => expect(draw).toBeDefined());
-  sand = (await import("./fake-sand.ts")).Sandbox.made;
+  sand = (await import("#/test/fake-sand.ts")).Sandbox.made;
   view = fit(window.innerWidth, window.innerHeight, 1);
   now = performance.now();
 }

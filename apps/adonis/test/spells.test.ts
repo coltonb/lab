@@ -1,12 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 
-import { stub } from "../playtest/stub.ts";
-import { open, type Db } from "../src/db/open.ts";
-import { items } from "../src/db/schema.ts";
-import type { Game } from "../src/game.ts";
-import { busyWith } from "../src/rpg/activity.ts";
-import { describe, type Move, start, turn } from "../src/rpg/adventure.ts";
-import { makeWish } from "../src/rpg/wishes.ts";
+import { stub } from "#/playtest/stub.ts";
+import { open, type Db } from "#/src/db/open.ts";
+import { items } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import { busyWith } from "#/src/rpg/activity.ts";
+import { describe, type Move, start, turn } from "#/src/rpg/adventure.ts";
+import { makeWish } from "#/src/rpg/wishes.ts";
 import {
   addXp,
   character,
@@ -16,7 +16,7 @@ import {
   respec,
   setHealth,
   spend,
-} from "../src/rpg/character.ts";
+} from "#/src/rpg/character.ts";
 import {
   rollGear,
   spellCost,
@@ -25,7 +25,7 @@ import {
   spellPower,
   spells,
   xpFor,
-} from "../src/rpg/rules.ts";
+} from "#/src/rpg/rules.ts";
 
 const ann = { guildId: "g", userId: "ann" };
 

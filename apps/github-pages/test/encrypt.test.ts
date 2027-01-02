@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { encryptSecret } from "../src/encrypt.ts";
+import { encryptSecret } from "#/src/encrypt.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "encrypt-"));
 afterAll(() => rmSync(dir, { recursive: true }));

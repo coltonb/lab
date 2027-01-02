@@ -2,10 +2,10 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { Online, type State } from "../web/src/online.ts";
-import { message, Sandbox } from "./fake-sand.ts";
-import { $, load } from "./page.ts";
-import { FakeSocket } from "./socket.ts";
+import { Online, type State } from "#/web/src/online.ts";
+import { message, Sandbox } from "#/test/fake-sand.ts";
+import { $, load } from "#/test/page.ts";
+import { FakeSocket } from "#/test/socket.ts";
 
 let sand: Sandbox;
 let online: Online;

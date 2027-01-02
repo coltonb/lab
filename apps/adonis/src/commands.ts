@@ -1,8 +1,8 @@
 // Every command, whatever it came through.
-import { ask } from "./ask.ts";
-import type { Game } from "./game.ts";
-import type { Actor, Command, Screen } from "./protocol.ts";
-import { play } from "./rpg/play.ts";
+import { ask } from "#/src/ask.ts";
+import type { Game } from "#/src/game.ts";
+import type { Actor, Command, Screen } from "#/src/protocol.ts";
+import { play } from "#/src/rpg/play.ts";
 
 // Built from apps/github-pages/src/adonis/.
 const wiki = "https://lab-pages.coltonb.net/adonis/";

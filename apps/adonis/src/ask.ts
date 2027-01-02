@@ -1,5 +1,5 @@
-import { failed } from "./log.ts";
-import type { Models } from "./models.ts";
+import { failed } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
 
 // In capitals, as the small model takes after the prompt's tone.
 const system =

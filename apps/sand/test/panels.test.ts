@@ -2,13 +2,13 @@
 // What is drawn over the sandbox: players, the inspector's bubble, and dialogs.
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { setUpDialogs, toast } from "../web/src/overlays.ts";
-import { Inspector } from "../web/src/inspect.ts";
-import { colour, Players } from "../web/src/players.ts";
-import { playerId, saveName, savedName } from "../web/src/profile.ts";
-import { fit } from "../web/src/view.ts";
-import { type Reading, Sandbox } from "./fake-sand.ts";
-import { $, load } from "./page.ts";
+import { setUpDialogs, toast } from "#/web/src/overlays.ts";
+import { Inspector } from "#/web/src/inspect.ts";
+import { colour, Players } from "#/web/src/players.ts";
+import { playerId, saveName, savedName } from "#/web/src/profile.ts";
+import { fit } from "#/web/src/view.ts";
+import { type Reading, Sandbox } from "#/test/fake-sand.ts";
+import { $, load } from "#/test/page.ts";
 
 const view = fit(1024, 768, 1);
 

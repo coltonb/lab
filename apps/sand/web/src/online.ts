@@ -1,8 +1,8 @@
 // The connection to the shared world's server (apps/sand/server).
 import type { Sandbox } from "./sand.js";
 
-import { toast } from "./overlays.ts";
-import { piped } from "./gzip.ts";
+import { toast } from "#/web/src/overlays.ts";
+import { piped } from "#/web/src/gzip.ts";
 
 // Also named in index.html.
 const SERVER = "wss://lab.coltonb.net/sand";

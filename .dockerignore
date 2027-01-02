@@ -3,9 +3,7 @@
 !package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
-!tsconfig.base.json
 !apps/adonis/package.json
-!apps/adonis/tsconfig.json
 !apps/adonis/src
 !apps/adonis/drizzle
 !Cargo.toml

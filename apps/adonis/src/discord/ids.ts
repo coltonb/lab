@@ -1,6 +1,6 @@
 // A control's command, as the custom ID of a Discord component. Messages keep
 // their buttons for good, so don't change what an ID means.
-import type { Command } from "../protocol.ts";
+import type { Command } from "#/src/protocol.ts";
 
 export function encode(command: Command): string {
   switch (command.name) {

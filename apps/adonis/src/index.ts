@@ -1,14 +1,14 @@
 import { writeFileSync } from "node:fs";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
-import { open } from "./db/open.ts";
-import { abandon, commands, handle } from "./discord/adapter.ts";
-import { observe } from "./discord/observe.ts";
-import type { Game } from "./game.ts";
-import { failed, log } from "./log.ts";
-import { gatewayEvents, gatewayPing, serveMetrics } from "./metrics.ts";
-import { models } from "./models.ts";
-import { writeAhead } from "./rpg/ahead.ts";
+import { open } from "#/src/db/open.ts";
+import { abandon, commands, handle } from "#/src/discord/adapter.ts";
+import { observe } from "#/src/discord/observe.ts";
+import type { Game } from "#/src/game.ts";
+import { failed, log } from "#/src/log.ts";
+import { gatewayEvents, gatewayPing, serveMetrics } from "#/src/metrics.ts";
+import { models } from "#/src/models.ts";
+import { writeAhead } from "#/src/rpg/ahead.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {

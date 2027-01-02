@@ -2,10 +2,10 @@
 // This page's own world: made, settled, kept and taken up again.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { OwnWorld } from "../web/src/own.ts";
-import { forgetWorld, loadWorld, saveWorld } from "../web/src/store.ts";
-import { Sandbox } from "./fake-sand.ts";
-import { $, load } from "./page.ts";
+import { OwnWorld } from "#/web/src/own.ts";
+import { forgetWorld, loadWorld, saveWorld } from "#/web/src/store.ts";
+import { Sandbox } from "#/test/fake-sand.ts";
+import { $, load } from "#/test/page.ts";
 
 const world = new TextEncoder().encode("world");
 let sand: Sandbox;

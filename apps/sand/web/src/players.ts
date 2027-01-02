@@ -1,8 +1,8 @@
 // The dots where the other players of the shared world are looking.
 import type { Other } from "./sand.js";
 
-import { disk } from "./cells.ts";
-import { mark, type View } from "./view.ts";
+import { disk } from "#/web/src/cells.ts";
+import { mark, type View } from "#/web/src/view.ts";
 
 // Clear of the menu button and the toolbar.
 const EDGES = { top: 72, right: 20, bottom: 112, left: 20 };

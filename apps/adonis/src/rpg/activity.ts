@@ -1,9 +1,9 @@
 // A character does one thing at a time. Anything that would change them, or start
 // something else, asks this first.
-import type { Db } from "../db/open.ts";
-import { duels, runs } from "../db/schema.ts";
-import { type Member, ofMember } from "./character.ts";
-import { currentDuel, inDuel } from "./duel.ts";
+import type { Db } from "#/src/db/open.ts";
+import { duels, runs } from "#/src/db/schema.ts";
+import { type Member, ofMember } from "#/src/rpg/character.ts";
+import { currentDuel, inDuel } from "#/src/rpg/duel.ts";
 
 export type Activity = "adventuring" | "duelling" | "wishing" | "shopping";
 

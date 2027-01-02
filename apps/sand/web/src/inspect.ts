@@ -3,8 +3,8 @@
 import type { Reading, Sandbox } from "./sand.js";
 
 import { element } from "page";
-import { compact, warmth } from "./readout.ts";
-import { screenAt, type View } from "./view.ts";
+import { compact, warmth } from "#/web/src/readout.ts";
+import { screenAt, type View } from "#/web/src/view.ts";
 
 /** Milliseconds between readings, often enough to watch a vein being mined. */
 const EVERY = 250;

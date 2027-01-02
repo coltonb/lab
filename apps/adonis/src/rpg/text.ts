@@ -1,10 +1,10 @@
 // Everything Adonis writes for the game. The model is small: it takes after the
 // examples, and does better with one job at a time, so each kind of text has its
 // own.
-import type { Message } from "../llm.ts";
-import { failed, log } from "../log.ts";
-import type { Models } from "../models.ts";
-import type { LootKind, Rarity, Risk, Slot, SpellKind, Stat } from "./rules.ts";
+import type { Message } from "#/src/llm.ts";
+import { failed, log } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
+import type { LootKind, Rarity, Risk, Slot, SpellKind, Stat } from "#/src/rpg/rules.ts";
 
 type Style = {
   prompt: string;

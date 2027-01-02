@@ -2,8 +2,8 @@
 import type { Sandbox } from "./sand.js";
 
 import { element } from "page";
-import { toast } from "./overlays.ts";
-import { forgetWorld, loadWorld, saveWorld } from "./store.ts";
+import { toast } from "#/web/src/overlays.ts";
+import { forgetWorld, loadWorld, saveWorld } from "#/web/src/store.ts";
 
 // How often it is saved while open, and how long to spend settling a new one
 // before drawing again.

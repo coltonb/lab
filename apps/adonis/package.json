@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#/*": "./*"
+  },
   "scripts": {
-    "build": "tsc",
-    "check": "tsc --project tsconfig.test.json",
+    "check": "tsc",
     "test": "vitest run",
     "play": "node playtest/play.ts"
   },

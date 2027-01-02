@@ -1,19 +1,19 @@
 // Rust simulates and draws. This keeps time and ties the page to it.
 import init, { clean_name, Sandbox } from "./sand.js";
 
-import { disk, hammer, speckle } from "./cells.ts";
+import { disk, hammer, speckle } from "#/web/src/cells.ts";
 import { element } from "page";
-import { openDialog, setUpDialogs, toast } from "./overlays.ts";
-import { drawIcon } from "./icons.ts";
-import { Fingers, type Pinch } from "./input.ts";
-import { Inspector } from "./inspect.ts";
-import { Online } from "./online.ts";
-import { OwnWorld } from "./own.ts";
-import { Players } from "./players.ts";
-import { playerId, saveName, savedName } from "./profile.ts";
-import { Timing } from "./timing.ts";
-import { clampZoom, fit } from "./view.ts";
-import { zoomShift } from "./zoom.ts";
+import { openDialog, setUpDialogs, toast } from "#/web/src/overlays.ts";
+import { drawIcon } from "#/web/src/icons.ts";
+import { Fingers, type Pinch } from "#/web/src/input.ts";
+import { Inspector } from "#/web/src/inspect.ts";
+import { Online } from "#/web/src/online.ts";
+import { OwnWorld } from "#/web/src/own.ts";
+import { Players } from "#/web/src/players.ts";
+import { playerId, saveName, savedName } from "#/web/src/profile.ts";
+import { Timing } from "#/web/src/timing.ts";
+import { clampZoom, fit } from "#/web/src/view.ts";
+import { zoomShift } from "#/web/src/zoom.ts";
 
 const canvas = element("canvas", HTMLCanvasElement);
 const brush = element("brush", HTMLInputElement);

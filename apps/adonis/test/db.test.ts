@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test } from "vitest";
 
-import { open } from "../src/db/open.ts";
+import { open } from "#/src/db/open.ts";
 
 const app = join(import.meta.dirname, "..");
 const real = join(app, "drizzle");

@@ -1,5 +1,5 @@
 // Stand-ins for the models, which answer at once. Tests use them too.
-import type { Models } from "../src/models.ts";
+import type { Models } from "#/src/models.ts";
 
 export const stub: Models = {
   // Says what it was asked to write, so that each thing reads as itself.

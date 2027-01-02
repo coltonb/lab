@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 
-import { models } from "../src/models.ts";
-import { help, session } from "./session.ts";
-import { stub } from "./stub.ts";
+import { models } from "#/src/models.ts";
+import { help, session } from "#/playtest/session.ts";
+import { stub } from "#/playtest/stub.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

@@ -1,5 +1,5 @@
-import { choose } from "./kev.ts";
-import { complete } from "./llm.ts";
+import { choose } from "#/src/kev.ts";
+import { complete } from "#/src/llm.ts";
 
 export type Models = { complete: ReturnType<typeof complete>; choose: ReturnType<typeof choose> };
 

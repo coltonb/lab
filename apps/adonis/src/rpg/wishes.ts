@@ -1,13 +1,13 @@
 // Wishes. A decision model only picks which one was asked for: what each gives,
 // and how likely, is fixed here.
-import type { Db } from "../db/open.ts";
-import { busy, busyWith, hold } from "./activity.ts";
-import { items, players } from "../db/schema.ts";
-import type { Game } from "../game.ts";
-import { log } from "../log.ts";
-import type { Models } from "../models.ts";
-import { when } from "../protocol.ts";
-import { describe, findLoot } from "./adventure.ts";
+import type { Db } from "#/src/db/open.ts";
+import { busy, busyWith, hold } from "#/src/rpg/activity.ts";
+import { items, players } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import { log } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
+import { when } from "#/src/protocol.ts";
+import { describe, findLoot } from "#/src/rpg/adventure.ts";
 import {
   addGold,
   addXp,
@@ -17,9 +17,9 @@ import {
   ofMember,
   packSize,
   setHealth,
-} from "./character.ts";
-import { consumables, type LootKind, pick, type Slot, slots } from "./rules.ts";
-import { wishText } from "./text.ts";
+} from "#/src/rpg/character.ts";
+import { consumables, type LootKind, pick, type Slot, slots } from "#/src/rpg/rules.ts";
+import { wishText } from "#/src/rpg/text.ts";
 
 export const wishEvery = 60 * 60_000;
 export const wishLimit = 200;

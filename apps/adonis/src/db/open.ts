@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { drizzle } from "drizzle-orm/node-sqlite";
 import { migrate } from "drizzle-orm/node-sqlite/migrator";
 
-// Beside src/ and dist/ alike.
+// Beside src/, here and in the image.
 const migrations = join(import.meta.dirname, "../../drizzle");
 
 export type Db = ReturnType<typeof open>;

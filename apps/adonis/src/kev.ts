@@ -1,5 +1,5 @@
 // A decision model, which picks from options instead of writing.
-import { timed } from "./metrics.ts";
+import { timed } from "#/src/metrics.ts";
 
 type Decision = { answers: { pick: { choice: string; probabilities: Record<string, number> } } };
 

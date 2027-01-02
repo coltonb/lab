@@ -2,12 +2,12 @@
 // fleeing, and the loser's character is gone for good.
 import { and, eq, or } from "drizzle-orm";
 
-import type { Db } from "../db/open.ts";
-import { duels, fightRewards, players } from "../db/schema.ts";
-import type { Game } from "../game.ts";
-import { log } from "../log.ts";
-import { mention, when } from "../protocol.ts";
-import type { View } from "./adventure.ts";
+import type { Db } from "#/src/db/open.ts";
+import { duels, fightRewards, players } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import { log } from "#/src/log.ts";
+import { mention, when } from "#/src/protocol.ts";
+import type { View } from "#/src/rpg/adventure.ts";
 import {
   addXp,
   character,
@@ -17,8 +17,8 @@ import {
   spendMana,
   take,
   tally,
-} from "./character.ts";
-import { blow, castable, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
+} from "#/src/rpg/character.ts";
+import { blow, castable, type Effect, enchantment, fade, type Fighter } from "#/src/rpg/combat.ts";
 import {
   canCast,
   type Consumable,
@@ -26,7 +26,7 @@ import {
   consumables,
   spellCost,
   turnLimit,
-} from "./rules.ts";
+} from "#/src/rpg/rules.ts";
 
 /** What can be done on your turn. */
 export const duelMoves = ["attack", "item", "cast"] as const;

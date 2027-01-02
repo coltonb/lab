@@ -3,12 +3,12 @@
 // and saved, as a deploy restarts the bot.
 import { asc, count, eq } from "drizzle-orm";
 
-import type { Db } from "../db/open.ts";
-import { spares } from "../db/schema.ts";
-import { failed } from "../log.ts";
-import type { Models } from "../models.ts";
-import { findLoot, type Loot, writeMonster, writeObstacle } from "./adventure.ts";
-import { lootKinds, pickKind, type Rng } from "./rules.ts";
+import type { Db } from "#/src/db/open.ts";
+import { spares } from "#/src/db/schema.ts";
+import { failed } from "#/src/log.ts";
+import type { Models } from "#/src/models.ts";
+import { findLoot, type Loot, writeMonster, writeObstacle } from "#/src/rpg/adventure.ts";
+import { lootKinds, pickKind, type Rng } from "#/src/rpg/rules.ts";
 
 type Complete = Models["complete"];
 

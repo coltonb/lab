@@ -1,6 +1,6 @@
 import { element } from "page";
 
-import { encryptSecret } from "./encrypt.ts";
+import { encryptSecret } from "#/src/encrypt.ts";
 
 // Filled in by build.ts from deploy/age.recipient.
 declare const RECIPIENT: string;

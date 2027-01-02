@@ -1,7 +1,7 @@
 // The clients of the model servers. The writer's is covered by /ask.
 import { expect, test, vi } from "vitest";
 
-import { models } from "../src/models.ts";
+import { models } from "#/src/models.ts";
 
 const answering = (choice: string) =>
   vi

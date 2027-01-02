@@ -1,9 +1,9 @@
 // What the game runs on, passed in so that tests and the play test can bring
 // their own.
-import type { Db } from "./db/open.ts";
-import type { Models } from "./models.ts";
-import type { Ahead } from "./rpg/ahead.ts";
-import type { Rng } from "./rpg/rules.ts";
+import type { Db } from "#/src/db/open.ts";
+import type { Models } from "#/src/models.ts";
+import type { Ahead } from "#/src/rpg/ahead.ts";
+import type { Rng } from "#/src/rpg/rules.ts";
 
 export type Game = {
   db: Db;

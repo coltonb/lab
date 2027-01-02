@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
-import { Fingers } from "../web/src/input.ts";
-import { fit } from "../web/src/view.ts";
+import { Fingers } from "#/web/src/input.ts";
+import { fit } from "#/web/src/view.ts";
 
 const view = fit(390, 844, 1);
 

@@ -1,16 +1,16 @@
 // A member's own shop: a few items, stocked anew at most hourly, and the buying
 // back of what is in their pack.
-import { busyWith, hold } from "./activity.ts";
+import { busyWith, hold } from "#/src/rpg/activity.ts";
 import { and, eq } from "drizzle-orm";
 
-import type { Db } from "../db/open.ts";
-import { items, shops } from "../db/schema.ts";
-import type { Game } from "../game.ts";
-import { log } from "../log.ts";
-import { findLoot, type Loot } from "./adventure.ts";
-import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
-import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "./rules.ts";
-import { title } from "./scrolls.ts";
+import type { Db } from "#/src/db/open.ts";
+import { items, shops } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import { log } from "#/src/log.ts";
+import { findLoot, type Loot } from "#/src/rpg/adventure.ts";
+import { addGold, character, type Member, ofMember, packSize } from "#/src/rpg/character.ts";
+import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "#/src/rpg/rules.ts";
+import { title } from "#/src/rpg/scrolls.ts";
 
 export const restockEvery = 60 * 60_000;
 const offerCount = 3;

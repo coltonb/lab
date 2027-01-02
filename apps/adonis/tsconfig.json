@@ -1,11 +1,4 @@
-// What the image is built from. tsconfig.test.json checks the tests too.
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "noEmit": false,
-    "rewriteRelativeImportExtensions": true,
-    "rootDir": "src",
-    "outDir": "dist"
-  },
-  "include": ["src"]
+  "include": ["src", "test", "playtest", "vitest.config.ts", "drizzle.config.ts"]
 }

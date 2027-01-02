@@ -3,23 +3,42 @@
   "rules": {
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
-    "typescript/no-unsafe-type-assertion": "error"
+    "typescript/no-unsafe-type-assertion": "error",
+    // Import by the #/ alias in package.json, so that a path reads the same
+    // from every file. wasm-bindgen writes sand.js next to the bundle, which
+    // imports it by this path.
+    "no-restricted-imports": [
+      "error",
+      { "patterns": [{ "group": ["./**", "../**", "!./sand.js"], "message": "Use #/." }] }
+    ]
   },
   "overrides": [
     {
       // The bot's game is played through more than Discord, so only what is
-      // about Discord may depend on it: see apps/adonis/src/protocol.ts.
+      // about Discord may depend on it: see apps/adonis/src/protocol.ts. An
+      // override replaces a rule's options, so these repeat the alias's.
       "files": ["apps/adonis/src/**", "apps/adonis/playtest/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "paths": ["discord.js"], "patterns": ["**/discord/**"] }
+          {
+            "paths": ["discord.js"],
+            "patterns": [
+              { "group": ["./**", "../**"], "message": "Use #/." },
+              { "group": ["**/discord/**"], "message": "Only Discord's own code may." }
+            ]
+          }
         ]
       }
     },
     {
       "files": ["apps/adonis/src/discord/**", "apps/adonis/src/index.ts"],
-      "rules": { "no-restricted-imports": "off" }
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "group": ["./**", "../**"], "message": "Use #/." }] }
+        ]
+      }
     },
     {
       // Tests stand fakes in for what a browser or Discord would give.

@@ -1,5 +1,5 @@
 // A llama.cpp server.
-import { timed } from "./metrics.ts";
+import { timed } from "#/src/metrics.ts";
 
 export type Message = { role: "system" | "user" | "assistant"; content: string };
 type Options = {

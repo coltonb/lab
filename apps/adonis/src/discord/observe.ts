@@ -2,8 +2,8 @@
 // here didn't reach the bot.
 import type { Interaction } from "discord.js";
 
-import { failed, log } from "../log.ts";
-import { interactionAge, interactions, interactionSeconds } from "../metrics.ts";
+import { failed, log } from "#/src/log.ts";
+import { interactionAge, interactions, interactionSeconds } from "#/src/metrics.ts";
 
 /** What was used, without the IDs in a button's or menu's. */
 function nameOf(interaction: Interaction): string {

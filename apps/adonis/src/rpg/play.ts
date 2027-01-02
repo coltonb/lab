@@ -1,7 +1,7 @@
 // The game's commands, and what each shows.
-import type { Db } from "../db/open.ts";
-import type { Game } from "../game.ts";
-import { failed } from "../log.ts";
+import type { Db } from "#/src/db/open.ts";
+import type { Game } from "#/src/game.ts";
+import { failed } from "#/src/log.ts";
 import {
   type Actor,
   type Command,
@@ -11,8 +11,8 @@ import {
   type Reply,
   type Screen,
   when,
-} from "../protocol.ts";
-import { busy, busyWith, keepLink } from "./activity.ts";
+} from "#/src/protocol.ts";
+import { busy, busyWith, keepLink } from "#/src/rpg/activity.ts";
 import {
   act,
   actions,
@@ -28,7 +28,7 @@ import {
   turn,
   type View,
   view,
-} from "./adventure.ts";
+} from "#/src/rpg/adventure.ts";
 import {
   character,
   drop,
@@ -40,8 +40,8 @@ import {
   packSize,
   respec,
   spend,
-} from "./character.ts";
-import { duelMoves, duelTurn, startDuel } from "./duel.ts";
+} from "#/src/rpg/character.ts";
+import { duelMoves, duelTurn, startDuel } from "#/src/rpg/duel.ts";
 import {
   type Consumable,
   consumableNames,
@@ -58,7 +58,7 @@ import {
   stats,
   sellPercent,
   xpFor,
-} from "./rules.ts";
+} from "#/src/rpg/rules.ts";
 import {
   buy,
   currentStock,
@@ -68,9 +68,9 @@ import {
   type Stock,
   stockUp,
   type Trade,
-} from "./shop.ts";
-import { about, scrollFacts, title } from "./scrolls.ts";
-import { cannotWish, makeWish } from "./wishes.ts";
+} from "#/src/rpg/shop.ts";
+import { about, scrollFacts, title } from "#/src/rpg/scrolls.ts";
+import { cannotWish, makeWish } from "#/src/rpg/wishes.ts";
 
 const broken = "My brain isn't working right now. Try again later.";
 /** How long a challenge to a duel stands. */

@@ -1,16 +1,16 @@
 import { beforeEach, expect, test } from "vitest";
 
-import { stub } from "../playtest/stub.ts";
-import { type Db, open } from "../src/db/open.ts";
-import { perform } from "../src/commands.ts";
-import { items } from "../src/db/schema.ts";
-import type { Game } from "../src/game.ts";
-import type { Reply } from "../src/protocol.ts";
-import { start } from "../src/rpg/adventure.ts";
-import { addGold, addXp, character, equip, packSize } from "../src/rpg/character.ts";
-import { busy } from "../src/rpg/activity.ts";
-import { sellPercent, sellPrice, worth, xpFor } from "../src/rpg/rules.ts";
-import { buy, restockEvery, sell, stockUp } from "../src/rpg/shop.ts";
+import { stub } from "#/playtest/stub.ts";
+import { type Db, open } from "#/src/db/open.ts";
+import { perform } from "#/src/commands.ts";
+import { items } from "#/src/db/schema.ts";
+import type { Game } from "#/src/game.ts";
+import type { Reply } from "#/src/protocol.ts";
+import { start } from "#/src/rpg/adventure.ts";
+import { addGold, addXp, character, equip, packSize } from "#/src/rpg/character.ts";
+import { busy } from "#/src/rpg/activity.ts";
+import { sellPercent, sellPrice, worth, xpFor } from "#/src/rpg/rules.ts";
+import { buy, restockEvery, sell, stockUp } from "#/src/rpg/shop.ts";
 
 const ann = { guildId: "g", userId: "ann" };
 let db: Db;

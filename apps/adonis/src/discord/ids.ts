@@ -20,6 +20,9 @@ export function encode(command: Command): string {
     case "equip":
     case "drop":
       return `inventory:${command.name}`;
+    case "learn":
+    case "forget":
+      return `spells:${command.name}`;
     case "drink":
       return `inventory:drink:${command.item}`;
     case "buy":
@@ -54,6 +57,9 @@ export function decode(customId: string, value?: string): Command | undefined {
   if (kind === "stats") {
     if (action === "spend") return { name: "spend", player: subject, ...picked };
     if (action === "reset") return { name: "reset", player: subject };
+  }
+  if (kind === "spells" && (action === "learn" || action === "forget")) {
+    return { name: action, ...picked };
   }
   if (kind === "inventory") {
     if (action === "equip" || action === "drop") return { name: action, ...picked };

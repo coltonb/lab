@@ -4,7 +4,16 @@
 
 export type Command =
   | {
-      name: "ping" | "help" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell";
+      name:
+        | "ping"
+        | "help"
+        | "stats"
+        | "leaderboard"
+        | "inventory"
+        | "adventure"
+        | "shop"
+        | "sell"
+        | "spells";
     }
   /** From /rest, or a button, which names whose it is. */
   | { name: "rest"; player?: string }
@@ -20,6 +29,7 @@ export type Command =
   | { name: "embark"; player: string; rest: boolean }
   | { name: "equip" | "drop"; value?: string }
   | { name: "drink"; item: string }
+  | { name: "learn" | "forget"; value?: string }
   /** The offer to buy, and when its stock was made. */
   | { name: "buy"; player: string; stock: number; offer: number }
   | { name: "sold"; player: string; value?: string };
@@ -36,7 +46,10 @@ export type Button = {
 export type Menu = {
   placeholder: string;
   /** One that takes the value picked. */
-  command: Extract<Command, { name: "step" | "spend" | "equip" | "drop" | "sold" }>;
+  command: Extract<
+    Command,
+    { name: "step" | "spend" | "equip" | "drop" | "sold" | "learn" | "forget" }
+  >;
   options: { label: string; description?: string; value: string }[];
 };
 export type Control = Button | Menu;

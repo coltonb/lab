@@ -8,7 +8,7 @@ import { spares } from "../db/schema.ts";
 import { failed } from "../log.ts";
 import type { Models } from "../models.ts";
 import { findLoot, type Loot, writeMonster, writeObstacle } from "./adventure.ts";
-import { pick, type Rng, slots } from "./rules.ts";
+import { lootKinds, pickKind, type Rng } from "./rules.ts";
 
 type Complete = Models["complete"];
 
@@ -120,8 +120,8 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
       (item) => ({ loot: item }),
       // A slot not held yet, as a shop offers a different one in each.
       (writer, held) => {
-        const free = slots.filter((slot) => held.every((item) => item.slot !== slot));
-        return findLoot(writer, rng, challenge, pick(rng, free));
+        const free = lootKinds.filter((slot) => held.every((item) => item.slot !== slot));
+        return findLoot(writer, rng, challenge, pickKind(rng, free));
       },
     );
   // Kept, as each remembers what is being written for it.

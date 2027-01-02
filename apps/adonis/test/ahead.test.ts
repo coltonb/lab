@@ -46,6 +46,9 @@ test("a few of each are written ahead, and kept over a restart", async () => {
   }
   expect(ahead.monster()).toBeUndefined();
   expect(ahead.loot("rare", 7)).toBeUndefined();
+  for (const moment of ["visit", "sale"] as const) {
+    expect(ahead.banter(moment)).toEqual(expect.any(String));
+  }
   expect(asked).toHaveLength(0);
 });
 

@@ -149,6 +149,8 @@ export const shops = sqliteTable(
     // buy nothing.
     stockedAt: integer().notNull(),
     offers: text({ mode: "json" }).$type<Offer[]>().notNull(),
+    // What Adonis last said there.
+    banter: text(),
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.userId] }),

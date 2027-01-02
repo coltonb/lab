@@ -9,13 +9,14 @@ import { failed } from "../log.ts";
 import type { Models } from "../models.ts";
 import { findLoot, type Loot, writeMonster, writeObstacle } from "./adventure.ts";
 import { type LootKind, lootKinds, pickKind, type Rarity, rarityNames, type Rng } from "./rules.ts";
+import { banterText, type Moment } from "./text.ts";
 
 type Complete = Models["complete"];
 
 export type Monster = Awaited<ReturnType<typeof writeMonster>>;
 export type Obstacle = Awaited<ReturnType<typeof writeObstacle>>;
 /** A row of the pool, which holds one of these. */
-export type Written = { monster?: Monster; obstacle?: Obstacle; loot?: Loot };
+export type Written = { monster?: Monster; obstacle?: Obstacle; loot?: Loot; banter?: string };
 
 export const perShelf = 3;
 type Spare<K extends keyof Written> = NonNullable<Written[K]>;
@@ -117,6 +118,8 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
     return findLoot(writer, rng, 1, pickKind(rng, free), rarity);
   });
 
+  const banter = shelf("banter", (writer, _, moment: Moment) => banterText(writer, moment));
+
   let obstacleFaced = false;
 
   /** Writes one of whatever there is least of. */
@@ -125,7 +128,9 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
     const stocks = rarityNames.map((rarity) => loot(rarity));
     const encounters = [monsters, obstacles];
     // A choice at an obstacle can win loot, so that goes before what follows.
-    const order = obstacleFaced ? [...stocks, ...encounters] : [...encounters, ...stocks];
+    const play = obstacleFaced ? [...stocks, ...encounters] : [...encounters, ...stocks];
+    // Banter last, as a stock line does without it.
+    const order = [...play, banter("visit"), banter("sale")];
     order
       .map((stock) => ({ stock, size: stock.size() }))
       .filter(({ size }) => size < perShelf)
@@ -160,6 +165,8 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
       loot(rarity)
         .take()
         ?.then((item) => ({ ...item, level })),
+    /** For what a shop says, if that is written. */
+    banter: (moment: Moment) => banter(moment).takeWritten(() => true),
     /** For a shop, which waits on none: one already written, for an unused slot. */
     ware(rarity: Rarity, level: number, unused: readonly LootKind[]): Loot | undefined {
       const item = loot(rarity).takeWritten(({ slot }) => unused.includes(slot));

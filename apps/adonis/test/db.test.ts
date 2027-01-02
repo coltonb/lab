@@ -73,7 +73,9 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
   db.$client.exec(readFileSync(join(import.meta.dirname, "fixtures/seed.sql"), "utf8"));
   // Newer than the first migration, which the seed is written for.
   db.$client.exec("INSERT INTO consumables VALUES ('g', 'u', 'potion', 1)");
-  db.$client.exec("INSERT INTO shops VALUES ('g', 'u', 1, '[]')");
+  db.$client.exec(
+    "INSERT INTO shops (guildId, userId, stockedAt, offers) VALUES ('g', 'u', 1, '[]')",
+  );
   db.$client.exec(
     "INSERT INTO learned_spells VALUES (1, 'g', 'u', 'common', 'ZAP', 'A ZAP!', '{}')",
   );

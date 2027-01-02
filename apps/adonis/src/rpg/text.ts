@@ -198,6 +198,66 @@ const outburst: Style = {
   temperature: 1,
 };
 
+// What Adonis says in the shop, in the same temper.
+export type Moment = "visit" | "sale";
+
+const shopkeeper = (scene: string, examples: Style["examples"]): Style => ({
+  prompt:
+    "You are Adonis, a hot-headed shopkeeper in a Discord RPG. You are loud, petty and funny. " +
+    `${scene} Never insult the customer or end by calling them anything.`,
+  examples,
+  tokens: 40,
+  length: 180,
+  temperature: 1,
+});
+
+// Each is asked about a place, or it says the same thing every time. Nothing of
+// what is bought, as the line is written before anyone buys.
+const banter: Record<Moment, { style: Style; ask: string; stock: [string, ...string[]] }> = {
+  visit: {
+    style: shopkeeper(
+      "A customer walks in. Rant in one short sentence about the trouble you had at the place.",
+      [
+        [
+          "COMPLAIN ABOUT A SWAMP.",
+          "I WADED THROUGH A SWAMP FOR THIS STOCK, SO DON'T YOU DARE HAGGLE!",
+        ],
+        ["COMPLAIN ABOUT A BAKERY.", "THAT BAKERY STILL SAYS I OWE THEM FOR ONE BUN! ONE!"],
+        ["COMPLAIN ABOUT A LIBRARY.", "SHUSHED! ME! IN A LIBRARY! I WASN'T EVEN SHOUTING!"],
+      ],
+    ),
+    ask: "COMPLAIN ABOUT",
+    stock: [
+      "WHAT?! YOU'VE NEVER SEEN A SHOP BEFORE?!",
+      "LOOK ALL YOU LIKE! LOOKING IS THE ONLY FREE THING IN HERE!",
+      "OH, A CUSTOMER! AND I'D ONLY JUST SAT DOWN!",
+    ],
+  },
+  sale: {
+    style: shopkeeper(
+      "A customer buys something you got at the place. " +
+        "Grumble in one short sentence about parting with it.",
+      [
+        [
+          "SELL SOMETHING FROM A SWAMP.",
+          "TAKE IT! I'M STILL PICKING LEECHES OUT OF MY SOCKS FOR THAT!",
+        ],
+        ["SELL SOMETHING FROM A CASTLE.", "FINE! BUT IF A KING COMES ASKING, YOU NEVER SAW ME!"],
+        [
+          "SELL SOMETHING FROM A CIRCUS.",
+          "SOLD! THE CLOWNS WANT IT BACK, AND THAT'S YOUR PROBLEM NOW!",
+        ],
+      ],
+    ),
+    ask: "SELL SOMETHING FROM",
+    stock: [
+      "SOLD! NO REFUNDS! NO RETURNS! NO CRYING!",
+      "HMPH! I WAS GETTING ATTACHED TO THAT ONE!",
+      "GOLD FIRST, THEN YOU MAY TOUCH IT!",
+    ],
+  },
+};
+
 // A fairy tale, as it refuses much that sounds like harm or wishing.
 const narration: Style = {
   prompt:
@@ -383,6 +443,14 @@ export async function obstacleText(
   // Named by the game, as the description often leaves out what it is.
   return { scene: `${sentence(obstacle)}. ${scene}`, careful, daring, reckless };
 }
+
+export const banterText = (complete: Complete, moment: Moment): Promise<string> => {
+  const { style, ask } = banter[moment];
+  return write(complete, style, `${ask} ${any(places).toUpperCase()}.`);
+};
+
+/** For when none is written yet, as the shop doesn't wait to speak. */
+export const stockBanter = (moment: Moment): string => any(banter[moment].stock);
 
 /** Flavour only, so a stock line does when the model can't. */
 async function flavour(

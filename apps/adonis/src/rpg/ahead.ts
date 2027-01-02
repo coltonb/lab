@@ -8,7 +8,7 @@ import { spares } from "../db/schema.ts";
 import { failed } from "../log.ts";
 import type { Models } from "../models.ts";
 import { findLoot, type Loot, writeMonster, writeObstacle } from "./adventure.ts";
-import { lootKinds, pickKind, type Rng } from "./rules.ts";
+import { type LootKind, lootKinds, pickKind, type Rarity, rarityNames, type Rng } from "./rules.ts";
 
 type Complete = Models["complete"];
 
@@ -18,8 +18,7 @@ export type Obstacle = Awaited<ReturnType<typeof writeObstacle>>;
 export type Written = { monster?: Monster; obstacle?: Obstacle; loot?: Loot };
 
 export const perShelf = 3;
-// Levels whose loot is kept up: those last played at.
-const levelsKept = 3;
+type Spare<K extends keyof Written> = NonNullable<Written[K]>;
 
 export type Ahead = ReturnType<typeof writeAhead>;
 
@@ -31,121 +30,102 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
   // After a failure, until a player does something, so as not to hammer it.
   let paused = false;
 
-  /** The spares of one kind of thing. */
-  function shelf<T>(
-    key: string,
-    read: (row: Written) => T | undefined,
-    wrap: (value: T) => Written,
-    make: (complete: Complete, held: T[]) => Promise<T>,
+  /**
+   * The spares of one kind of thing. Its writer is given what it depends on and
+   * the key is made of just that, so that a spare serves whoever wants the same.
+   */
+  function shelf<K extends keyof Written, D extends string[]>(
+    kind: K,
+    make: (complete: Complete, held: Spare<K>[], ...needs: D) => Promise<Spare<K>>,
   ) {
-    let job: { abort: AbortController; taken: boolean; done: Promise<T> } | undefined;
-    const rows = () =>
-      db.select().from(spares).where(eq(spares.key, key)).orderBy(asc(spares.id)).all();
-    const values = () => rows().flatMap(({ value }) => read(value) ?? []);
-    const remove = (id: number) => void db.delete(spares).where(eq(spares.id, id)).run();
+    // Kept, as each remembers what is being written for it.
+    const shelves = new Map<string, ReturnType<typeof open>>();
+    function open(key: string, needs: D) {
+      let job: { abort: AbortController; taken: boolean; done: Promise<Spare<K>> } | undefined;
+      const rows = () =>
+        db.select().from(spares).where(eq(spares.key, key)).orderBy(asc(spares.id)).all();
+      const values = () => rows().flatMap(({ value }) => value[kind] ?? []);
+      const remove = (id: number) => void db.delete(spares).where(eq(spares.id, id)).run();
 
-    return {
-      size: () =>
-        db.select({ held: count() }).from(spares).where(eq(spares.key, key)).get()?.held ?? 0,
-      write(): void {
-        const abort = new AbortController();
-        const writer: Complete = (messages, options) =>
-          models.complete(messages, { ...options, signal: abort.signal });
-        const mine = { abort, taken: false, done: make(writer, values()) };
-        job = mine;
-        writing = mine;
-        const settle = async () => {
-          try {
-            const value = await mine.done;
-            if (!mine.taken)
-              db.insert(spares)
-                .values({ key, value: wrap(value) })
-                .run();
-          } catch (error) {
-            // Cut off, it is written later.
-            if (!abort.signal.aborted) {
-              paused = true;
-              failed("ahead", error);
+      return {
+        size: () =>
+          db.select({ held: count() }).from(spares).where(eq(spares.key, key)).get()?.held ?? 0,
+        write(): void {
+          const abort = new AbortController();
+          const writer: Complete = (messages, options) =>
+            models.complete(messages, { ...options, signal: abort.signal });
+          const mine = { abort, taken: false, done: make(writer, values(), ...needs) };
+          job = mine;
+          writing = mine;
+          const settle = async () => {
+            try {
+              const value = await mine.done;
+              if (!mine.taken)
+                db.insert(spares)
+                  .values({ key, value: { [kind]: value } })
+                  .run();
+            } catch (error) {
+              // Cut off, it is written later.
+              if (!abort.signal.aborted) {
+                paused = true;
+                failed("ahead", error);
+              }
             }
+            if (job === mine) job = undefined;
+            if (writing === mine) writing = undefined;
+            soon();
+          };
+          void settle();
+        },
+        /** The oldest, or the writing of one if that is under way. */
+        take(): Promise<Spare<K>> | undefined {
+          for (const row of rows()) {
+            remove(row.id);
+            const value = row.value[kind];
+            if (value !== undefined) return Promise.resolve(value);
           }
-          if (job === mine) job = undefined;
-          if (writing === mine) writing = undefined;
-          soon();
-        };
-        void settle();
-      },
-      /** The oldest, or the writing of one if that is under way. */
-      take(): Promise<T> | undefined {
-        for (const row of rows()) {
-          remove(row.id);
-          const value = read(row.value);
-          if (value !== undefined) return Promise.resolve(value);
-        }
-        if (!job || job.taken || job.abort.signal.aborted) return undefined;
-        job.taken = true;
-        return job.done;
-      },
-      /** Takes up to so many of those already written that can go together. */
-      takeSome(most: number, clash: (a: T, b: T) => boolean): T[] {
-        const taken: T[] = [];
-        for (const row of rows()) {
-          const value = read(row.value);
-          if (value === undefined || taken.length >= most) continue;
-          if (taken.some((other) => clash(other, value))) continue;
-          remove(row.id);
-          taken.push(value);
-        }
-        return taken;
-      },
+          if (!job || job.taken || job.abort.signal.aborted) return undefined;
+          job.taken = true;
+          return job.done;
+        },
+        /** The oldest of those already written that fits. */
+        takeWritten(fits: (value: Spare<K>) => boolean): Spare<K> | undefined {
+          for (const row of rows()) {
+            const value = row.value[kind];
+            if (value === undefined || !fits(value)) continue;
+            remove(row.id);
+            return value;
+          }
+          return undefined;
+        },
+      };
+    }
+    return (...needs: D) => {
+      const key = [kind, ...needs].join(":");
+      const known = shelves.get(key) ?? open(key, needs);
+      shelves.set(key, known);
+      return known;
     };
   }
 
-  const monsters = shelf(
-    "monster",
-    (row) => row.monster,
-    (monster) => ({ monster }),
-    (writer) => writeMonster(writer, rng),
-  );
-  const obstacles = shelf(
-    "obstacle",
-    (row) => row.obstacle,
-    (obstacle) => ({ obstacle }),
-    (writer) => writeObstacle(writer, rng),
-  );
-  // By challenge, which its rarity and strength go by.
-  const loot = (challenge: number) =>
-    shelf<Loot>(
-      `loot:${challenge}`,
-      (row) => row.loot,
-      (item) => ({ loot: item }),
-      // A slot not held yet, as a shop offers a different one in each.
-      (writer, held) => {
-        const free = lootKinds.filter((slot) => held.every((item) => item.slot !== slot));
-        return findLoot(writer, rng, challenge, pickKind(rng, free));
-      },
-    );
-  // Kept, as each remembers what is being written for it.
-  const gear = new Map<number, ReturnType<typeof loot>>();
-  const gearFor = (challenge: number) => {
-    const known = gear.get(challenge) ?? loot(challenge);
-    gear.set(challenge, known);
-    return known;
-  };
+  const monsters = shelf("monster", (writer) => writeMonster(writer, rng))();
+  const obstacles = shelf("obstacle", (writer) => writeObstacle(writer, rng))();
+  // The level is no need of the writing, and is set when one is taken.
+  const loot = shelf("loot", (writer, held, rarity: Rarity) => {
+    // A slot not held yet, as a shop offers a different one in each.
+    const free = lootKinds.filter((slot) => held.every((item) => item.slot !== slot));
+    return findLoot(writer, rng, 1, pickKind(rng, free), rarity);
+  });
 
-  // The latest first.
-  let wanted: number[] = [];
   let obstacleFaced = false;
 
   /** Writes one of whatever there is least of. */
   function next(): void {
     if (waiting || writing || paused) return;
-    const [latest, ...others] = wanted.map(gearFor);
-    const first = latest ? [latest] : [];
+    const stocks = rarityNames.map((rarity) => loot(rarity));
     const encounters = [monsters, obstacles];
     // A choice at an obstacle can win loot, so that goes before what follows.
-    const order = obstacleFaced
-      ? [...first, ...encounters, ...others]
-      : [...encounters, ...first, ...others];
+    const order = obstacleFaced ? [...stocks, ...encounters] : [...encounters, ...stocks];
     order
       .map((stock) => ({ stock, size: stock.size() }))
       .filter(({ size }) => size < perShelf)
@@ -176,19 +156,17 @@ export function writeAhead(models: Models, rng: Rng, db: Db) {
     models: { ...models, complete },
     monster: () => monsters.take(),
     obstacle: () => obstacles.take(),
-    loot: (challenge: number) => gearFor(challenge).take(),
-    /** For a shop: what is written for its level, no two for the same slot. */
-    wares: (level: number, most: number) =>
-      gearFor(level).takeSome(most, (a, b) => a.slot === b.slot),
-    /**
-     * Writes until the pool is full. A challenge says which loot is likely to be
-     * wanted next.
-     */
-    refill(challenge?: number, atObstacle = false): void {
-      if (challenge !== undefined) {
-        wanted = [challenge, ...wanted.filter((known) => known !== challenge)];
-        wanted = wanted.slice(0, levelsKept);
-      }
+    loot: (rarity: Rarity, level: number) =>
+      loot(rarity)
+        .take()
+        ?.then((item) => ({ ...item, level })),
+    /** For a shop, which waits on none: one already written, for an unused slot. */
+    ware(rarity: Rarity, level: number, unused: readonly LootKind[]): Loot | undefined {
+      const item = loot(rarity).takeWritten(({ slot }) => unused.includes(slot));
+      return item && { ...item, level };
+    },
+    /** Writes until the pool is full. */
+    refill(atObstacle = false): void {
       obstacleFaced = atObstacle;
       paused = false;
       soon();

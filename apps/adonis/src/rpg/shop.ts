@@ -9,7 +9,7 @@ import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import { findLoot, type Loot } from "./adventure.ts";
 import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
-import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "./rules.ts";
+import { type LootKind, lootKinds, pickKind, rollRarity, sellPrice, worth } from "./rules.ts";
 import { title } from "./scrolls.ts";
 
 export const restockEvery = 60 * 60_000;
@@ -37,17 +37,19 @@ export async function stockUp(
     const began = now();
     const { level } = character(db, member);
     const offer = (item: Loot): Offer => ({ item, price: worth(item.rarity, level), sold: false });
-    const ready = ahead?.wares(level, offerCount) ?? [];
-    const offers = ready.map(offer);
+    const offers: Offer[] = [];
     // A different slot for each, so that there is something to choose.
-    const unused: LootKind[] = lootKinds.filter((slot) =>
-      ready.every((item) => item.slot !== slot),
-    );
+    const unused: LootKind[] = [...lootKinds];
+    let ready = 0;
     // One at a time, as the model takes one request at a time.
     while (offers.length < offerCount) {
-      const slot = pickKind(rng, unused);
-      unused.splice(unused.indexOf(slot), 1);
-      offers.push(offer(await findLoot(models.complete, rng, level, slot)));
+      const rarity = rollRarity(rng, level);
+      const spare = ahead?.ware(rarity, level, unused);
+      if (spare) ready++;
+      const item =
+        spare ?? (await findLoot(models.complete, rng, level, pickKind(rng, unused), rarity));
+      unused.splice(unused.indexOf(item.slot), 1);
+      offers.push(offer(item));
     }
     // From now, so that the hour isn't shortened by the writing.
     const stock = { ...member, stockedAt: now(), offers };
@@ -56,8 +58,8 @@ export async function stockUp(
       .onConflictDoUpdate({ target: [shops.guildId, shops.userId], set: stock })
       .run();
     const rarities = offers.map(({ item }) => item.rarity).join(" ");
-    log("stock", { ...member, level, rarities, ready: ready.length, ms: now() - began });
-    ahead?.refill(level);
+    log("stock", { ...member, level, rarities, ready, ms: now() - began });
+    ahead?.refill();
     return stock;
   });
 }

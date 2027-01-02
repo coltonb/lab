@@ -17,6 +17,7 @@
     "esbuild": "catalog:",
     "markdown-it": "15.3.0",
     "markdown-it-anchor": "10.1.1",
+    "modern-normalize": "3.0.1",
     "typescript": "catalog:",
     "ui-test": "workspace:*",
     "vitest": "catalog:"

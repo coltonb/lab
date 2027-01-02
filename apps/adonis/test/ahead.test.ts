@@ -35,22 +35,23 @@ afterEach(() => {
 
 test("a few of each are written ahead, and kept over a restart", async () => {
   const first = slow();
-  first.ahead.refill(1);
+  first.ahead.refill();
   await first.answerAll();
   const { ahead, asked } = slow(first.db);
   for (let i = 0; i < perShelf; i++) {
     await expect(ahead.monster()).resolves.toMatchObject({ kind: expect.any(String) });
     await expect(ahead.obstacle()).resolves.toMatchObject({ text: expect.any(Object) });
-    await expect(ahead.loot(1)).resolves.toMatchObject({ name: expect.any(String) });
+    // Written for no level in particular, and given that of whoever draws it.
+    await expect(ahead.loot("rare", 7)).resolves.toMatchObject({ rarity: "rare", level: 7 });
   }
   expect(ahead.monster()).toBeUndefined();
-  expect(ahead.loot(2)).toBeUndefined();
+  expect(ahead.loot("rare", 7)).toBeUndefined();
   expect(asked).toHaveLength(0);
 });
 
 test("a shop is stocked from what is written, a slot each", async () => {
   const { db, ahead, asked, answerAll } = slow();
-  ahead.refill(1);
+  ahead.refill();
   await answerAll();
   const calls = asked.length;
   const game = { db, now: () => 1, rng: Math.random, models: ahead.models, ahead };

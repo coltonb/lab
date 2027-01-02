@@ -42,6 +42,7 @@ import {
   oddsFor,
   pick,
   potionChance,
+  type Rarity,
   rarityNames,
   restEvery,
   type Risk,
@@ -51,6 +52,7 @@ import {
   roll,
   rollEnemy,
   rollGear,
+  rollRarity,
   type Stat,
   statName,
   statShort,
@@ -225,8 +227,9 @@ export async function findLoot(
   rng: Rng,
   challenge: number,
   slot?: LootKind,
+  rolled?: Rarity,
 ): Promise<Loot> {
-  const gear = rollGear(rng, challenge, slot);
+  const gear = rollGear(rng, challenge, slot, rolled);
   const { rarity, spell } = gear;
   const written = spell
     ? await spellText(complete, spell.kind, rarity)
@@ -249,8 +252,17 @@ export async function writeObstacle(complete: Models["complete"], rng: Rng) {
   return { tied, text: await obstacleText(complete, pick(rng, places), tied) };
 }
 
+/** Loot for a challenge: a spare of the rarity it rolls, or one written now. */
+function gainLoot({ rng, models, ahead }: Game, challenge: number): Promise<Loot> {
+  const rarity = rollRarity(rng, challenge);
+  return (
+    ahead?.loot(rarity, challenge) ?? findLoot(models.complete, rng, challenge, undefined, rarity)
+  );
+}
+
 /** Writes the next encounter and, if it needs no choice, plays it out. */
-async function encounter({ db, now, rng, models, ahead }: Game, member: Member, run: Run) {
+async function encounter(game: Game, member: Member, run: Run) {
+  const { db, now, rng, models, ahead } = game;
   const challenge = character(db, member).level + run.depth;
   // Never loot first, which would be free to whoever stops straight away.
   const kind = pick(
@@ -269,7 +281,7 @@ async function encounter({ db, now, rng, models, ahead }: Game, member: Member, 
   const met = (more: Record<string, unknown> = {}) =>
     log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
-    const loot = await (ahead?.loot(challenge) ?? findLoot(models.complete, rng, challenge));
+    const loot = await gainLoot(game, challenge);
     met({ rarity: loot.rarity });
     Object.assign(next, {
       story: found(loot, character(db, member)),
@@ -523,9 +535,7 @@ function save(db: Db, member: Member, run: Run, now: number): View {
 /** Gets on with writing what the member's run may want next. */
 function prepare({ db, ahead }: Game, member: Member) {
   if (!ahead) return;
-  const run = currentRun(db, member);
-  const challenge = character(db, member).level + (run?.depth ?? 0);
-  ahead.refill(challenge, Boolean(run?.encounter));
+  ahead.refill(Boolean(currentRun(db, member)?.encounter));
 }
 
 /** Starts a run, or shows the one under way. Undefined if a step is being written. */
@@ -584,12 +594,8 @@ export async function act(game: Game, member: Member, step: number, action: Butt
   return shown;
 }
 
-async function attempt(
-  { db, now, rng, models, ahead }: Game,
-  member: Member,
-  run: Run,
-  option: Option,
-): Promise<View> {
+async function attempt(game: Game, member: Member, run: Run, option: Option): Promise<View> {
+  const { db, now, rng } = game;
   const { risk } = option;
   const { xp, gold, loot, damage } = risks[risk];
   const odds = oddsOf(option, character(db, member).abilities);
@@ -612,10 +618,7 @@ async function attempt(
     setHealth(db, member, left);
     return save(db, member, { ...next, story }, now());
   }
-  const item =
-    rng() < loot
-      ? await (ahead?.loot(challenge) ?? findLoot(models.complete, rng, challenge))
-      : undefined;
+  const item = rng() < loot ? await gainLoot(game, challenge) : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
   chose({ ...won, rarity: item?.rarity });
   const story = [

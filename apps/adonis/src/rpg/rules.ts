@@ -339,7 +339,7 @@ export type Gear = Bonus &
   Boost & { slot: LootKind; rarity: Rarity; level?: number; spell?: Spell | null };
 
 /** A higher challenge rating makes the rarer tiers likelier. */
-function rollRarity(rng: Rng, challenge: number): Rarity {
+export function rollRarity(rng: Rng, challenge: number): Rarity {
   const boost = 1 + 0.1 * (Math.min(challenge, 30) - 1);
   const weights = rarityNames.map(
     (rarity, tier) => [rarity, rarities[rarity].weight * boost ** tier] as const,
@@ -358,8 +358,12 @@ export function rollSpell(rng: Rng, rarity: Rarity): Spell {
   return { kind, power: roll(rng, low, high) };
 }
 
-export function rollGear(rng: Rng, challenge: number, slot: LootKind = pickKind(rng)): Gear {
-  const rarity = rollRarity(rng, challenge);
+export function rollGear(
+  rng: Rng,
+  challenge: number,
+  slot: LootKind = pickKind(rng),
+  rarity: Rarity = rollRarity(rng, challenge),
+): Gear {
   if (slot === "scroll") {
     const spell = rollSpell(rng, rarity);
     return { slot, rarity, attack: 0, defence: 0, statBonus: 0, level: challenge, spell };

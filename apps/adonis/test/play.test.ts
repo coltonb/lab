@@ -1,14 +1,22 @@
 // The game as Discord sees it.
 import { type Interaction, MessageFlags } from "discord.js";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
-import { handle } from "../src/commands.ts";
+import { stub } from "../playtest/stub.ts";
 import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
-import { addXp } from "../src/rpg/character.ts";
+import { handle } from "../src/discord/adapter.ts";
+import type { Game } from "../src/game.ts";
+import { addXp, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
+
+let dice = Math.random;
+const game: Game = { db, now: () => Date.now(), rng: () => dice(), models: stub };
+beforeEach(() => {
+  dice = Math.random;
+});
 
 type Sent = { content?: string; components?: any[]; embeds?: any[]; flags?: number };
 
@@ -31,7 +39,7 @@ async function send(userId: string, what: Record<string, unknown>) {
       options: { getUser: () => ({ id: "bob", bot: false }) },
       ...what,
     } as unknown as Interaction,
-    db,
+    game,
   );
   return sent;
 }
@@ -106,10 +114,7 @@ test("equipment and points stay put during an adventure", async () => {
   const [before] = await send("gus", { commandName: "inventory" });
   const value = before?.components?.[0].components[0].options[0].value as string;
   const [sheet] = await send("gus", { commandName: "stats" });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "hm" } }] }),
-  );
-  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  dice = () => 0.9;
   await send("gus", { commandName: "adventure" });
 
   // Menus from before it began do nothing.
@@ -122,10 +127,7 @@ test("equipment and points stay put during an adventure", async () => {
 });
 
 test("an adventure's buttons are its player's", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "hm" } }] }),
-  );
-  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  dice = () => 0.9;
   const [shown] = await send("dee", { commandName: "adventure" });
   const [first] = ids(shown);
   expect(first).toMatch(/^adventure:dee:\d+:/);
@@ -144,4 +146,40 @@ test("the leaderboard counts fights, in order of level", async () => {
   // Either may win.
   expect(board?.content).toMatch(/⚔️ 1 · 💀 0/);
   expect(board?.content).toMatch(/⚔️ 0 · 💀 1/);
+});
+
+test("a fight is played through Discord", async () => {
+  // A monster, which the player moves before.
+  dice = () => 0;
+  const kim = { guildId: "g", userId: "kim" };
+  // Hurt, so that a potion is of use.
+  setHealth(db, kim, 40, Date.now());
+  give(db, kim, "potion");
+  const [shown] = await send("kim", { commandName: "adventure" });
+  const [attack, flee, auto, item] = ids(shown);
+  expect([attack, flee, auto, item].map((id) => id?.split(":").at(-1))).toStrictEqual([
+    "attack",
+    "flee",
+    "auto",
+    "item",
+  ]);
+  const [other] = await send("eve", { menu: item, values: ["potion"] });
+  expect(other?.content).toContain("your own");
+  const [used] = await send("kim", { menu: item, values: ["potion"] });
+  expect(used?.content).toContain("You use a Health potion");
+  expect(ids(used)).toHaveLength(3);
+  // The message it came from is a turn old.
+  const [late] = await send("kim", { button: attack });
+  expect(late?.flags).toBe(MessageFlags.Ephemeral);
+});
+
+test("a potion is used from the inventory", async () => {
+  const lou = { guildId: "g", userId: "lou" };
+  setHealth(db, lou, 10, Date.now());
+  give(db, lou, "potion");
+  const [bag] = await send("lou", { commandName: "inventory" });
+  expect(bag?.embeds?.[0].description).toContain("Health potion ×1");
+  const [drunk] = await send("lou", { button: ids(bag)[0] });
+  expect(drunk?.embeds?.[0].title).toContain("Health 60/100");
+  expect(drunk?.components).toStrictEqual([]);
 });

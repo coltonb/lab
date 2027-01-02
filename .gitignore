@@ -16,3 +16,4 @@ target/
 screenshots/
 test-results/
 .moon/cache/
+.state/

@@ -1,0 +1,69 @@
+// What passes between the bot and whatever people use it through: what was
+// asked and by whom, what to show, and what can be done next. A transport, such
+// as src/discord/, turns its own events into these and back.
+
+export type Command =
+  | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" }
+  | { name: "ask"; question: string }
+  | { name: "wish"; wish: string }
+  | { name: "fight"; opponent: string; bot: boolean }
+  // The rest come from controls on a reply. A menu adds the value picked.
+  | { name: "answer"; accept: boolean; challenger: string; opponent: string; until: number }
+  | { name: "step"; player: string; step: number; action: string; value?: string }
+  | { name: "spend"; player: string; value?: string }
+  | { name: "reset"; player: string }
+  | { name: "equip" | "drop"; value?: string }
+  | { name: "drink"; item: string };
+
+/** Who asked, and in which server, as each has its own characters. */
+export type Actor = { userId: string; guildId: string | null };
+
+export type Button = {
+  label: string;
+  command: Command;
+  tone: "primary" | "secondary" | "danger" | "success";
+  disabled?: boolean;
+};
+export type Menu = {
+  placeholder: string;
+  /** One that takes the value picked. */
+  command: Extract<Command, { name: "step" | "spend" | "equip" | "drop" }>;
+  options: { label: string; description?: string; value: string }[];
+};
+export type Control = Button | Menu;
+
+export type Reply = {
+  /** Markdown, with who and when written by mention() and when(). */
+  text: string;
+  title?: string;
+  /** In rows, of controls that belong side by side. A menu has its own. */
+  controls: Control[][];
+  /**
+   * For the asker alone. Any other reply to a control takes the place of the
+   * one the control was on.
+   */
+  private?: boolean;
+  /** The one person to draw the attention of. Nobody else is. */
+  notify?: string;
+};
+
+export type Screen = {
+  /** Said before anything slow, as a transport may not wait for the reply. */
+  wait: () => Promise<void>;
+  show: (reply: Reply) => Promise<void>;
+};
+
+// Who and when are left for the transport to write in its own way, marked with
+// private-use characters, which nobody types.
+export const mention = (userId: string): string => `\uE000${userId}\uE001`;
+
+/** A time, to be shown as how far off it is. */
+export const when = (ms: number): string => `\uE002${Math.ceil(ms / 1000)}\uE003`;
+
+export const fill = (
+  text: string,
+  as: { mention: (userId: string) => string; when: (seconds: number) => string },
+): string =>
+  text
+    .replaceAll(/\uE000([^\uE001]*)\uE001/g, (_, userId: string) => as.mention(userId))
+    .replaceAll(/\uE002(\d+)\uE003/g, (_, seconds: string) => as.when(Number(seconds)));

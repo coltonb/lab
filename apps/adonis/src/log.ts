@@ -7,7 +7,11 @@ import { gameEvents } from "./metrics.ts";
 const counted: Record<string, [what: string, outcome: string]> = {
   wish: ["wish", "outcome"],
   choice: ["risk", "success"],
-  encounter: ["kind", "won"],
+  encounter: ["kind", ""],
+  battle: ["mode", "outcome"],
+  flee: ["", "success"],
+  item: ["item", "where"],
+  drop: ["item", ""],
   run_end: ["how", "how"],
   fight: ["", ""],
   model_refusal: ["", ""],

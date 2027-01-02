@@ -1,0 +1,17 @@
+# Laid over lab's compose file to run its models on this machine, for
+# `pnpm run play --real`. Not a compose.yaml, so that the deploy policy, which
+# has no place for it, doesn't check it.
+name: adonis-playtest
+
+services:
+  llm:
+    ports:
+      - "127.0.0.1:8081:8080"
+    # There may be no journald here.
+    logging: !override
+      driver: local
+  kev:
+    ports:
+      - "127.0.0.1:8082:8080"
+    logging: !override
+      driver: local

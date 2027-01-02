@@ -1,10 +1,12 @@
 // What a character has, as the database holds it.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
-import { items, players } from "../db/schema.ts";
+import { consumables, items, players, runs } from "../db/schema.ts";
 import {
   abilities,
+  type Consumable,
+  consumableNames,
   fullAtFor,
   health,
   levelFor,
@@ -38,12 +40,20 @@ export function character(db: Db, member: Member, now: number) {
   const level = levelFor(player.xp);
   const scores = abilities(equipped, player.spent);
   const max = maxHealth(scores);
+  // Health doesn't come back during a fight, so that stalling doesn't heal.
+  const battle = db.select().from(runs).where(ofMember(runs, member)).get()?.battle;
+  const carried = db.select().from(consumables).where(ofMember(consumables, member)).all();
   const used = Object.values(player.spent).reduce((total, points) => total + points, 0);
   return {
     xp: player.xp,
     level,
     maxHealth: max,
-    health: health(player.fullAt, max, now),
+    health: battle?.hp ?? health(player.fullAt, max, now),
+    fighting: Boolean(battle),
+    bag: consumableNames.flatMap((kind) => {
+      const count = carried.find((held) => held.kind === kind)?.count ?? 0;
+      return count > 0 ? [{ kind, count }] : [];
+    }),
     fullAt: player.fullAt,
     wishedAt: player.wishedAt,
     gold: player.gold,
@@ -88,6 +98,31 @@ export function addGold(db: Db, member: Member, gold: number, now: number): void
     .set({ gold: before.gold + gold })
     .where(ofMember(players, member))
     .run();
+}
+
+export function give(db: Db, member: Member, kind: Consumable, count = 1): void {
+  db.insert(consumables)
+    .values({ ...member, kind, count })
+    .onConflictDoUpdate({
+      target: [consumables.guildId, consumables.userId, consumables.kind],
+      set: { count: sql`${consumables.count} + ${count}` },
+    })
+    .run();
+}
+
+/** Uses one up. False if there is none. */
+export function take(db: Db, member: Member, kind: Consumable): boolean {
+  const held = and(
+    ofMember(consumables, member),
+    eq(consumables.kind, kind),
+    gt(consumables.count, 0),
+  );
+  const { changes } = db
+    .update(consumables)
+    .set({ count: sql`${consumables.count} - 1` })
+    .where(held)
+    .run();
+  return changes > 0;
 }
 
 /** Counts one more for the leaderboard. */

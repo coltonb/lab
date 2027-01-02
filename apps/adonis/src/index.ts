@@ -1,11 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
-import { commands, handle } from "./commands.ts";
 import { open } from "./db/open.ts";
+import { commands, handle } from "./discord/adapter.ts";
+import { observe } from "./discord/observe.ts";
+import type { Game } from "./game.ts";
 import { failed, log } from "./log.ts";
 import { gatewayEvents, gatewayPing, serveMetrics } from "./metrics.ts";
-import { observe } from "./observe.ts";
+import { models } from "./models.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
@@ -13,7 +15,12 @@ if (!token) {
 }
 
 // Before connecting, so that a failed migration stops the bot here.
-const db = open(process.env.ADONIS_DB ?? "adonis.db");
+const game: Game = {
+  db: open(process.env.ADONIS_DB ?? "adonis.db"),
+  now: () => Date.now(),
+  rng: () => Math.random(),
+  models: models(),
+};
 
 // For victoriametrics, on the compose network only.
 serveMetrics(9464);
@@ -43,7 +50,7 @@ client.once(Events.ClientReady, async (ready) => {
 
 // oxlint-disable-next-line typescript/no-misused-promises
 client.on(Events.InteractionCreate, (interaction) =>
-  observe(interaction, () => handle(interaction, db)),
+  observe(interaction, () => handle(interaction, game)),
 );
 
 // Log failed handlers instead of crashing.

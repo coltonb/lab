@@ -218,7 +218,7 @@ services:
       # The hashes of the two files above, so that a change to them is deployed.
       scrape: "b8a667bd744c"
       dashboard: "d263ea9daee0"
-      adonis-dashboard: "0cdd4d884bfa"
+      adonis-dashboard: "a4ff55aae22c"
     restart: unless-stopped
     logging:
       driver: journald

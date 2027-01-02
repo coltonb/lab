@@ -159,6 +159,33 @@ export function rollEnemy(rng: Rng, challenge: number): Fighter {
   };
 }
 
+/** One attack: the damage it does, which is none if it misses. */
+export function strike(rng: Rng, { attack }: Bonus, { defence }: Bonus): number {
+  if (rng() >= attack / (attack + defence + 1)) return 0;
+  return roll(rng, 1, 2 + Math.floor(attack / 2));
+}
+
+// Both sides of a monster fight hit this much harder than in /fight, as each of
+// its turns takes a press.
+export const monsterFightDamage = 2;
+
+// Fleeing is Dexterity against the monster's CR. A level's point spent on it
+// more than keeps up with monsters a CR harder, and it is never hopeless.
+export const fleeOdds = (dexterity: number, cr: number): number =>
+  Math.max(0.2, Math.min(0.95, 0.6 + 0.03 * (dexterity - baseScore) - 0.02 * (cr - 1)));
+
+// Things used up by using them. To add one, add it here; one that does more
+// than heal needs a field for it.
+export const consumables = {
+  potion: { name: "Health potion", emoji: "🧪", heal: 50 },
+} as const;
+export type Consumable = keyof typeof consumables;
+const isConsumable = (name: string): name is Consumable => name in consumables;
+export const consumableNames = Object.keys(consumables).filter(isConsumable);
+
+/** The chance that a beaten monster drops a health potion. */
+export const potionChance = 0.3;
+
 /** Takes turns until one is dead. Returns the winner and what each has left. */
 export function duel(rng: Rng, first: Fighter, second: Fighter) {
   const fighters = [first, second] as const;
@@ -167,9 +194,8 @@ export function duel(rng: Rng, first: Fighter, second: Fighter) {
   let by: 0 | 1 = rng() < 0.5 ? 0 : 1;
   while (left[0] > 0 && left[1] > 0) {
     const other = by === 0 ? 1 : 0;
-    const { attack } = fighters[by];
-    if (rng() < attack / (attack + fighters[other].defence + 1)) {
-      const damage = Math.min(left[other], roll(rng, 1, 2 + Math.floor(attack / 2)));
+    const damage = Math.min(left[other], strike(rng, fighters[by], fighters[other]));
+    if (damage > 0) {
       left[other] -= damage;
       hits.push({ by, damage });
     }

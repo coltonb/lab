@@ -24,7 +24,7 @@ A small RPG, played in a server. Each server has its own characters.
 | -------------- | ---------------------------------------------------------------------- |
 | `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold    |
 | `/stats`       | level, XP, gold, ability scores and health, which comes back with time |
-| `/inventory`   | what is worn, in Old School RuneScape's slots, and equips or drops     |
+| `/inventory`   | what is worn, in Old School RuneScape's slots, and potions             |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP       |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
@@ -42,6 +42,17 @@ better paid. Equipment raises them, as do the points each level
 gives, which are spent from `/stats` and can be taken back for free. Equipment
 and points can't be changed during an adventure.
 
+Monsters are fought a turn at a time: attack, use an item or flee, and the
+monster replies. Auto battle, offered before the first move, attacks until one
+side is dead. Fleeing uses Dexterity against the monster's CR; getting away
+pays nothing and keeps the haul, and failing gives the monster a free hit. A
+fight left idle is a death. The model writes the monster once, so a turn is
+answered at once.
+
+Health potions drop from beaten monsters and can be wished for. They are kept
+even on death, and can be drunk from `/inventory` outside a fight. To add another
+item, add it to `consumables` in [`rules.ts`](src/rpg/rules.ts).
+
 A wish is sorted into one of a fixed list by `kev`, a
 [decision model](https://github.com/jaredpalmer/kev) in the same compose file,
 so that words can't change what it gives or how likely it is. Add wishes in
@@ -50,6 +61,46 @@ so that words can't change what it gives or how likely it is. Add wishes in
 The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see
 [`rules.ts`](src/rpg/rules.ts).
+
+## Code
+
+The bot takes abstract commands and gives abstract replies, defined in
+[`protocol.ts`](src/protocol.ts): who asked for what, what to show, and which
+buttons and menus can follow. [`commands.ts`](src/commands.ts) carries them out,
+with the game in `src/rpg/`. What the game runs on (database, clock, dice and
+models) is passed in as a [`Game`](src/game.ts), so that a test can bring its
+own.
+
+Two things use it: [`src/discord/`](src/discord), the bot, and
+[`playtest/`](playtest). Nothing else may import from Discord, which lint
+checks. This is a directory boundary and not a workspace package, as both are
+part of this app and nothing else uses the game.
+
+## Play test
+
+The game without Discord, a line at a time, for a person or an agent. In this
+directory:
+
+```sh
+pnpm run play                      # then type commands and button numbers
+pnpm run play /adventure           # or one line at a time
+pnpm run play 1
+pnpm run play 'bob: /fight ann'    # as another player
+```
+
+The game is kept in `playtest/.state/`, with the events it logged in
+`game.db.log`. Delete it to start again, or name another with `--db`.
+
+By default a stub stands in for the models: it writes back what it was asked
+for, and grants a wish by the word in it, such as `gold`. To play against the
+real ones, which download a few GB the first time, start them from the repo
+root, then add `--real`:
+
+```sh
+docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml up -d --wait llm kev
+pnpm --filter adonis run play --real
+docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml down
+```
 
 ## Metrics and logs
 

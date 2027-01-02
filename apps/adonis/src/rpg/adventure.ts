@@ -2,24 +2,34 @@
 // stops, and lost if they die.
 import type { Db } from "../db/open.ts";
 import { items, runs } from "../db/schema.ts";
+import type { Game } from "../game.ts";
 import { log } from "../log.ts";
+import type { Models } from "../models.ts";
+import { when } from "../protocol.ts";
 import {
   addGold,
   addXp,
   character,
+  give,
   type Member,
   ofMember,
   packSize,
   setHealth,
+  take,
   tally,
 } from "./character.ts";
 import {
   type Abilities,
-  duel,
+  type Bonus,
+  type Consumable,
+  consumables,
+  fleeOdds,
   type Gear,
+  monsterFightDamage,
   monsterReward,
   oddsFor,
   pick,
+  potionChance,
   rarityNames,
   type Risk,
   riskNames,
@@ -33,6 +43,7 @@ import {
   statName,
   statShort,
   stats,
+  strike,
 } from "./rules.ts";
 import { itemText, monsters, monsterText, type Named, obstacles, obstacleText } from "./text.ts";
 
@@ -40,12 +51,37 @@ export type Loot = Gear & Named;
 // A run saved before ability scores has options with no stat.
 export type Option = { risk: Risk; stat?: Stat; label: string };
 export type Encounter = { scene: string; options: Option[] };
+/** A monster being fought. */
+export type Battle = {
+  monster: string;
+  name: string;
+  description: string;
+  cr: number;
+  attack: number;
+  defence: number;
+  health: number;
+  maxHealth: number;
+  /** The player's health, and how much of it the monster has taken. */
+  hp: number;
+  taken: number;
+  turns: number;
+};
 type Run = typeof runs.$inferSelect;
 
-export const actions = ["go", "stop", ...riskNames] as const;
+/** What can be done in a fight. */
+export const moves = ["attack", "item", "flee", "auto"] as const;
+export type Move = (typeof moves)[number];
+
+export const actions = ["go", "stop", ...riskNames, ...moves] as const;
 export type Button = { action: (typeof actions)[number]; label: string };
 /** What to show. A step is there while the run goes on, for its buttons. */
-export type View = { text: string; step?: number; buttons: Button[] };
+export type View = {
+  text: string;
+  step?: number;
+  buttons: Button[];
+  /** What can be used, in a fight. */
+  bag?: { kind: Consumable; count: number }[];
+};
 
 /** How long a run waits for its player. */
 export const idleLimit = 10 * 60_000;
@@ -69,12 +105,19 @@ const titled = ({ stat, label }: Option): string =>
 /**
  * The member's run, if one is under way. A run left too long is over: banked if
  * it was between encounters, and lost if it faced one, so that waiting is no way
- * out of an obstacle.
+ * out of an obstacle. One left in a fight is a death, as of when the time ran
+ * out: otherwise waiting would save a losing player's life.
  */
 export function currentRun(db: Db, member: Member, now: number): Run | undefined {
   const run = db.select().from(runs).where(ofMember(runs, member)).get();
   if (!run || busy.has(busyKey(member)) || now - run.updatedAt < idleLimit) return run;
-  if (run.encounter) {
+  if (run.battle) {
+    setHealth(db, member, 0, run.updatedAt + idleLimit);
+    db.delete(runs).where(ofMember(runs, member)).run();
+    tally(db, member, "deaths");
+    fought(member, run.battle, "abandoned");
+    ended(member, run, "abandoned");
+  } else if (run.encounter) {
     db.delete(runs).where(ofMember(runs, member)).run();
     ended(member, run, "abandoned");
   } else bank(db, member, run, now, "idle");
@@ -87,9 +130,31 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { level, health, maxHealth } = character(db, member, now);
+  const { level, health, maxHealth, bag } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
+  const { battle } = run;
+  if (battle) {
+    const buttons: Button[] = [
+      { action: "attack", label: "Attack" },
+      { action: "flee", label: "DEX · Flee" },
+    ];
+    if (battle.turns === 0) buttons.push({ action: "auto", label: "Auto battle" });
+    const deadline = when(run.updatedAt + idleLimit);
+    return {
+      text: [
+        intro(battle),
+        ...(run.story ? ["", run.story] : []),
+        "",
+        `👹 ${battle.monster}: ❤️ ${battle.health}/${battle.maxHealth}`,
+        `🧍 You: ${footer}`,
+        `Your move. The monster wins if you haven't made one ${deadline}.`,
+      ].join("\n"),
+      step: run.step,
+      buttons,
+      bag,
+    };
+  }
   if (run.encounter) {
     return {
       text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
@@ -149,13 +214,18 @@ function die(db: Db, member: Member, run: Run, story: string, now: number): View
 
 const found = (item: Loot): string => `💰 ${describe(item)}\n> ${item.description}`;
 
-export async function findLoot(rng: Rng, challenge: number, slot?: Slot): Promise<Loot> {
+export async function findLoot(
+  complete: Models["complete"],
+  rng: Rng,
+  challenge: number,
+  slot?: Slot,
+): Promise<Loot> {
   const gear = rollGear(rng, challenge, slot);
-  return { ...gear, ...(await itemText(gear.slot, gear.rarity)) };
+  return { ...gear, ...(await itemText(complete, gear.slot, gear.rarity)) };
 }
 
 /** Writes the next encounter and, if it needs no choice, plays it out. */
-async function encounter(db: Db, member: Member, run: Run, now: () => number, rng: Rng) {
+async function encounter({ db, now, rng, models }: Game, member: Member, run: Run) {
   const challenge = character(db, member, now()).level + run.depth;
   // Never loot first, which would be free to whoever stops straight away.
   const kind = pick(
@@ -164,12 +234,17 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
       ? (["monster", "obstacle"] as const)
       : (["treasure", "monster", "monster", "obstacle", "obstacle"] as const),
   );
-  const next = { ...run, step: run.step + 1, encounter: null as Encounter | null };
+  const next = {
+    ...run,
+    step: run.step + 1,
+    encounter: null as Encounter | null,
+    battle: null as Battle | null,
+  };
   const began = now();
   const met = (more: Record<string, unknown> = {}) =>
     log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
-    const loot = await findLoot(rng, challenge);
+    const loot = await findLoot(models.complete, rng, challenge);
     met({ rarity: loot.rarity });
     Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
     return save(db, member, next, now());
@@ -183,7 +258,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
       return stat;
     };
     const tied = { careful: draw(), daring: draw(), reckless: draw() };
-    const text = await obstacleText(pick(rng, obstacles));
+    const text = await obstacleText(models.complete, pick(rng, obstacles));
     const options = riskNames
       .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)
@@ -194,34 +269,170 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     return save(db, member, next, now());
   }
   const kindOfMonster = pick(rng, monsters);
-  const monster = await monsterText(kindOfMonster);
+  const monster = await monsterText(models.complete, kindOfMonster);
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
-  const fight = duel(rng, player, enemy);
-  // The model's names seldom say what a thing is, so the game does.
-  const story = [
-    `⚔️ **Fight!** A ${kindOfMonster.toLowerCase()} attacks you.`,
-    `**${monster.name}** (CR ${challenge})`,
-    `> ${monster.description}`,
+  const battle: Battle = {
+    monster: sentence(kindOfMonster),
+    ...monster,
+    cr: challenge,
+    attack: enemy.attack,
+    defence: enemy.defence,
+    health: enemy.health,
+    maxHealth: enemy.health,
+    hp: player.health,
+    taken: 0,
+    turns: 0,
+  };
+  met({ monster: kindOfMonster });
+  next.story = "";
+  // Half the time the monster gets in first.
+  if (rng() >= 0.5) {
+    next.story = monsterStrikes(rng, battle, player);
+    setHealth(db, member, battle.hp, now());
+    if (battle.hp <= 0) {
+      fought(member, battle, "died");
+      const story = `${intro(battle)}\n\n${next.story}\nYou lose the fight.`;
+      return die(db, member, run, story, now());
+    }
+  }
+  return save(db, member, { ...next, battle }, now());
+}
+
+const sentence = (words: string): string => words.charAt(0) + words.slice(1).toLowerCase();
+
+// The model's names seldom say what a thing is, so the game does.
+const intro = ({ monster, name, description, cr }: Battle): string =>
+  [
+    `⚔️ **Fight!** A ${monster.toLowerCase()} attacks you.`,
+    `**${name}** (CR ${cr})`,
+    `> ${description}`,
   ].join("\n");
-  const won = fight.winner === 0;
-  met({ monster: kindOfMonster, won, hpLost: player.health - fight.left[0] });
-  if (!won) return die(db, member, run, `${story}\nYou lose the fight.`, now());
-  setHealth(db, member, fight.left[0], now());
-  const xp = monsterReward.xp * challenge;
-  const gold = monsterReward.gold * challenge;
-  return save(
-    db,
-    member,
-    {
-      ...next,
-      story: `${story}\nYou win the fight, losing ${player.health - fight.left[0]} HP. +${xp} XP, +${gold} gold`,
-      xp: run.xp + xp,
-      gold: run.gold + gold,
-      depth: run.depth + 1,
-    },
-    now(),
-  );
+
+/** How a fight went. */
+function fought(member: Member, battle: Battle, outcome: string, mode = "manual") {
+  const { monster, cr, turns, taken, hp } = battle;
+  log("battle", { ...member, outcome, mode, monster, cr, turns, hpLost: taken, hp });
+}
+
+function monsterStrikes(rng: Rng, battle: Battle, player: Bonus): string {
+  const damage = Math.min(battle.hp, monsterFightDamage * strike(rng, battle, player));
+  battle.hp -= damage;
+  battle.taken += damage;
+  return damage ? `👹 It hits you for ${damage}.` : "👹 It misses.";
+}
+
+/**
+ * Plays a turn of a fight. Undefined if the button is out of date. It waits on
+ * nothing, so a second click finds the turn already taken.
+ */
+export function turn(
+  db: Db,
+  member: Member,
+  step: number,
+  move: Move,
+  item: Consumable | undefined,
+  now: number,
+  rng: Rng,
+): View | undefined {
+  const run = currentRun(db, member, now);
+  if (!run?.battle || run.step !== step) return undefined;
+  const battle = { ...run.battle };
+  // All or nothing, so that no potion is used up on a turn that isn't saved.
+  return db.transaction(() => play(db, member, run, battle, move, item, now, rng));
+}
+
+function play(
+  db: Db,
+  member: Member,
+  run: Run,
+  battle: Battle,
+  move: Move,
+  item: Consumable | undefined,
+  now: number,
+  rng: Rng,
+): View {
+  const player = character(db, member, now);
+  const next = { ...run, step: run.step + 1, battle: null as Battle | null };
+  const mode = move === "auto" ? "auto" : "manual";
+  let lines: string[] = [];
+  const attack = () => {
+    const damage = Math.min(battle.health, monsterFightDamage * strike(rng, player, battle));
+    battle.health -= damage;
+    lines.push(damage ? `🗡️ You hit for ${damage}.` : "🗡️ You miss.");
+    // Dead monsters don't hit back.
+    if (battle.health > 0) lines.push(monsterStrikes(rng, battle, player));
+    battle.turns++;
+  };
+
+  if (move === "attack") attack();
+  else if (move === "auto") {
+    // Only before the first turn, which is when the button shows.
+    if (battle.turns > 0) return view(db, member, run, now);
+    while (battle.hp > 0 && battle.health > 0) attack();
+    if (lines.length > 6) lines = ["…", ...lines.slice(-6)];
+    lines.unshift(`🤖 Auto battle, ${battle.turns} turn${battle.turns === 1 ? "" : "s"}.`);
+  } else if (move === "flee") {
+    const { dexterity } = player.abilities;
+    const odds = fleeOdds(dexterity, battle.cr);
+    const success = rng() < odds;
+    log("flee", { ...member, success, odds, dexterity, cr: battle.cr });
+    battle.turns++;
+    if (success) {
+      fought(member, battle, "fled");
+      const story = `${intro(battle)}\n\n🏃 You get away. No XP or gold for this one, and your haul is safe.`;
+      return save(db, member, { ...next, story }, now);
+    }
+    lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
+  } else {
+    if (!item) return view(db, member, run, now);
+    const { name, emoji, heal } = consumables[item];
+    const healed = Math.min(heal, player.maxHealth - battle.hp);
+    // Wasted at full health, so neither it nor the turn is used up.
+    if (healed <= 0 || !take(db, member, item)) return view(db, member, run, now);
+    battle.hp += healed;
+    battle.turns++;
+    log("item", { ...member, item, where: "fight", healed });
+    lines.push(`${emoji} You use a ${name}: +${healed} HP.`, monsterStrikes(rng, battle, player));
+  }
+
+  setHealth(db, member, battle.hp, now);
+  const told = lines.join("\n");
+  if (battle.hp <= 0) {
+    fought(member, battle, "died", mode);
+    return die(db, member, run, `${intro(battle)}\n\n${told}\nYou lose the fight.`, now);
+  }
+  if (battle.health > 0) return save(db, member, { ...next, battle, story: told }, now);
+
+  fought(member, battle, "won", mode);
+  const xp = monsterReward.xp * battle.cr;
+  const gold = monsterReward.gold * battle.cr;
+  const story = [
+    intro(battle),
+    "",
+    told,
+    `🏆 You win the fight, losing ${battle.taken} HP. +${xp} XP, +${gold} gold`,
+  ];
+  if (rng() < potionChance) {
+    // Yours at once, unlike the haul, so that it can be used on this run.
+    give(db, member, "potion");
+    log("drop", { ...member, item: "potion" });
+    const { name, emoji } = consumables.potion;
+    story.push(`${emoji} It dropped a ${name}, which is yours to keep.`);
+  }
+  const won = { xp: run.xp + xp, gold: run.gold + gold, depth: run.depth + 1 };
+  return save(db, member, { ...next, ...won, story: story.join("\n") }, now);
+}
+
+/** Uses an item outside a fight, where it costs no turn. Does nothing if wasted. */
+export function drink(db: Db, member: Member, item: Consumable, now: number): void {
+  // First, as it ends a run left too long.
+  currentRun(db, member, now);
+  const me = character(db, member, now);
+  const healed = Math.min(consumables[item].heal, me.maxHealth - me.health);
+  if (me.fighting || healed <= 0 || !take(db, member, item)) return;
+  setHealth(db, member, me.health + healed, now);
+  log("item", { ...member, item, where: "inventory", healed });
 }
 
 function save(db: Db, member: Member, run: Run, now: number): View {
@@ -246,7 +457,8 @@ async function alone(member: Member, play: () => Promise<View>): Promise<View | 
 }
 
 /** Starts a run, or shows the one under way. Undefined if a step is being written. */
-export function start(db: Db, member: Member, now: () => number, rng: Rng) {
+export function start(game: Game, member: Member) {
+  const { db, now } = game;
   return alone(member, async () => {
     const existing = currentRun(db, member, now());
     if (existing) return view(db, member, existing, now());
@@ -262,9 +474,10 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
       loot: [],
       story: "",
       encounter: null,
+      battle: null,
       updatedAt: now(),
     };
-    const first = await encounter(db, member, run, now, rng);
+    const first = await encounter(game, member, run);
     // After, so that one the model couldn't write isn't counted.
     tally(db, member, "adventures");
     return first;
@@ -274,32 +487,26 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
 const refusal = (text: string): View => ({ text, buttons: [] });
 
 /** Plays a button. Undefined if it is out of date. */
-export function act(
-  db: Db,
-  member: Member,
-  step: number,
-  action: Button["action"],
-  now: () => number,
-  rng: Rng,
-) {
+export function act(game: Game, member: Member, step: number, action: Button["action"]) {
+  const { db, now } = game;
   const run = currentRun(db, member, now());
   if (!run || run.step !== step) return Promise.resolve(undefined);
   return alone(member, async () => {
+    // A fight's moves are turn()'s.
+    if (run.battle) return view(db, member, run, now());
     if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
-    if (action === "go" && !run.encounter) return encounter(db, member, run, now, rng);
+    if (action === "go" && !run.encounter) return encounter(game, member, run);
     const option = run.encounter?.options.find(({ risk }) => risk === action);
     if (!option) return view(db, member, run, now());
-    return attempt(db, member, run, option, now, rng);
+    return attempt(game, member, run, option);
   });
 }
 
 async function attempt(
-  db: Db,
+  { db, now, rng, models }: Game,
   member: Member,
   run: Run,
   option: Option,
-  now: () => number,
-  rng: Rng,
 ): Promise<View> {
   const { risk } = option;
   const { xp, gold, loot, damage } = risks[risk];
@@ -323,7 +530,7 @@ async function attempt(
     setHealth(db, member, left, now());
     return save(db, member, { ...next, story }, now());
   }
-  const item = rng() < loot ? await findLoot(rng, challenge) : undefined;
+  const item = rng() < loot ? await findLoot(models.complete, rng, challenge) : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
   chose({ ...won, rarity: item?.rarity });
   const story = [

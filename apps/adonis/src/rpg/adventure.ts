@@ -49,6 +49,7 @@ import {
   rollGear,
   type Spell,
   type SpellKind,
+  spellCost,
   spellPower,
   spells,
   type Stat,
@@ -186,13 +187,15 @@ export function view(db: Db, member: Member, run: Run): View {
       bag,
       castable: spellbook
         .filter(
-          (known) => spells[known.spell.kind].mana <= mana && canCast(known, abilities.wisdom),
+          (known) =>
+            spellCost(known.spell, abilities.intelligence) <= mana &&
+            canCast(known, abilities.wisdom),
         )
         .map(({ id, name, spell }) => ({
           id,
           name,
           does: effect(spell, abilities.intelligence),
-          mana: spells[spell.kind].mana,
+          mana: spellCost(spell, abilities.intelligence),
         })),
     };
   }
@@ -406,7 +409,7 @@ function monsterStrikes(rng: Rng, battle: Battle, player: Bonus): string {
 
 /**
  * Casts a spell, and says what came of it and whether they got away. Undefined
- * if it would be wasted.
+ * if it can't be cast, or would be wasted.
  */
 function cast(
   db: Db,
@@ -417,7 +420,7 @@ function cast(
 ): { told: string; away: boolean } | undefined {
   const { mana, maxHealth, abilities } = character(db, member);
   const { kind } = spell;
-  const cost = spells[kind].mana;
+  const cost = spellCost(spell, abilities.intelligence);
   if (mana < cost || !canCast({ id, rarity }, abilities.wisdom)) return undefined;
   const power = spellPower(spell, abilities.intelligence);
   const heal = (amount: number): number => {
@@ -452,8 +455,8 @@ function cast(
     const badly = battle.health <= battle.maxHealth * executeBelow;
     told = `It hits for ${hurt(badly ? power : Math.round(power / 3))}.`;
   } else if (kind === "escape") {
-    away = rng() < power / 100;
-    told = away ? "You vanish." : "It fizzles!";
+    away = true;
+    told = "You vanish.";
   } else {
     const others = (battle.effects ?? []).filter((effect) => effect.kind !== kind);
     // One more than it lasts, as the turn it is cast on ends with it counted down.

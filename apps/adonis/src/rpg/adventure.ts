@@ -233,8 +233,23 @@ export async function findLoot(
   return { ...gear, ...(await itemText(complete, gear.slot, gear.rarity)) };
 }
 
+export const writeMonster = (complete: Models["complete"], rng: Rng) =>
+  monsterText(complete, pick(rng, places));
+
+export async function writeObstacle(complete: Models["complete"], rng: Rng) {
+  // A different stat for each, so that the choice is also one of strengths.
+  const unused: Stat[] = [...stats];
+  const draw = (): Stat => {
+    const stat = pick(rng, unused);
+    unused.splice(unused.indexOf(stat), 1);
+    return stat;
+  };
+  const tied = { careful: draw(), daring: draw(), reckless: draw() };
+  return { tied, text: await obstacleText(complete, pick(rng, places), tied) };
+}
+
 /** Writes the next encounter and, if it needs no choice, plays it out. */
-async function encounter({ db, now, rng, models }: Game, member: Member, run: Run) {
+async function encounter({ db, now, rng, models, ahead }: Game, member: Member, run: Run) {
   const challenge = character(db, member, now()).level + run.depth;
   // Never loot first, which would be free to whoever stops straight away.
   const kind = pick(
@@ -253,21 +268,13 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
   const met = (more: Record<string, unknown> = {}) =>
     log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
-    const loot = await findLoot(models.complete, rng, challenge);
+    const loot = await (ahead?.loot(challenge) ?? findLoot(models.complete, rng, challenge));
     met({ rarity: loot.rarity });
     Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
     return save(db, member, next, now());
   }
   if (kind === "obstacle") {
-    // A different stat for each, so that the choice is also one of strengths.
-    const unused: Stat[] = [...stats];
-    const draw = (): Stat => {
-      const stat = pick(rng, unused);
-      unused.splice(unused.indexOf(stat), 1);
-      return stat;
-    };
-    const tied = { careful: draw(), daring: draw(), reckless: draw() };
-    const text = await obstacleText(models.complete, pick(rng, places), tied);
+    const { tied, text } = await (ahead?.obstacle() ?? writeObstacle(models.complete, rng));
     const options = riskNames
       .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)
@@ -277,7 +284,8 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
     met();
     return save(db, member, next, now());
   }
-  const { kind: monsterKind, ...monster } = await monsterText(models.complete, pick(rng, places));
+  const written = await (ahead?.monster() ?? writeMonster(models.complete, rng));
+  const { kind: monsterKind, ...monster } = written;
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
   const battle: Battle = {
@@ -464,10 +472,18 @@ async function alone(member: Member, play: () => Promise<View>): Promise<View | 
   }
 }
 
+/** Gets on with writing what the member's run may want next. */
+function prepare({ db, now, ahead }: Game, member: Member) {
+  if (!ahead) return;
+  const run = currentRun(db, member, now());
+  const challenge = run && character(db, member, now()).level + run.depth;
+  ahead.refill(challenge, Boolean(run?.encounter));
+}
+
 /** Starts a run, or shows the one under way. Undefined if a step is being written. */
-export function start(game: Game, member: Member) {
+export async function start(game: Game, member: Member) {
   const { db, now } = game;
-  return alone(member, async () => {
+  const shown = await alone(member, async () => {
     const existing = currentRun(db, member, now());
     if (existing) return view(db, member, existing, now());
     const player = character(db, member, now());
@@ -491,16 +507,18 @@ export function start(game: Game, member: Member) {
     tally(db, member, "adventures");
     return first;
   });
+  prepare(game, member);
+  return shown;
 }
 
 const refusal = (text: string): View => ({ text, buttons: [] });
 
 /** Plays a button. Undefined if it is out of date. */
-export function act(game: Game, member: Member, step: number, action: Button["action"]) {
+export async function act(game: Game, member: Member, step: number, action: Button["action"]) {
   const { db, now } = game;
   const run = currentRun(db, member, now());
-  if (!run || run.step !== step) return Promise.resolve(undefined);
-  return alone(member, async () => {
+  if (!run || run.step !== step) return undefined;
+  const shown = await alone(member, async () => {
     // A fight's moves are turn()'s.
     if (run.battle) return view(db, member, run, now());
     if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
@@ -509,10 +527,12 @@ export function act(game: Game, member: Member, step: number, action: Button["ac
     if (!option) return view(db, member, run, now());
     return attempt(game, member, run, option);
   });
+  prepare(game, member);
+  return shown;
 }
 
 async function attempt(
-  { db, now, rng, models }: Game,
+  { db, now, rng, models, ahead }: Game,
   member: Member,
   run: Run,
   option: Option,
@@ -539,7 +559,10 @@ async function attempt(
     setHealth(db, member, left, now());
     return save(db, member, { ...next, story }, now());
   }
-  const item = rng() < loot ? await findLoot(models.complete, rng, challenge) : undefined;
+  const item =
+    rng() < loot
+      ? await (ahead?.loot(challenge) ?? findLoot(models.complete, rng, challenge))
+      : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
   chose({ ...won, rarity: item?.rarity });
   const story = [

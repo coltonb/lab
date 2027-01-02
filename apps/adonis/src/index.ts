@@ -8,18 +8,24 @@ import type { Game } from "./game.ts";
 import { failed, log } from "./log.ts";
 import { gatewayEvents, gatewayPing, serveMetrics } from "./metrics.ts";
 import { models } from "./models.ts";
+import { writeAhead } from "./rpg/ahead.ts";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
   throw new Error("DISCORD_TOKEN is not set");
 }
 
+const ahead = writeAhead(models(), () => Math.random());
+// So that the first adventure needn't wait.
+ahead.refill();
+
 // Before connecting, so that a failed migration stops the bot here.
 const game: Game = {
   db: open(process.env.ADONIS_DB ?? "adonis.db"),
   now: () => Date.now(),
   rng: () => Math.random(),
-  models: models(),
+  models: ahead.models,
+  ahead,
 };
 
 // For victoriametrics, on the compose network only.

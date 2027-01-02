@@ -67,8 +67,10 @@ so that words can't change what it gives or how likely it is. Add wishes in
 [`wishes.ts`](src/rpg/wishes.ts).
 
 The `llm` service writes all the names, descriptions and options, as they are
-needed, so a step takes some seconds. The code rolls everything that counts: see
-[`rules.ts`](src/rpg/rules.ts).
+needed, which takes it some seconds. So the bot
+[writes ahead](src/rpg/ahead.ts) what an adventure may want next, and a player
+waits only when they outpace it. The play test doesn't. The code rolls
+everything that counts: see [`rules.ts`](src/rpg/rules.ts).
 
 ## Code
 

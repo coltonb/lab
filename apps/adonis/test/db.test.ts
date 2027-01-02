@@ -74,6 +74,9 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
   // Newer than the first migration, which the seed is written for.
   db.$client.exec("INSERT INTO consumables VALUES ('g', 'u', 'potion', 1)");
   db.$client.exec("INSERT INTO shops VALUES ('g', 'u', 1, '[]')");
+  db.$client.exec(
+    "INSERT INTO learned_spells VALUES (1, 'g', 'u', 'common', 'ZAP', 'A ZAP!', '{}')",
+  );
   db.$client.close();
 
   // As drizzle-kit writes it, to change a column of players.
@@ -82,7 +85,7 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
     "99990101000000_rebuild",
     [
       "PRAGMA foreign_keys=OFF;",
-      "CREATE TABLE `__new_players` (`guildId` text NOT NULL, `userId` text NOT NULL, `xp` integer DEFAULT 1 NOT NULL, `spent` text DEFAULT '{}' NOT NULL, `wishedAt` integer DEFAULT 0 NOT NULL, `gold` integer DEFAULT 0 NOT NULL, `adventures` integer DEFAULT 0 NOT NULL, `kills` integer DEFAULT 0 NOT NULL, `deaths` integer DEFAULT 0 NOT NULL, `damage` integer DEFAULT 0 NOT NULL, `restedAt` integer DEFAULT 0 NOT NULL, PRIMARY KEY(`guildId`, `userId`));",
+      "CREATE TABLE `__new_players` (`guildId` text NOT NULL, `userId` text NOT NULL, `xp` integer DEFAULT 1 NOT NULL, `spent` text DEFAULT '{}' NOT NULL, `wishedAt` integer DEFAULT 0 NOT NULL, `gold` integer DEFAULT 0 NOT NULL, `adventures` integer DEFAULT 0 NOT NULL, `kills` integer DEFAULT 0 NOT NULL, `deaths` integer DEFAULT 0 NOT NULL, `damage` integer DEFAULT 0 NOT NULL, `restedAt` integer DEFAULT 0 NOT NULL, `manaSpent` integer DEFAULT 0 NOT NULL, PRIMARY KEY(`guildId`, `userId`));",
       "INSERT INTO `__new_players` SELECT * FROM `players`;",
       "DROP TABLE `players`;",
       "ALTER TABLE `__new_players` RENAME TO `players`;",
@@ -93,6 +96,7 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
   expect(counts(migrated.$client)).toMatchObject({ players: 1, items: 1, runs: 1 });
   expect(migrated.$client.prepare("SELECT count FROM consumables").get()?.count).toBe(1);
   expect(migrated.$client.prepare("SELECT count(*) AS n FROM shops").get()?.n).toBe(1);
+  expect(migrated.$client.prepare("SELECT count(*) AS n FROM learned_spells").get()?.n).toBe(1);
   migrated.$client.close();
 
   const backup = new DatabaseSync(`${path}.before-migration`, { readOnly: true });

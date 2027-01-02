@@ -101,7 +101,7 @@ test("health lost stays lost when the maximum changes", () => {
 
 test("gear keeps to its rarity's bounds", () => {
   for (let i = 0; i < 1000; i++) {
-    const gear = rollGear(Math.random, 1 + (i % 20));
+    const gear = rollGear(Math.random, 1 + (i % 20), "ring");
     const { low, high } = rarities[gear.rarity];
     expect(gear.attack + gear.defence).toBeGreaterThanOrEqual(low);
     expect(gear.attack + gear.defence).toBeLessThanOrEqual(high);

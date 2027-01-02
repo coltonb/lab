@@ -25,6 +25,7 @@
         <li><a href="#adventures">Adventures</a></li>
         <li><a href="#obstacles">Obstacles</a></li>
         <li><a href="#monsters">Monster fights</a></li>
+        <li><a href="#spells">Spells and scrolls</a></li>
         <li><a href="#health">Health and death</a></li>
         <li><a href="#gear">Gear and items</a></li>
         <li><a href="#shop">Shop and selling</a></li>
@@ -42,7 +43,9 @@
       <dt><code>/inventory</code></dt>
       <dd>What you wear and carry: equip, drop or drink.</dd>
       <dt><code>/rest</code></dt>
-      <dd>Heal to full, at most once an hour.</dd>
+      <dd>Restore health and mana, at most once an hour.</dd>
+      <dt><code>/spells</code></dt>
+      <dd>Your spells and scrolls: learn or forget.</dd>
       <dt><code>/shop</code></dt>
       <dd>Buy gear.</dd>
       <dt><code>/sell</code></dt>
@@ -79,7 +82,8 @@
       </li>
       <li><strong>Constitution</strong> gives 5 max health for each point above 10.</li>
       <li><strong>Charisma</strong> gets you more gold for what you sell.</li>
-      <li><strong>Intelligence</strong> and <strong>Wisdom</strong> are for obstacles only.</li>
+      <li><strong>Intelligence</strong> strengthens your spells.</li>
+      <li><strong>Wisdom</strong> lets you read and learn scrolls.</li>
     </ul>
 
     <h2 id="adventures">Adventures</h2>
@@ -162,6 +166,7 @@
       <li>
         <strong>Item</strong>: use a potion. It takes your turn, so the monster still strikes.
       </li>
+      <li><strong>Cast</strong>: cast a <a href="#spells">spell</a>. It takes your turn.</li>
       <li>
         <strong>Flee</strong>: 60% at 10 Dexterity against CR 1, plus 3% for each point above and
         minus 2% for each CR, always between 20% and 95%. Getting away keeps your haul but pays
@@ -180,10 +185,137 @@
       your attack. Against monsters, both sides do double damage.
     </p>
 
+    <h2 id="spells">Spells and scrolls</h2>
+    <p>
+      You have 40 mana, which only resting restores. Spells are cast in monster fights, and not in
+      <code>/fight</code>. Everyone knows <strong>Spark</strong>, a small bolt.
+    </p>
+    <p>
+      Other spells come on <strong>scrolls</strong>, found as loot or bought in the shop. Each one's
+      numbers are rolled within its rarity's range. Your Wisdom decides what you can do with one:
+    </p>
+    <div class="table">
+      <table>
+        <tr>
+          <th>Rarity</th>
+          <th>Wisdom to read</th>
+          <th>Wisdom to learn</th>
+        </tr>
+        <tr>
+          <td>Common</td>
+          <td>10</td>
+          <td>12</td>
+        </tr>
+        <tr>
+          <td>Uncommon</td>
+          <td>12</td>
+          <td>14</td>
+        </tr>
+        <tr>
+          <td>Rare</td>
+          <td>14</td>
+          <td>17</td>
+        </tr>
+        <tr>
+          <td>Epic</td>
+          <td>17</td>
+          <td>20</td>
+        </tr>
+        <tr>
+          <td>Legendary</td>
+          <td>20</td>
+          <td>24</td>
+        </tr>
+      </table>
+    </div>
+    <p>
+      A scroll you can't read is an <strong>Unknown scroll</strong>. Learn one from
+      <code>/spells</code>, which uses it up. Casting a spell takes the same Wisdom as learning it,
+      except for Spark: without it, you still know the spell but can't cast it. You can know 25, and
+      forget any but Spark. Scrolls take room in your pack, and can be sold or dropped.
+    </p>
+    <p>
+      Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop at 75%, or
+      100% to escape.
+    </p>
+    <div class="table">
+      <table>
+        <tr>
+          <th>Spell</th>
+          <th>Mana</th>
+          <th>What it does</th>
+        </tr>
+        <tr>
+          <td>Bolt</td>
+          <td>8</td>
+          <td>Damage that never misses.</td>
+        </tr>
+        <tr>
+          <td>Drain</td>
+          <td>12</td>
+          <td>Damage, healing you half of it.</td>
+        </tr>
+        <tr>
+          <td>Mend</td>
+          <td>12</td>
+          <td>Heals you.</td>
+        </tr>
+        <tr>
+          <td>Ward</td>
+          <td>15</td>
+          <td>Monster hits do less. At least 1 gets through.</td>
+        </tr>
+        <tr>
+          <td>Leech</td>
+          <td>15</td>
+          <td>Your hits heal you.</td>
+        </tr>
+        <tr>
+          <td>Enchant</td>
+          <td>15</td>
+          <td>Your hits do more.</td>
+        </tr>
+        <tr>
+          <td>Thorns</td>
+          <td>12</td>
+          <td>A monster that hits you is hurt too.</td>
+        </tr>
+        <tr>
+          <td>Blur</td>
+          <td>15</td>
+          <td>Monster hits may miss.</td>
+        </tr>
+        <tr>
+          <td>Hex</td>
+          <td>15</td>
+          <td>Monster hits are weaker by a percentage.</td>
+        </tr>
+        <tr>
+          <td>Surge</td>
+          <td>10</td>
+          <td>Anything from nothing to a huge blast. One time in six it hurts you instead.</td>
+        </tr>
+        <tr>
+          <td>Execute</td>
+          <td>12</td>
+          <td>Heavy damage to a monster at 40% health or less, else a third of it.</td>
+        </tr>
+        <tr>
+          <td>Escape</td>
+          <td>10</td>
+          <td>A chance to get away, keeping your haul.</td>
+        </tr>
+      </table>
+    </div>
+    <p>
+      Ward, leech, enchant, thorns, blur and hex last for three turns after the one you cast them
+      on. Casting one again starts it over.
+    </p>
+
     <h2 id="health">Health and death</h2>
     <p>
-      Health does not come back with time. Heal with <code>/rest</code>, a potion or a wish. Resting
-      is also offered before and after an adventure.
+      Health does not come back with time. Heal with <code>/rest</code>, a potion, a spell or a
+      wish. Resting is also offered before and after an adventure.
     </p>
     <p>
       Dying leaves you at no health and loses the haul. You keep your level, your banked XP and

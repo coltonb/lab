@@ -58,7 +58,7 @@ const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => 
     const item = await findLoot(models.complete, rng, me.level, slot);
     return {
       event: `${thing.charAt(0)}${thing.slice(1).toLowerCase()} appears before you.`,
-      outcome: `${describe(item)} is in your pack.`,
+      outcome: `${describe(item, me)} is in your pack.`,
       give: (db, member) =>
         void db
           .insert(items)

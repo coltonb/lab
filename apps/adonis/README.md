@@ -32,7 +32,8 @@ the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
 | `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP     |
-| `/rest`        | heals to full; once an hour                                          |
+| `/rest`        | restores health and mana; once an hour                               |
+| `/spells`      | spells known and scrolls carried: learn or forget                    |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour |
 | `/shop`        | gear for your level to buy, restocked at most hourly                 |
 | `/sell`        | sells what is in your pack, for more with Charisma                   |
@@ -51,6 +52,14 @@ Dexterity, with equipment's attack and defence on top; levels give only points.
 Lowering max health, by changing equipment or points, keeps the health lost.
 Health doesn't come back with time, only by resting, potions or a wish. Resting
 is also offered before and after an adventure to whoever is hurt and can.
+
+Spells are cast from a menu in a monster fight, each taking a turn and costing
+mana, which only resting restores. Everyone starts with one bolt; the rest are
+learned from scrolls, which drop as loot and are stocked, sold and dropped like
+gear. Intelligence strengthens spells. Wisdom, with no roll, decides whether a
+scroll can be read and whether it can be learned. Casting a spell takes the same
+Wisdom, as points are free to move and gear to swap. `/fight` has no spells, as it
+plays out on its own. The numbers are in [`rules.ts`](src/rpg/rules.ts).
 
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
 makes it likelier to work. An option shows a CR: the higher, the harder and the

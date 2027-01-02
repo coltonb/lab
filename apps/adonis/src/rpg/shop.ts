@@ -8,7 +8,8 @@ import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import { adventuring, findLoot, type Loot } from "./adventure.ts";
 import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
-import { pick, sellPrice, type Slot, slots, worth } from "./rules.ts";
+import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "./rules.ts";
+import { title } from "./scrolls.ts";
 
 export const restockEvery = 60 * 60_000;
 const offerCount = 3;
@@ -44,10 +45,12 @@ export async function stockUp(
     const ready = ahead?.wares(level, offerCount) ?? [];
     const offers = ready.map(offer);
     // A different slot for each, so that there is something to choose.
-    const unused: Slot[] = slots.filter((slot) => ready.every((item) => item.slot !== slot));
+    const unused: LootKind[] = lootKinds.filter((slot) =>
+      ready.every((item) => item.slot !== slot),
+    );
     // One at a time, as the model takes one request at a time.
     while (offers.length < offerCount) {
-      const slot = pick(rng, unused);
+      const slot = pickKind(rng, unused);
       unused.splice(unused.indexOf(slot), 1);
       offers.push(offer(await findLoot(models.complete, rng, level, slot)));
     }
@@ -97,7 +100,8 @@ export function buy(db: Db, member: Member, stockedAt: number, index: number, no
   });
   const { rarity } = item;
   log("purchase", { ...member, outcome: "bought", rarity, price, gold: me.gold - price });
-  return { done: true, text: `✅ You bought **${item.name}** for ${price} gold.` };
+  const name = title(item, me.abilities.wisdom);
+  return { done: true, text: `✅ You bought **${name}** for ${price} gold.` };
 }
 
 /** What the member gets for each item in their pack. */
@@ -124,5 +128,6 @@ export function sell(db: Db, member: Member, id: number, now: number): Trade {
     addGold(db, member, price);
   });
   log("sale", { ...member, rarity: item.rarity, price, charisma, gold: gold + price });
-  return { done: true, text: `💰 You sold **${item.name}** for ${price} gold.` };
+  const name = title(item, character(db, member).abilities.wisdom);
+  return { done: true, text: `💰 You sold **${name}** for ${price} gold.` };
 }

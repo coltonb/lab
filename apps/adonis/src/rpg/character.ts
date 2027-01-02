@@ -2,15 +2,20 @@
 import { and, desc, eq, gt, sql } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
-import { consumables, items, players, runs } from "../db/schema.ts";
+import { consumables, items, learned, players, runs } from "../db/schema.ts";
+import { log } from "../log.ts";
 import {
   abilities,
   type Consumable,
   consumableNames,
   levelFor,
   maxHealth,
+  maxMana,
   pointsPerLevel,
   power,
+  scrollWisdom,
+  spellbookSize,
+  starterSpell,
   type Stat,
 } from "./rules.ts";
 
@@ -40,6 +45,12 @@ export function character(db: Db, member: Member) {
   // A fight keeps its own count until it ends.
   const battle = db.select().from(runs).where(ofMember(runs, member)).get()?.battle;
   const carried = db.select().from(consumables).where(ofMember(consumables, member)).all();
+  const taught = db
+    .select()
+    .from(learned)
+    .where(ofMember(learned, member))
+    .orderBy(learned.id)
+    .all();
   const used = Object.values(player.spent).reduce((total, points) => total + points, 0);
   return {
     xp: player.xp,
@@ -53,6 +64,9 @@ export function character(db: Db, member: Member) {
     }),
     restedAt: player.restedAt,
     wishedAt: player.wishedAt,
+    maxMana,
+    mana: Math.max(0, maxMana - player.manaSpent),
+    spellbook: [starterSpell, ...taught],
     gold: player.gold,
     ...power(scores, equipped),
     spent: player.spent,
@@ -68,6 +82,37 @@ export function setHealth(db: Db, member: Member, to: number): void {
   db.update(players)
     .set({ damage: max - Math.max(0, to) })
     .where(ofMember(players, member))
+    .run();
+}
+
+export function spendMana(db: Db, member: Member, mana: number): void {
+  db.update(players)
+    .set({ manaSpent: sql`${players.manaSpent} + ${mana}` })
+    .where(ofMember(players, member))
+    .run();
+}
+
+/** Learns a scroll from the pack, using it up, if they are wise enough. */
+export function learn(db: Db, member: Member, id: number): void {
+  db.transaction(() => {
+    const { pack, abilities, spellbook } = character(db, member);
+    const scroll = pack.find((item) => item.id === id);
+    if (!scroll?.spell || spellbook.length >= spellbookSize) return;
+    if (abilities.wisdom < scrollWisdom[scroll.rarity].learn) return;
+    const { rarity, name, description, spell } = scroll;
+    db.insert(learned)
+      .values({ ...member, rarity, name, description, spell })
+      .run();
+    db.delete(items)
+      .where(and(ofMember(items, member), eq(items.id, id)))
+      .run();
+    log("learn", { ...member, spell: spell.kind, rarity });
+  });
+}
+
+export function forget(db: Db, member: Member, id: number): void {
+  db.delete(learned)
+    .where(and(ofMember(learned, member), eq(learned.id, id)))
     .run();
 }
 
@@ -151,7 +196,7 @@ export function equip(db: Db, member: Member, id: number): void {
   db.transaction((tx) => {
     const mine = and(ofMember(items, member), eq(items.id, id));
     const item = tx.select().from(items).where(mine).get();
-    if (!item) return;
+    if (!item || item.slot === "scroll") return;
     tx.update(items)
       .set({ equipped: false })
       .where(and(ofMember(items, member), eq(items.slot, item.slot)))

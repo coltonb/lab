@@ -58,6 +58,249 @@ export const statName = (stat: Stat): string => stat.charAt(0).toUpperCase() + s
 export const rarityNames = ["common", "uncommon", "rare", "epic", "legendary"] as const;
 export type Rarity = (typeof rarityNames)[number];
 
+// What loot can be: gear for a slot, or a scroll holding a spell.
+export const lootKinds = [...slots, "scroll"] as const;
+export type LootKind = (typeof lootKinds)[number];
+
+/** How much of loot is scrolls. */
+export const scrollChance = 0.15;
+
+/** Picks what a piece of loot is to be, from those allowed. */
+export function pickKind(rng: Rng, from: readonly LootKind[] = lootKinds): LootKind {
+  const gear = from.filter((kind) => kind !== "scroll");
+  if (gear.length === from.length || !gear.length) return pick(rng, from);
+  const at = rng();
+  if (at < scrollChance) return "scroll";
+  return pick(() => (at - scrollChance) / (1 - scrollChance), gear);
+}
+
+// Spells. Each takes a turn. The numbers are at 10 Intelligence, and a scroll's
+// are rolled between those of its rarity. `turns` is how long one lasts after
+// the turn it is cast on, and none is at once.
+export const spellKinds = [
+  "bolt",
+  "drain",
+  "mend",
+  "ward",
+  "leech",
+  "enchant",
+  "thorns",
+  "blur",
+  "hex",
+  "surge",
+  "execute",
+  "escape",
+] as const;
+export type SpellKind = (typeof spellKinds)[number];
+export type Spell = { kind: SpellKind; power: number };
+
+type Range = readonly [low: number, high: number];
+export const spells = {
+  bolt: {
+    mana: 8,
+    turns: 0,
+    power: {
+      common: [14, 18],
+      uncommon: [18, 24],
+      rare: [24, 32],
+      epic: [32, 45],
+      legendary: [50, 70],
+    },
+  },
+  drain: {
+    mana: 12,
+    turns: 0,
+    power: {
+      common: [10, 14],
+      uncommon: [14, 18],
+      rare: [18, 24],
+      epic: [24, 32],
+      legendary: [35, 50],
+    },
+  },
+  mend: {
+    mana: 12,
+    turns: 0,
+    power: {
+      common: [20, 30],
+      uncommon: [28, 38],
+      rare: [36, 48],
+      epic: [48, 65],
+      legendary: [70, 90],
+    },
+  },
+  ward: {
+    mana: 15,
+    turns: 3,
+    power: {
+      common: [4, 6],
+      uncommon: [5, 7],
+      rare: [7, 9],
+      epic: [9, 12],
+      legendary: [12, 16],
+    },
+  },
+  leech: {
+    mana: 15,
+    turns: 3,
+    power: {
+      common: [4, 6],
+      uncommon: [5, 7],
+      rare: [6, 9],
+      epic: [8, 11],
+      legendary: [10, 14],
+    },
+  },
+  enchant: {
+    mana: 15,
+    turns: 3,
+    power: {
+      common: [5, 7],
+      uncommon: [6, 9],
+      rare: [8, 12],
+      epic: [11, 15],
+      legendary: [14, 20],
+    },
+  },
+  thorns: {
+    mana: 12,
+    turns: 3,
+    power: {
+      common: [5, 7],
+      uncommon: [6, 9],
+      rare: [8, 12],
+      epic: [11, 15],
+      legendary: [14, 20],
+    },
+  },
+  // Percentages: the chance that a monster's hit misses, and how much weaker
+  // its hits are.
+  blur: {
+    mana: 15,
+    turns: 3,
+    power: {
+      common: [20, 25],
+      uncommon: [25, 30],
+      rare: [30, 38],
+      epic: [38, 46],
+      legendary: [46, 55],
+    },
+  },
+  hex: {
+    mana: 15,
+    turns: 3,
+    power: {
+      common: [20, 25],
+      uncommon: [25, 30],
+      rare: [30, 38],
+      epic: [38, 46],
+      legendary: [46, 55],
+    },
+  },
+  // The most it can do.
+  surge: {
+    mana: 10,
+    turns: 0,
+    power: {
+      common: [30, 40],
+      uncommon: [40, 52],
+      rare: [52, 68],
+      epic: [68, 90],
+      legendary: [100, 140],
+    },
+  },
+  // What it does to a badly hurt monster.
+  execute: {
+    mana: 12,
+    turns: 0,
+    power: {
+      common: [28, 36],
+      uncommon: [36, 48],
+      rare: [48, 62],
+      epic: [62, 85],
+      legendary: [95, 130],
+    },
+  },
+  // The percentage chance of getting away.
+  escape: {
+    mana: 10,
+    turns: 0,
+    power: {
+      common: [70, 75],
+      uncommon: [75, 80],
+      rare: [80, 85],
+      epic: [85, 92],
+      legendary: [95, 100],
+    },
+  },
+} as const satisfies Record<
+  SpellKind,
+  { mana: number; turns: number; power: Record<Rarity, Range> }
+>;
+
+/** Restored by resting. */
+export const maxMana = 40;
+
+// The most a percentage can reach, whatever the Intelligence.
+const mostPower: Partial<Record<SpellKind, number>> = { blur: 75, hex: 75, escape: 100 };
+
+/** What a spell does in the hands of someone with this Intelligence. */
+export const spellPower = ({ kind, power }: Spell, intelligence: number): number =>
+  Math.min(
+    mostPower[kind] ?? Infinity,
+    Math.round(power * (1 + 0.05 * (intelligence - baseScore))),
+  );
+
+/** An execute does its full damage to a monster with this share of health or less. */
+export const executeBelow = 0.4;
+/** The chance that a surge goes off in your face, for a quarter of its base power. */
+export const backfireChance = 1 / 6;
+
+/** What a spell does, in words. */
+export function effect(spell: Spell, intelligence: number): string {
+  const power = spellPower(spell, intelligence);
+  const { turns } = spells[spell.kind];
+  return {
+    bolt: `${power} damage, never misses`,
+    drain: `${power} damage, healing you half`,
+    mend: `heals ${power}`,
+    ward: `monster hits do ${power} less for ${turns} turns`,
+    leech: `your hits heal ${power} for ${turns} turns`,
+    enchant: `your hits do ${power} more for ${turns} turns`,
+    thorns: `a monster that hits you takes ${power} for ${turns} turns`,
+    blur: `${power}% of monster hits miss for ${turns} turns`,
+    hex: `monster hits are ${power}% weaker for ${turns} turns`,
+    surge: `anything up to ${power} damage, and it may backfire`,
+    execute: `${power} damage to a badly hurt monster, else a third`,
+    escape: `${power}% to get away`,
+  }[spell.kind];
+}
+
+// The Wisdom to make out what a scroll holds, and to learn it. No roll.
+export const scrollWisdom = {
+  common: { read: 10, learn: 12 },
+  uncommon: { read: 12, learn: 14 },
+  rare: { read: 14, learn: 17 },
+  epic: { read: 17, learn: 20 },
+  legendary: { read: 20, learn: 24 },
+} as const satisfies Record<Rarity, { read: number; learn: number }>;
+
+/** Casting takes the Wisdom that learning did, so that it can't be borrowed. */
+export const canCast = ({ id, rarity }: { id: number; rarity: Rarity }, wisdom: number): boolean =>
+  id === starterSpell.id || wisdom >= scrollWisdom[rarity].learn;
+
+/** The one spell everyone starts with. */
+export const starterSpell = {
+  id: 0,
+  name: "SPARK",
+  description: "A little crackle from your fingertips. Everyone's first trick.",
+  rarity: "common",
+  spell: { kind: "bolt", power: 12 },
+} as const;
+
+/** How many spells fit, the starter among them. Discord's menus take no more. */
+export const spellbookSize = 25;
+
 export const rarities = {
   common: { weight: 60, low: 1, high: 3, statLow: 1, statHigh: 2, price: 30 },
   uncommon: { weight: 25, low: 3, high: 6, statLow: 2, statHigh: 3, price: 60 },
@@ -84,7 +327,9 @@ export type Bonus = { attack: number; defence: number };
 // Optional, as items from before ability scores have none.
 export type Boost = { stat?: Stat | null; statBonus?: number };
 // The level is the one it was rolled at, which sets its worth.
-export type Gear = Bonus & Boost & { slot: Slot; rarity: Rarity; level?: number };
+// A scroll's slot is "scroll", and it alone has a spell.
+export type Gear = Bonus &
+  Boost & { slot: LootKind; rarity: Rarity; level?: number; spell?: Spell | null };
 
 /** A higher challenge rating makes the rarer tiers likelier. */
 function rollRarity(rng: Rng, challenge: number): Rarity {
@@ -100,8 +345,18 @@ function rollRarity(rng: Rng, challenge: number): Rarity {
   return "common";
 }
 
-export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slots)): Gear {
+export function rollSpell(rng: Rng, rarity: Rarity): Spell {
+  const kind = pick(rng, spellKinds);
+  const [low, high] = spells[kind].power[rarity];
+  return { kind, power: roll(rng, low, high) };
+}
+
+export function rollGear(rng: Rng, challenge: number, slot: LootKind = pickKind(rng)): Gear {
   const rarity = rollRarity(rng, challenge);
+  if (slot === "scroll") {
+    const spell = rollSpell(rng, rarity);
+    return { slot, rarity, attack: 0, defence: 0, statBonus: 0, level: challenge, spell };
+  }
   const bonus = roll(rng, rarities[rarity].low, rarities[rarity].high);
   const attack = {
     weapon: bonus,

@@ -11,6 +11,8 @@ const counted: Record<string, [what: string, outcome: string]> = {
   battle: ["mode", "outcome"],
   flee: ["", "success"],
   item: ["item", "where"],
+  cast: ["spell", "rarity"],
+  learn: ["spell", "rarity"],
   drop: ["item", ""],
   stock: ["", ""],
   purchase: ["rarity", "outcome"],

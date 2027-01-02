@@ -15,6 +15,7 @@ import {
   ofMember,
   packSize,
   setHealth,
+  spendMana,
   take,
   tally,
 } from "./character.ts";
@@ -22,9 +23,17 @@ import {
   type Abilities,
   type Bonus,
   type Consumable,
+  consumableNames,
+  backfireChance,
+  canCast,
+  executeBelow,
   consumables,
+  effect,
   fleeOdds,
   type Gear,
+  type LootKind,
+  type Rarity,
+  maxMana,
   monsterFightDamage,
   monsterReward,
   oddsFor,
@@ -39,14 +48,18 @@ import {
   roll,
   rollEnemy,
   rollGear,
-  type Slot,
+  type Spell,
+  type SpellKind,
+  spellPower,
+  spells,
   type Stat,
   statName,
   statShort,
   stats,
   strike,
 } from "./rules.ts";
-import { itemText, monsterText, type Named, obstacleText, places } from "./text.ts";
+import { about, scrollFacts, title } from "./scrolls.ts";
+import { itemText, monsterText, type Named, obstacleText, places, spellText } from "./text.ts";
 
 export type Loot = Gear & Named;
 // A run saved before ability scores has options with no stat.
@@ -66,11 +79,14 @@ export type Battle = {
   hp: number;
   taken: number;
   turns: number;
+  /** Spells still at work. A fight saved before spells has none. */
+  effects?: Effect[];
 };
+type Effect = { kind: SpellKind; power: number; turns: number };
 type Run = typeof runs.$inferSelect;
 
 /** What can be done in a fight. */
-export const moves = ["attack", "item", "flee", "auto"] as const;
+export const moves = ["attack", "item", "cast", "flee", "auto"] as const;
 export type Move = (typeof moves)[number];
 
 export const actions = ["go", "stop", ...riskNames, ...moves] as const;
@@ -82,7 +98,12 @@ export type View = {
   buttons: Button[];
   /** What can be used, in a fight. */
   bag?: { kind: Consumable; count: number }[];
+  /** The spells there is mana for, in a fight. */
+  castable?: { id: number; name: string; does: string; mana: number }[];
 };
+
+/** Who is looking at loot, which sets what they can make of a scroll. */
+type Reader = { abilities: Abilities };
 
 /** How long a run waits for its player. */
 export const idleLimit = 10 * 60_000;
@@ -94,8 +115,13 @@ const busyKey = ({ guildId, userId }: Member) => `${guildId}/${userId}`;
 export const boost = ({ stat, statBonus }: Gear): string =>
   stat ? `, +${statBonus} ${statName(stat)}` : "";
 
-export const describe = (item: Gear & { name: string }): string =>
-  `**${item.name}** (${item.rarity} ${item.slot}, +${item.attack} atk +${item.defence} def${boost(item)})`;
+export function describe(item: Loot, { abilities }: Reader): string {
+  const { wisdom, intelligence } = abilities;
+  const facts = item.spell
+    ? scrollFacts(item, wisdom, intelligence)
+    : `${item.rarity} ${item.slot}, +${item.attack} atk +${item.defence} def${boost(item)}`;
+  return `**${title(item, wisdom)}**${facts ? ` (${facts})` : ""}`;
+}
 
 const oddsOf = ({ risk, stat }: Option, scores: Abilities): number =>
   oddsFor(risk, stat && scores[stat]);
@@ -131,9 +157,10 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run): View {
-  const { level, health, maxHealth, bag, abilities } = character(db, member);
+  const me = character(db, member);
+  const { level, health, maxHealth, mana, bag, abilities, spellbook } = me;
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
-  const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
+  const footer = `❤️ ${health}/${maxHealth} · 🔷 ${mana}/${maxMana} · depth ${run.depth} · haul: ${haul}`;
   const { battle } = run;
   if (battle) {
     const buttons: Button[] = [
@@ -149,11 +176,25 @@ export function view(db: Db, member: Member, run: Run): View {
         "",
         `👹 ${battle.monster}: ❤️ ${battle.health}/${battle.maxHealth}`,
         `🧍 You: ${footer}`,
+        ...(battle.effects ?? []).map(
+          ({ kind, power, turns }) =>
+            `✨ ${kind}: ${power}, ${turns} more turn${turns === 1 ? "" : "s"}`,
+        ),
         `Your move. The monster wins if you haven't made one ${deadline}.`,
       ].join("\n"),
       step: run.step,
       buttons,
       bag,
+      castable: spellbook
+        .filter(
+          (known) => spells[known.spell.kind].mana <= mana && canCast(known, abilities.wisdom),
+        )
+        .map(({ id, name, spell }) => ({
+          id,
+          name,
+          does: effect(spell, abilities.intelligence),
+          mana: spells[spell.kind].mana,
+        })),
     };
   }
   if (run.encounter) {
@@ -209,7 +250,7 @@ function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "i
   const { level } = character(db, member);
   const lines = [`🏕️ You head home with ${run.xp} XP and ${run.gold} gold.`];
   if (level > before.level) lines.push(`🎉 Level ${level}!`);
-  for (const item of best.slice(0, room)) lines.push(describe(item));
+  for (const item of best.slice(0, room)) lines.push(describe(item, character(db, member)));
   if (best.length > room) lines.push(`Your pack is full: ${best.length - room} left behind.`);
   return { text: lines.join("\n"), buttons: [] };
 }
@@ -222,16 +263,21 @@ function die(db: Db, member: Member, run: Run, story: string): View {
   return { text: `${story}\n\n💀 You died, and lose everything from this run.`, buttons: [] };
 }
 
-const found = (item: Loot): string => `💰 ${describe(item)}\n> ${item.description}`;
+const found = (item: Loot, reader: Reader): string =>
+  `💰 ${describe(item, reader)}\n> ${about(item, reader.abilities.wisdom)}`;
 
 export async function findLoot(
   complete: Models["complete"],
   rng: Rng,
   challenge: number,
-  slot?: Slot,
+  slot?: LootKind,
 ): Promise<Loot> {
   const gear = rollGear(rng, challenge, slot);
-  return { ...gear, ...(await itemText(complete, gear.slot, gear.rarity)) };
+  const { rarity, spell } = gear;
+  const written = spell
+    ? await spellText(complete, spell.kind, rarity)
+    : await itemText(complete, gear.slot, rarity);
+  return { ...gear, ...written };
 }
 
 export const writeMonster = (complete: Models["complete"], rng: Rng) =>
@@ -271,7 +317,11 @@ async function encounter({ db, now, rng, models, ahead }: Game, member: Member, 
   if (kind === "treasure") {
     const loot = await (ahead?.loot(challenge) ?? findLoot(models.complete, rng, challenge));
     met({ rarity: loot.rarity });
-    Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
+    Object.assign(next, {
+      story: found(loot, character(db, member)),
+      loot: [...run.loot, loot],
+      depth: run.depth + 1,
+    });
     return save(db, member, next, now());
   }
   if (kind === "obstacle") {
@@ -317,6 +367,7 @@ async function encounter({ db, now, rng, models, ahead }: Game, member: Member, 
 }
 
 const sentence = (words: string): string => words.charAt(0) + words.slice(1).toLowerCase();
+const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
 // The model's names seldom say what a thing is, so the game does.
 const intro = ({ monster, name, description, cr }: Battle): string =>
@@ -332,11 +383,94 @@ function fought(member: Member, battle: Battle, outcome: string, mode = "manual"
   log("battle", { ...member, outcome, mode, monster, cr, turns, hpLost: taken, hp });
 }
 
+const active = (battle: Battle, kind: SpellKind): number =>
+  battle.effects?.find((effect) => effect.kind === kind)?.power ?? 0;
+
 function monsterStrikes(rng: Rng, battle: Battle, player: Bonus): string {
-  const damage = Math.min(battle.hp, monsterFightDamage * strike(rng, battle, player));
+  let blow = monsterFightDamage * strike(rng, battle, player);
+  const blur = active(battle, "blur");
+  if (blur && rng() < blur / 100) blow = 0;
+  // Something always gets through a hex and a ward.
+  if (blow) {
+    const hexed = Math.round(blow * (1 - active(battle, "hex") / 100));
+    blow = Math.max(1, hexed - active(battle, "ward"));
+  }
+  const damage = Math.min(battle.hp, blow);
   battle.hp -= damage;
   battle.taken += damage;
-  return damage ? `👹 It hits you for ${damage}.` : "👹 It misses.";
+  if (!damage) return "👹 It misses.";
+  const pricked = Math.min(battle.health, active(battle, "thorns"));
+  battle.health -= pricked;
+  const thorns = pricked ? ` Your thorns do ${pricked} back.` : "";
+  return `👹 It hits you for ${damage}.${thorns}`;
+}
+
+/**
+ * Casts a spell, and says what came of it and whether they got away. Undefined
+ * if it would be wasted.
+ */
+function cast(
+  db: Db,
+  member: Member,
+  battle: Battle,
+  { id, name, rarity, spell }: { id: number; name: string; rarity: Rarity; spell: Spell },
+  rng: Rng,
+): { told: string; away: boolean } | undefined {
+  const { mana, maxHealth, abilities } = character(db, member);
+  const { kind } = spell;
+  const cost = spells[kind].mana;
+  if (mana < cost || !canCast({ id, rarity }, abilities.wisdom)) return undefined;
+  const power = spellPower(spell, abilities.intelligence);
+  const heal = (amount: number): number => {
+    const healed = Math.max(0, Math.min(amount, maxHealth - battle.hp));
+    battle.hp += healed;
+    return healed;
+  };
+  const hurt = (amount = power): number => {
+    const damage = Math.min(battle.health, amount);
+    battle.health -= damage;
+    return damage;
+  };
+  let told: string;
+  let away = false;
+  if (kind === "bolt") told = `It hits for ${hurt()}.`;
+  else if (kind === "drain") {
+    const damage = hurt();
+    told = `It drains ${damage}, and you heal ${heal(Math.ceil(damage / 2))}.`;
+  } else if (kind === "mend") {
+    const healed = heal(power);
+    if (!healed) return undefined;
+    told = `+${healed} HP.`;
+  } else if (kind === "surge") {
+    if (rng() < backfireChance) {
+      // Of the base power, so that Intelligence never makes it worse.
+      const burnt = Math.min(battle.hp, Math.ceil(spell.power / 4));
+      battle.hp -= burnt;
+      battle.taken += burnt;
+      told = `It backfires! -${burnt} HP.`;
+    } else told = `It surges for ${hurt(roll(rng, 0, power))}.`;
+  } else if (kind === "execute") {
+    const badly = battle.health <= battle.maxHealth * executeBelow;
+    told = `It hits for ${hurt(badly ? power : Math.round(power / 3))}.`;
+  } else if (kind === "escape") {
+    away = rng() < power / 100;
+    told = away ? "You vanish." : "It fizzles!";
+  } else {
+    const others = (battle.effects ?? []).filter((effect) => effect.kind !== kind);
+    // One more than it lasts, as the turn it is cast on ends with it counted down.
+    battle.effects = [...others, { kind, power, turns: spells[kind].turns + 1 }];
+    told = `${capital(effect(spell, abilities.intelligence))}.`;
+  }
+  spendMana(db, member, cost);
+  log("cast", { ...member, spell: kind, rarity, id, power, cr: battle.cr });
+  return { told: `🪄 You cast ${name}. ${told}`, away };
+}
+
+/** Counts every spell's time down by a turn. */
+function fade(battle: Battle): void {
+  battle.effects = (battle.effects ?? [])
+    .map((effect) => ({ ...effect, turns: effect.turns - 1 }))
+    .filter(({ turns }) => turns > 0);
 }
 
 /**
@@ -348,7 +482,8 @@ export function turn(
   member: Member,
   step: number,
   move: Move,
-  item: Consumable | undefined,
+  // The item or spell picked.
+  value: string | undefined,
   now: number,
   rng: Rng,
 ): View | undefined {
@@ -356,7 +491,7 @@ export function turn(
   if (!run?.battle || run.step !== step) return undefined;
   const battle = { ...run.battle };
   // All or nothing, so that no potion is used up on a turn that isn't saved.
-  return db.transaction(() => play(db, member, run, battle, move, item, now, rng));
+  return db.transaction(() => play(db, member, run, battle, move, value, now, rng));
 }
 
 function play(
@@ -365,7 +500,7 @@ function play(
   run: Run,
   battle: Battle,
   move: Move,
-  item: Consumable | undefined,
+  value: string | undefined,
   now: number,
   rng: Rng,
 ): View {
@@ -373,13 +508,29 @@ function play(
   const next = { ...run, step: run.step + 1, battle: null as Battle | null };
   const mode = move === "auto" ? "auto" : "manual";
   let lines: string[] = [];
+  const escaped = (how: string) => {
+    fought(member, battle, "fled");
+    const story = `${intro(battle)}\n\n${how} No XP or gold for this one, and your haul is safe.`;
+    return save(db, member, { ...next, story }, now);
+  };
+  // Dead monsters don't hit back, and nor does one you've already fallen to.
+  const end = () => {
+    if (battle.health > 0 && battle.hp > 0) lines.push(monsterStrikes(rng, battle, player));
+    battle.turns++;
+    fade(battle);
+  };
   const attack = () => {
-    const damage = Math.min(battle.health, monsterFightDamage * strike(rng, player, battle));
+    let blow = monsterFightDamage * strike(rng, player, battle);
+    if (blow) blow += active(battle, "enchant");
+    const damage = Math.min(battle.health, blow);
     battle.health -= damage;
     lines.push(damage ? `🗡️ You hit for ${damage}.` : "🗡️ You miss.");
-    // Dead monsters don't hit back.
-    if (battle.health > 0) lines.push(monsterStrikes(rng, battle, player));
-    battle.turns++;
+    const healed = damage ? Math.min(active(battle, "leech"), player.maxHealth - battle.hp) : 0;
+    if (healed > 0) {
+      battle.hp += healed;
+      lines.push(`🩸 You leech ${healed} HP.`);
+    }
+    end();
   };
 
   if (move === "attack") attack();
@@ -395,22 +546,31 @@ function play(
     const success = rng() < odds;
     log("flee", { ...member, success, odds, dexterity, cr: battle.cr });
     battle.turns++;
-    if (success) {
-      fought(member, battle, "fled");
-      const story = `${intro(battle)}\n\n🏃 You get away. No XP or gold for this one, and your haul is safe.`;
-      return save(db, member, { ...next, story }, now);
-    }
+    if (success) return escaped("🏃 You get away.");
     lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
+    fade(battle);
+  } else if (move === "cast") {
+    const spell = player.spellbook.find(({ id }) => String(id) === value);
+    const done = spell && cast(db, member, battle, spell, rng);
+    if (!done) return view(db, member, run);
+    if (done.away) {
+      battle.turns++;
+      setHealth(db, member, battle.hp);
+      return escaped(done.told);
+    }
+    lines.push(done.told);
+    end();
   } else {
+    const item = consumableNames.find((name) => name === value);
     if (!item) return view(db, member, run);
     const { name, emoji, heal } = consumables[item];
     const healed = Math.min(heal, player.maxHealth - battle.hp);
     // Wasted at full health, so neither it nor the turn is used up.
     if (healed <= 0 || !take(db, member, item)) return view(db, member, run);
     battle.hp += healed;
-    battle.turns++;
     log("item", { ...member, item, where: "fight", healed });
-    lines.push(`${emoji} You use a ${name}: +${healed} HP.`, monsterStrikes(rng, battle, player));
+    lines.push(`${emoji} You use a ${name}: +${healed} HP.`);
+    end();
   }
 
   setHealth(db, member, battle.hp);
@@ -452,24 +612,25 @@ export function drink(db: Db, member: Member, item: Consumable, now: number): vo
   log("item", { ...member, item, where: "inventory", healed });
 }
 
-/** Whether resting would heal them now. */
-export const canRest = (
-  { health, maxHealth, restedAt }: ReturnType<typeof character>,
-  now: number,
-): boolean => health < maxHealth && now >= restedAt + restEvery;
+const spent = ({ health, maxHealth, mana, maxMana }: ReturnType<typeof character>): boolean =>
+  health < maxHealth || mana < maxMana;
 
-/** Heals to full, if they can rest, and says what came of it. */
+/** Whether resting would do anything for them now. */
+export const canRest = (me: ReturnType<typeof character>, now: number): boolean =>
+  spent(me) && now >= me.restedAt + restEvery;
+
+/** Restores health and mana, if they can rest, and says what came of it. */
 export function rest(db: Db, member: Member, now: number): string {
   if (adventuring(db, member, now)) return "No resting while you're adventuring.";
   const me = character(db, member);
-  if (me.health >= me.maxHealth) return "You're already in full health.";
+  if (!spent(me)) return "You're already in full health and mana.";
   if (!canRest(me, now)) return `You can rest again ${when(me.restedAt + restEvery)}.`;
   db.transaction(() => {
     setHealth(db, member, me.maxHealth);
-    db.update(players).set({ restedAt: now }).where(ofMember(players, member)).run();
+    db.update(players).set({ restedAt: now, manaSpent: 0 }).where(ofMember(players, member)).run();
   });
   log("rest", { ...member, healed: me.maxHealth - me.health });
-  return `🛌 You rest, and are back to ${me.maxHealth}/${me.maxHealth} HP.`;
+  return `🛌 You rest, and are back to ${me.maxHealth}/${me.maxHealth} HP and ${me.maxMana} mana.`;
 }
 
 function save(db: Db, member: Member, run: Run, now: number): View {
@@ -589,7 +750,7 @@ async function attempt(
   chose({ ...won, rarity: item?.rarity });
   const story = [
     `✅ ${label}\nIt works! +${won.xp} XP, +${won.gold} gold`,
-    ...(item ? [found(item)] : []),
+    ...(item ? [found(item, character(db, member))] : []),
   ].join("\n");
   const haul = item ? [...run.loot, item] : run.loot;
   return save(

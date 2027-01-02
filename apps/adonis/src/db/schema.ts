@@ -10,7 +10,7 @@ import {
 
 import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
 import type { Written } from "../rpg/ahead.ts";
-import type { Abilities, Consumable, Rarity, Slot, Stat } from "../rpg/rules.ts";
+import type { Abilities, Consumable, LootKind, Rarity, Spell, Stat } from "../rpg/rules.ts";
 import type { Offer } from "../rpg/shop.ts";
 
 // A character is one member of one server.
@@ -30,6 +30,8 @@ export const players = sqliteTable(
     spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),
     // When the last wish was made, in ms, for its cooldown.
     wishedAt: integer().notNull().default(0),
+    // Mana spent, rather than left, like damage.
+    manaSpent: integer().notNull().default(0),
     gold: integer().notNull().default(0),
     // For the leaderboard.
     adventures: integer().notNull().default(0),
@@ -44,7 +46,7 @@ export const items = sqliteTable(
   {
     id: integer().primaryKey({ autoIncrement: true }),
     ...member,
-    slot: text().$type<Slot>().notNull(),
+    slot: text().$type<LootKind>().notNull(),
     rarity: text().$type<Rarity>().notNull(),
     name: text().notNull(),
     description: text().notNull(),
@@ -56,6 +58,8 @@ export const items = sqliteTable(
     equipped: integer({ mode: "boolean" }).notNull().default(false),
     // The level it was rolled at. Items from before this are worth the least.
     level: integer().notNull().default(1),
+    // What a scroll holds.
+    spell: text({ mode: "json" }).$type<Spell>(),
   },
   (table) => [
     foreignKey({
@@ -65,6 +69,25 @@ export const items = sqliteTable(
     uniqueIndex("one_item_per_slot")
       .on(table.guildId, table.userId, table.slot)
       .where(sql`${table.equipped} = 1`),
+  ],
+);
+
+// The spells a member has learned from scrolls. The starter isn't kept.
+export const learned = sqliteTable(
+  "learned_spells",
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    ...member,
+    rarity: text().$type<Rarity>().notNull(),
+    name: text().notNull(),
+    description: text().notNull(),
+    spell: text({ mode: "json" }).$type<Spell>().notNull(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.guildId, table.userId],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
   ],
 );
 

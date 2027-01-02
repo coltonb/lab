@@ -45,7 +45,7 @@ import {
   stats,
   strike,
 } from "./rules.ts";
-import { itemText, monsters, monsterText, type Named, obstacles, obstacleText } from "./text.ts";
+import { itemText, monsterText, type Named, obstacleText, places } from "./text.ts";
 
 export type Loot = Gear & Named;
 // A run saved before ability scores has options with no stat.
@@ -130,7 +130,7 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
 export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { level, health, maxHealth, bag } = character(db, member, now);
+  const { level, health, maxHealth, bag, abilities } = character(db, member, now);
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   const { battle } = run;
@@ -156,13 +156,22 @@ export function view(db: Db, member: Member, run: Run, now: number): View {
     };
   }
   if (run.encounter) {
+    // In the text, as a button cuts a long label off.
+    const choices = run.encounter.options.map((option, index) => {
+      const letter = String.fromCodePoint(65 + index);
+      const stat = option.stat ? statShort(option.stat) : undefined;
+      const cr = `CR ${level + run.depth + risks[option.risk].cr}`;
+      const odds = `${Math.round(oddsOf(option, abilities) * 100)}%`;
+      return {
+        line: `**${letter}.** ${option.label}\n-# ${[stat, cr, odds].filter(Boolean).join(" · ")}`,
+        button: { action: option.risk, label: [letter, stat].filter(Boolean).join(" · ") },
+      };
+    });
+    const lines = choices.map(({ line }) => line).join("\n");
     return {
-      text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${footer}`,
+      text: `${run.story}\n\n🚧 ${run.encounter.scene}\n\n${lines}\n\n${footer}`,
       step: run.step,
-      buttons: run.encounter.options.map((option) => ({
-        action: option.risk,
-        label: `CR ${level + run.depth + risks[option.risk].cr} · ${titled(option)}`,
-      })),
+      buttons: choices.map(({ button }) => button),
     };
   }
   return {
@@ -258,7 +267,7 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
       return stat;
     };
     const tied = { careful: draw(), daring: draw(), reckless: draw() };
-    const text = await obstacleText(models.complete, pick(rng, obstacles), tied);
+    const text = await obstacleText(models.complete, pick(rng, places), tied);
     const options = riskNames
       .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)
@@ -268,12 +277,11 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
     met();
     return save(db, member, next, now());
   }
-  const kindOfMonster = pick(rng, monsters);
-  const monster = await monsterText(models.complete, kindOfMonster);
+  const { kind: monsterKind, ...monster } = await monsterText(models.complete, pick(rng, places));
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
   const battle: Battle = {
-    monster: sentence(kindOfMonster),
+    monster: sentence(monsterKind),
     ...monster,
     cr: challenge,
     attack: enemy.attack,
@@ -284,7 +292,7 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
     taken: 0,
     turns: 0,
   };
-  met({ monster: kindOfMonster });
+  met({ monster: monsterKind });
   next.story = "";
   // Half the time the monster gets in first.
   if (rng() >= 0.5) {
@@ -304,7 +312,7 @@ const sentence = (words: string): string => words.charAt(0) + words.slice(1).toL
 // The model's names seldom say what a thing is, so the game does.
 const intro = ({ monster, name, description, cr }: Battle): string =>
   [
-    `⚔️ **Fight!** A ${monster.toLowerCase()} attacks you.`,
+    `⚔️ **Fight!** ${/^[aeiou]/i.test(monster) ? "An" : "A"} ${monster.toLowerCase()} attacks you.`,
     `**${name}** (CR ${cr})`,
     `> ${description}`,
   ].join("\n");

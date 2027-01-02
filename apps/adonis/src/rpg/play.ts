@@ -554,7 +554,7 @@ function leaderboard(db: Db, guildId: string): string {
 const raises: Partial<Record<Stat, string>> = {
   charisma: "Raises what you sell for",
   intelligence: "Strengthens your spells",
-  wisdom: "Lets you read and learn scrolls",
+  wisdom: "Raises max mana, and reads and learns scrolls",
   strength: "Raises attack",
   dexterity: "Raises defence",
   constitution: "Raises max health",

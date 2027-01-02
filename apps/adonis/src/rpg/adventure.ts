@@ -33,7 +33,6 @@ import {
   type Gear,
   type LootKind,
   type Rarity,
-  maxMana,
   monsterFightDamage,
   monsterReward,
   oddsFor,
@@ -158,7 +157,7 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
 
 export function view(db: Db, member: Member, run: Run): View {
   const me = character(db, member);
-  const { level, health, maxHealth, mana, bag, abilities, spellbook } = me;
+  const { level, health, maxHealth, mana, maxMana, bag, abilities, spellbook } = me;
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · 🔷 ${mana}/${maxMana} · depth ${run.depth} · haul: ${haul}`;
   const { battle } = run;

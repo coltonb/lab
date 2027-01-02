@@ -238,8 +238,8 @@ export const spells = {
   { mana: number; turns: number; power: Record<Rarity, Range> }
 >;
 
-/** Restored by resting. */
-export const maxMana = 40;
+/** Restored by resting. Like health, what is spent stays spent if the most changes. */
+export const maxMana = ({ wisdom }: Abilities): number => 40 + 3 * (wisdom - baseScore);
 
 // The most a percentage can reach, whatever the Intelligence.
 const mostPower: Partial<Record<SpellKind, number>> = { blur: 75, hex: 75, escape: 100 };

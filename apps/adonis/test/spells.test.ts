@@ -144,7 +144,8 @@ test("every spell can be cast", async () => {
     expect(press(first?.step ?? 0, "cast", id, rolls(0.5))?.text).toContain(
       `You cast ${kind.toUpperCase()}.`,
     );
-    expect(character(db, ann).mana).toBe(40 - spells[kind].mana);
+    // 12 Wisdom.
+    expect(character(db, ann).mana).toBe(46 - spells[kind].mana);
   }
 });
 

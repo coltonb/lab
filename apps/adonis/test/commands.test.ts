@@ -30,6 +30,17 @@ function interaction(commandName: string | undefined) {
   return { interaction: fake as unknown as Interaction, replies };
 }
 
+test("help links to the wiki, to the asker only", async () => {
+  const help = interaction("help");
+  await handle(help.interaction, game);
+  expect(help.replies).toMatchObject([
+    {
+      content: expect.stringContaining("https://lab-pages.coltonb.net/adonis/"),
+      flags: MessageFlags.Ephemeral,
+    },
+  ]);
+});
+
 test("ping is answered, to the asker only", async () => {
   const ping = interaction("ping");
   await handle(ping.interaction, game);

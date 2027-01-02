@@ -78,7 +78,7 @@ const plain = (text: string): Reply => ({ text, controls: [] });
 /** A reply for the asker alone. */
 const refusal = (text: string): Reply => ({ ...plain(text), private: true });
 
-type GameCommand = Exclude<Command, { name: "ping" | "ask" }>;
+type GameCommand = Exclude<Command, { name: "ping" | "help" | "ask" }>;
 
 export async function play(game: Game, actor: Actor, command: GameCommand, screen: Screen) {
   const { db, now } = game;

@@ -12,7 +12,8 @@ its lock file is at the root.
 Invite the bot to a server with the `bot` and `applications.commands` scopes. It
 needs no privileged intents. Adventures get a thread each if the bot may create
 public threads and send messages in them, and otherwise stay in one message.
-`/ping` checks that it is awake.
+`/ping` checks that it is awake,
+and `/help` links to the game's wiki.
 
 `/ask` is answered by a very small model, the `llm` service in
 [`lab`'s compose file](../../deploy/hosts/lab/compose.yaml). It is for fun: expect
@@ -20,7 +21,9 @@ it to be wrong.
 
 ## Game
 
-A small RPG, played in a server. Each server has its own characters.
+A small RPG, played in a server. Each server has its own characters. Players read
+the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
+[in the site](../github-pages/src/adonis/index.html).
 
 | Command        | Does                                                                 |
 | -------------- | -------------------------------------------------------------------- |

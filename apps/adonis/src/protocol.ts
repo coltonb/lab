@@ -3,7 +3,9 @@
 // as src/discord/, turns its own events into these and back.
 
 export type Command =
-  | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell" }
+  | {
+      name: "ping" | "help" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell";
+    }
   /** From /rest, or a button, which names whose it is. */
   | { name: "rest"; player?: string }
   | { name: "ask"; question: string }

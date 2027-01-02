@@ -52,6 +52,7 @@ wish.addStringOption((option) =>
 
 export const commands = [
   command("ping", "Check that Adonis is awake"),
+  command("help", "How to play, and the rules"),
   ask,
   inServer("stats", "Your level, XP, health and ability scores"),
   inServer("inventory", "What you have, and equip or drop it"),
@@ -68,6 +69,7 @@ function slash(interaction: ChatInputCommandInteraction): Command | undefined {
   const { commandName: name, options } = interaction;
   switch (name) {
     case "ping":
+    case "help":
     case "stats":
     case "inventory":
     case "adventure":

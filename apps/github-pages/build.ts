@@ -1,5 +1,5 @@
-// Build the site into dist/: a list of the apps, and the page that encrypts to
-// the public key in deploy/age.recipient, in encrypt/.
+// Build the site into dist/: a list of the apps, adonis's wiki in adonis/, and
+// the page that encrypts to the public key in deploy/age.recipient, in encrypt/.
 import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
 import { build } from "esbuild";
 
@@ -23,6 +23,7 @@ const allowed = new Set([
 
 await rm(path("dist"), { recursive: true, force: true });
 await mkdir(path("dist/encrypt"), { recursive: true });
+await mkdir(path("dist/adonis"), { recursive: true });
 const { metafile } = await build({
   metafile: true,
   entryPoints: [path("src/main.ts")],
@@ -40,6 +41,6 @@ if (unexpected.length > 0) {
   await rm(path("dist"), { recursive: true });
   throw new Error(`not allowed in the encrypt page: ${[...new Set(unexpected)].join(", ")}`);
 }
-for (const file of ["index.html", "style.css", "encrypt/index.html"]) {
+for (const file of ["index.html", "style.css", "encrypt/index.html", "adonis/index.html"]) {
   await copyFile(path(`src/${file}`), path(`dist/${file}`));
 }

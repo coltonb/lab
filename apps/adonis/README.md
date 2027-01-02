@@ -62,6 +62,46 @@ The `llm` service writes all the names, descriptions and options, as they are
 needed, so a step takes some seconds. The code rolls everything that counts: see
 [`rules.ts`](src/rpg/rules.ts).
 
+## Code
+
+The bot takes abstract commands and gives abstract replies, defined in
+[`protocol.ts`](src/protocol.ts): who asked for what, what to show, and which
+buttons and menus can follow. [`commands.ts`](src/commands.ts) carries them out,
+with the game in `src/rpg/`. What the game runs on (database, clock, dice and
+models) is passed in as a [`Game`](src/game.ts), so that a test can bring its
+own.
+
+Two things use it: [`src/discord/`](src/discord), the bot, and
+[`playtest/`](playtest). Nothing else may import from Discord, which lint
+checks. This is a directory boundary and not a workspace package, as both are
+part of this app and nothing else uses the game.
+
+## Play test
+
+The game without Discord, a line at a time, for a person or an agent. In this
+directory:
+
+```sh
+pnpm run play                      # then type commands and button numbers
+pnpm run play /adventure           # or one line at a time
+pnpm run play 1
+pnpm run play 'bob: /fight ann'    # as another player
+```
+
+The game is kept in `playtest/.state/`, with the events it logged in
+`game.db.log`. Delete it to start again, or name another with `--db`.
+
+By default a stub stands in for the models: it writes back what it was asked
+for, and grants a wish by the word in it, such as `gold`. To play against the
+real ones, which download a few GB the first time, start them from the repo
+root, then add `--real`:
+
+```sh
+docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml up -d --wait llm kev
+pnpm --filter adonis run play --real
+docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml down
+```
+
 ## Metrics and logs
 
 The bot serves Prometheus metrics to `lab`'s VictoriaMetrics, and logs a line for

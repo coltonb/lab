@@ -2,7 +2,7 @@ import type { Interaction } from "discord.js";
 import { expect, test, vi } from "vitest";
 
 import { registry } from "../src/metrics.ts";
-import { observe } from "../src/observe.ts";
+import { observe } from "../src/discord/observe.ts";
 
 const press = {
   isChatInputCommand: () => false,

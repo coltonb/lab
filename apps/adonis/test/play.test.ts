@@ -1,14 +1,22 @@
 // The game as Discord sees it.
 import { type Interaction, MessageFlags } from "discord.js";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
-import { handle } from "../src/commands.ts";
+import { stub } from "../playtest/stub.ts";
 import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
+import { handle } from "../src/discord/adapter.ts";
+import type { Game } from "../src/game.ts";
 import { addXp, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
+
+let dice = Math.random;
+const game: Game = { db, now: () => Date.now(), rng: () => dice(), models: stub };
+beforeEach(() => {
+  dice = Math.random;
+});
 
 type Sent = { content?: string; components?: any[]; embeds?: any[]; flags?: number };
 
@@ -31,7 +39,7 @@ async function send(userId: string, what: Record<string, unknown>) {
       options: { getUser: () => ({ id: "bob", bot: false }) },
       ...what,
     } as unknown as Interaction,
-    db,
+    game,
   );
   return sent;
 }
@@ -106,10 +114,7 @@ test("equipment and points stay put during an adventure", async () => {
   const [before] = await send("gus", { commandName: "inventory" });
   const value = before?.components?.[0].components[0].options[0].value as string;
   const [sheet] = await send("gus", { commandName: "stats" });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "hm" } }] }),
-  );
-  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  dice = () => 0.9;
   await send("gus", { commandName: "adventure" });
 
   // Menus from before it began do nothing.
@@ -122,10 +127,7 @@ test("equipment and points stay put during an adventure", async () => {
 });
 
 test("an adventure's buttons are its player's", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "hm" } }] }),
-  );
-  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  dice = () => 0.9;
   const [shown] = await send("dee", { commandName: "adventure" });
   const [first] = ids(shown);
   expect(first).toMatch(/^adventure:dee:\d+:/);
@@ -147,11 +149,8 @@ test("the leaderboard counts fights, in order of level", async () => {
 });
 
 test("a fight is played through Discord", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "hm" } }] }),
-  );
   // A monster, which the player moves before.
-  vi.spyOn(Math, "random").mockReturnValue(0);
+  dice = () => 0;
   const kim = { guildId: "g", userId: "kim" };
   // Hurt, so that a potion is of use.
   setHealth(db, kim, 40, Date.now());

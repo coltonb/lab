@@ -2,7 +2,10 @@
 // stops, and lost if they die.
 import type { Db } from "../db/open.ts";
 import { items, runs } from "../db/schema.ts";
+import type { Game } from "../game.ts";
 import { log } from "../log.ts";
+import type { Models } from "../models.ts";
+import { when } from "../protocol.ts";
 import {
   addGold,
   addXp,
@@ -137,8 +140,7 @@ export function view(db: Db, member: Member, run: Run, now: number): View {
       { action: "flee", label: "DEX · Flee" },
     ];
     if (battle.turns === 0) buttons.push({ action: "auto", label: "Auto battle" });
-    // Discord shows this as a time from now.
-    const deadline = `<t:${Math.ceil((run.updatedAt + idleLimit) / 1000)}:R>`;
+    const deadline = when(run.updatedAt + idleLimit);
     return {
       text: [
         intro(battle),
@@ -212,13 +214,18 @@ function die(db: Db, member: Member, run: Run, story: string, now: number): View
 
 const found = (item: Loot): string => `💰 ${describe(item)}\n> ${item.description}`;
 
-export async function findLoot(rng: Rng, challenge: number, slot?: Slot): Promise<Loot> {
+export async function findLoot(
+  complete: Models["complete"],
+  rng: Rng,
+  challenge: number,
+  slot?: Slot,
+): Promise<Loot> {
   const gear = rollGear(rng, challenge, slot);
-  return { ...gear, ...(await itemText(gear.slot, gear.rarity)) };
+  return { ...gear, ...(await itemText(complete, gear.slot, gear.rarity)) };
 }
 
 /** Writes the next encounter and, if it needs no choice, plays it out. */
-async function encounter(db: Db, member: Member, run: Run, now: () => number, rng: Rng) {
+async function encounter({ db, now, rng, models }: Game, member: Member, run: Run) {
   const challenge = character(db, member, now()).level + run.depth;
   // Never loot first, which would be free to whoever stops straight away.
   const kind = pick(
@@ -237,7 +244,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
   const met = (more: Record<string, unknown> = {}) =>
     log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
-    const loot = await findLoot(rng, challenge);
+    const loot = await findLoot(models.complete, rng, challenge);
     met({ rarity: loot.rarity });
     Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
     return save(db, member, next, now());
@@ -251,7 +258,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
       return stat;
     };
     const tied = { careful: draw(), daring: draw(), reckless: draw() };
-    const text = await obstacleText(pick(rng, obstacles));
+    const text = await obstacleText(models.complete, pick(rng, obstacles));
     const options = riskNames
       .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)
@@ -262,7 +269,7 @@ async function encounter(db: Db, member: Member, run: Run, now: () => number, rn
     return save(db, member, next, now());
   }
   const kindOfMonster = pick(rng, monsters);
-  const monster = await monsterText(kindOfMonster);
+  const monster = await monsterText(models.complete, kindOfMonster);
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
   const battle: Battle = {
@@ -450,7 +457,8 @@ async function alone(member: Member, play: () => Promise<View>): Promise<View | 
 }
 
 /** Starts a run, or shows the one under way. Undefined if a step is being written. */
-export function start(db: Db, member: Member, now: () => number, rng: Rng) {
+export function start(game: Game, member: Member) {
+  const { db, now } = game;
   return alone(member, async () => {
     const existing = currentRun(db, member, now());
     if (existing) return view(db, member, existing, now());
@@ -469,7 +477,7 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
       battle: null,
       updatedAt: now(),
     };
-    const first = await encounter(db, member, run, now, rng);
+    const first = await encounter(game, member, run);
     // After, so that one the model couldn't write isn't counted.
     tally(db, member, "adventures");
     return first;
@@ -479,34 +487,26 @@ export function start(db: Db, member: Member, now: () => number, rng: Rng) {
 const refusal = (text: string): View => ({ text, buttons: [] });
 
 /** Plays a button. Undefined if it is out of date. */
-export function act(
-  db: Db,
-  member: Member,
-  step: number,
-  action: Button["action"],
-  now: () => number,
-  rng: Rng,
-) {
+export function act(game: Game, member: Member, step: number, action: Button["action"]) {
+  const { db, now } = game;
   const run = currentRun(db, member, now());
   if (!run || run.step !== step) return Promise.resolve(undefined);
   return alone(member, async () => {
     // A fight's moves are turn()'s.
     if (run.battle) return view(db, member, run, now());
     if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
-    if (action === "go" && !run.encounter) return encounter(db, member, run, now, rng);
+    if (action === "go" && !run.encounter) return encounter(game, member, run);
     const option = run.encounter?.options.find(({ risk }) => risk === action);
     if (!option) return view(db, member, run, now());
-    return attempt(db, member, run, option, now, rng);
+    return attempt(game, member, run, option);
   });
 }
 
 async function attempt(
-  db: Db,
+  { db, now, rng, models }: Game,
   member: Member,
   run: Run,
   option: Option,
-  now: () => number,
-  rng: Rng,
 ): Promise<View> {
   const { risk } = option;
   const { xp, gold, loot, damage } = risks[risk];
@@ -530,7 +530,7 @@ async function attempt(
     setHealth(db, member, left, now());
     return save(db, member, { ...next, story }, now());
   }
-  const item = rng() < loot ? await findLoot(rng, challenge) : undefined;
+  const item = rng() < loot ? await findLoot(models.complete, rng, challenge) : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
   chose({ ...won, rarity: item?.rarity });
   const story = [

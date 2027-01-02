@@ -53,6 +53,7 @@ export const commands = [
   inServer("stats", "Your level, XP, health and ability scores"),
   inServer("inventory", "What you have, and equip or drop it"),
   inServer("adventure", "Go looking for trouble"),
+  inServer("rest", "Heal to full, at most hourly"),
   fight,
   wish,
   inServer("shop", "Gear for your level, restocked at most hourly"),
@@ -67,6 +68,7 @@ function slash(interaction: ChatInputCommandInteraction): Command | undefined {
     case "stats":
     case "inventory":
     case "adventure":
+    case "rest":
     case "shop":
     case "sell":
     case "leaderboard":

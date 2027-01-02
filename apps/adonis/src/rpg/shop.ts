@@ -39,7 +39,7 @@ export async function stockUp(
   stocking.add(key(member));
   try {
     const began = now();
-    const { level } = character(db, member, began);
+    const { level } = character(db, member);
     // A different slot for each, so that there is something to choose.
     const unused: Slot[] = [...slots];
     const offers: Offer[] = [];
@@ -79,7 +79,7 @@ export function buy(db: Db, member: Member, stockedAt: number, index: number, no
   const offer = stock?.stockedAt === stockedAt ? stock.offers[index] : undefined;
   if (!stock || !offer) return refuse("stale", "That stock is gone. Use /shop for the new one.");
   if (offer.sold) return refuse("sold", "You already bought that one.");
-  const me = character(db, member, now);
+  const me = character(db, member);
   if (me.pack.length >= packSize) {
     return refuse("full", "Your pack is full. Sell or drop something first.");
   }
@@ -87,7 +87,7 @@ export function buy(db: Db, member: Member, stockedAt: number, index: number, no
   if (me.gold < price) return refuse("poor", `That costs ${price} gold, and you have ${me.gold}.`);
   const offers = stock.offers.with(index, { ...offer, sold: true });
   db.transaction(() => {
-    addGold(db, member, -price, now);
+    addGold(db, member, -price);
     db.insert(items)
       .values({ ...item, ...member })
       .run();
@@ -99,8 +99,8 @@ export function buy(db: Db, member: Member, stockedAt: number, index: number, no
 }
 
 /** What the member gets for each item in their pack. */
-export function forSale(db: Db, member: Member, now: number) {
-  const { pack, abilities, gold } = character(db, member, now);
+export function forSale(db: Db, member: Member) {
+  const { pack, abilities, gold } = character(db, member);
   const offers = pack.map((item) => ({
     item,
     price: sellPrice(item.rarity, item.level, abilities.charisma),
@@ -111,7 +111,7 @@ export function forSale(db: Db, member: Member, now: number) {
 /** Sells an item from the pack. What is worn is not for sale. */
 export function sell(db: Db, member: Member, id: number, now: number): Trade {
   if (adventuring(db, member, now)) return { done: false, why: away };
-  const { offers, gold, charisma } = forSale(db, member, now);
+  const { offers, gold, charisma } = forSale(db, member);
   const offer = offers.find(({ item }) => item.id === id);
   if (!offer) return { done: false, why: "That isn't in your pack any more." };
   const { item, price } = offer;
@@ -119,7 +119,7 @@ export function sell(db: Db, member: Member, id: number, now: number): Trade {
     db.delete(items)
       .where(and(ofMember(items, member), eq(items.id, id)))
       .run();
-    addGold(db, member, price, now);
+    addGold(db, member, price);
   });
   log("sale", { ...member, rarity: item.rarity, price, charisma, gold: gold + price });
   return { done: true, text: `💰 You sold **${item.name}** for ${price} gold.` };

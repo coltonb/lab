@@ -86,7 +86,7 @@ test("the inventory equips and drops", async () => {
 });
 
 test("points from levels are spent, and taken back, by their owner", async () => {
-  addXp(db, { guildId: "g", userId: "fay" }, xpFor(3), Date.now());
+  addXp(db, { guildId: "g", userId: "fay" }, xpFor(3));
   const [shown] = await send("fay", { commandName: "stats" });
   expect(shown?.content).toContain("**Points to spend** 2");
   const [menu] = ids(shown);
@@ -106,7 +106,7 @@ test("points from levels are spent, and taken back, by their owner", async () =>
 
 test("equipment and points stay put during an adventure", async () => {
   const gus = { guildId: "g", userId: "gus" };
-  addXp(db, gus, xpFor(2), Date.now());
+  addXp(db, gus, xpFor(2));
   const hat = { slot: "head", rarity: "common", name: "HAT", description: "A HAT!" } as const;
   db.insert(items)
     .values({ ...gus, ...hat, attack: 0, defence: 1 })
@@ -139,7 +139,7 @@ test("the leaderboard counts fights, in order of level", async () => {
   // Someone no earlier test has fought.
   const ivy = { getUser: () => ({ id: "ivy", bot: false }) };
   const [challenge] = await send("hal", { commandName: "fight", options: ivy });
-  addXp(db, { guildId: "g", userId: "hal" }, xpFor(9), Date.now());
+  addXp(db, { guildId: "g", userId: "hal" }, xpFor(9));
   await send("ivy", { button: ids(challenge)[0] });
   const [board] = await send("hal", { commandName: "leaderboard" });
   expect(board?.content).toMatch(/1\. <@hal> · \*\*Level 9/);
@@ -153,9 +153,10 @@ test("a fight is played through Discord", async () => {
   dice = () => 0;
   const kim = { guildId: "g", userId: "kim" };
   // Hurt, so that a potion is of use.
-  setHealth(db, kim, 40, Date.now());
+  setHealth(db, kim, 40);
   give(db, kim, "potion");
-  const [shown] = await send("kim", { commandName: "adventure" });
+  const [offer] = await send("kim", { commandName: "adventure" });
+  const shown = (await send("kim", { button: ids(offer)[1] })).at(-1);
   const [attack, flee, auto, item] = ids(shown);
   expect([attack, flee, auto, item].map((id) => id?.split(":").at(-1))).toStrictEqual([
     "attack",
@@ -175,7 +176,7 @@ test("a fight is played through Discord", async () => {
 
 test("a potion is used from the inventory", async () => {
   const lou = { guildId: "g", userId: "lou" };
-  setHealth(db, lou, 10, Date.now());
+  setHealth(db, lou, 10);
   give(db, lou, "potion");
   const [bag] = await send("lou", { commandName: "inventory" });
   expect(bag?.embeds?.[0].description).toContain("Health potion ×1");
@@ -184,9 +185,39 @@ test("a potion is used from the inventory", async () => {
   expect(drunk?.components).toStrictEqual([]);
 });
 
+test("a hurt player is offered a rest before setting off", async () => {
+  dice = () => 0;
+  const ned = { guildId: "g", userId: "ned" };
+  setHealth(db, ned, 40);
+  const [offer] = await send("ned", { commandName: "adventure" });
+  expect(offer?.content).toContain("40/100");
+  const [rested, hurt] = ids(offer);
+  expect(hurt).toBeDefined();
+  const [other] = await send("eve", { button: rested });
+  expect(other?.flags).toBe(MessageFlags.Ephemeral);
+  const replies = await send("ned", { button: rested });
+  expect(replies.at(-1)?.content).toContain("100/100");
+});
+
+test("whoever dies is offered a rest, which leaves the story up", async () => {
+  dice = () => 0;
+  const ora = { guildId: "g", userId: "ora" };
+  const [shown] = await send("ora", { commandName: "adventure" });
+  setHealth(db, ora, 1);
+  // The monster's hit is taken from the fight's own count.
+  db.$client.exec("UPDATE runs SET battle = json_set(battle, '$.hp', 1) WHERE userId = 'ora'");
+  // Attacks, and the monster hits back.
+  const [died] = await send("ora", { button: ids(shown)[0] });
+  expect(died?.content).toContain("You died");
+  const [rest] = ids(died);
+  const [rested] = await send("ora", { button: rest });
+  expect(rested?.flags).toBe(MessageFlags.Ephemeral);
+  expect(rested?.content).toContain("100/100");
+});
+
 test("the shop sells to its owner, and buys back", async () => {
   const mo = { guildId: "g", userId: "mo" };
-  addGold(db, mo, 5000, Date.now());
+  addGold(db, mo, 5000);
   const [waiting] = await send("mo", { commandName: "shop" });
   expect(ids(waiting)).toHaveLength(3);
   const [first] = ids(waiting);

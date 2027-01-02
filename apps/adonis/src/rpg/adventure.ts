@@ -377,9 +377,11 @@ function play(
     }
     lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
   } else {
-    if (!item || !take(db, member, item)) return view(db, member, run, now);
+    if (!item) return view(db, member, run, now);
     const { name, emoji, heal } = consumables[item];
     const healed = Math.min(heal, player.maxHealth - battle.hp);
+    // Wasted at full health, so neither it nor the turn is used up.
+    if (healed <= 0 || !take(db, member, item)) return view(db, member, run, now);
     battle.hp += healed;
     battle.turns++;
     log("item", { ...member, item, where: "fight", healed });

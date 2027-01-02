@@ -228,6 +228,14 @@ test("a potion costs the turn and heals, once for each held", async () => {
   expect(press(healed?.step, "item", rolls(0), "potion")?.step).toBe(healed?.step);
 });
 
+test("a potion at full health is kept, and so is the turn", async () => {
+  character(db, ann, time);
+  give(db, ann, "potion");
+  const facing = await atMonster();
+  expect(press(facing?.step, "item", rolls(0), "potion")?.step).toBe(facing?.step);
+  expect(character(db, ann, time).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
+});
+
 test("a potion is drunk outside a fight only, and not for nothing", async () => {
   character(db, ann, time);
   give(db, ann, "potion", 2);

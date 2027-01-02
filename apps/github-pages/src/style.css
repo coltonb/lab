@@ -176,6 +176,10 @@ td {
   vertical-align: top;
 }
 
+td:first-child code {
+  white-space: nowrap;
+}
+
 th:first-child,
 td:first-child {
   padding-left: 0.6rem;
@@ -187,32 +191,6 @@ th {
 
 td {
   border-top: 1px solid var(--line);
-}
-
-/* Each command and what it does make one card. */
-dt,
-dd {
-  padding: 0 0.9rem;
-  border-left: 3px solid var(--accent);
-  background: var(--surface);
-}
-
-dt {
-  padding-top: 0.6rem;
-  border-radius: 0 0.5rem 0 0;
-  color: var(--accent);
-  font-weight: 700;
-}
-
-dt code {
-  padding: 0;
-  font-size: 1em;
-}
-
-dd {
-  margin-bottom: 0.5rem;
-  padding-bottom: 0.6rem;
-  border-radius: 0 0 0.5rem;
 }
 
 /* The list of sections. */
@@ -238,11 +216,17 @@ nav a {
   text-decoration: none;
 }
 
-.warning {
+/* A rule not to be missed. */
+blockquote {
+  margin-bottom: 1rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--warning);
   border-left-width: 3px;
   border-radius: 0.5rem;
+}
+
+blockquote p {
+  margin: 0;
 }
 
 .apps {

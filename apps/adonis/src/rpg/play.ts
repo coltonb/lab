@@ -52,7 +52,7 @@ import {
   scrollWisdom,
   slots,
   spellbookSize,
-  spells,
+  spellCost,
   type Stat,
   statName,
   stats,
@@ -667,7 +667,7 @@ function spellbook(db: Db, member: Member, now: number): Reply {
   const me = character(db, member);
   const { wisdom, intelligence } = me.abilities;
   const does = ({ spell }: (typeof me.spellbook)[number]) =>
-    `${effect(spell, intelligence)} · ${spells[spell.kind].mana} mana`;
+    `${effect(spell, intelligence)} · ${spellCost(spell, intelligence)} mana`;
   const scrolls = me.pack.filter((item) => item.spell);
   const full = me.spellbook.length >= spellbookSize;
   const learnable = full ? [] : scrolls.filter((item) => wisdom >= scrollWisdom[item.rarity].learn);

@@ -144,7 +144,7 @@ There are slots for head, cape, neck, ammo, weapon, body, shield, legs, hands, f
 
 ## Shop and selling
 
-`/shop` is yours alone: three items rolled for your level. They stay for an hour, then the next visit brings new stock. An item costs its rarity's price per level × the level it was rolled at.
+`/shop` is yours alone: three items rolled for your level. They stay for an hour, then the next visit brings new stock. Adonis has something to say when you walk in, and again when you buy. An item costs its rarity's price per level × the level it was rolled at.
 
 `/sell` buys what is in your pack for 25% of that, plus 2% for each point of Charisma above 10, up to 75%. What you are wearing isn't for sale.
 

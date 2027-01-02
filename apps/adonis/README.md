@@ -40,6 +40,9 @@ the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
 
 Gold is won on adventures, and kept or lost with the rest of the haul.
 
+Adonis rants at each visit to the shop and grumbles at each purchase, in lines
+written ahead, or stock ones when there are none.
+
 The shop is each player's own. It stocks when asked, and what is on offer stays
 for an hour, less what has been bought; after that its buttons do nothing. An
 item is worth more the rarer it is and the higher the level it was rolled at,

@@ -69,6 +69,7 @@ import {
   type Stock,
   stockUp,
   type Trade,
+  remark,
 } from "./shop.ts";
 import { about, scrollFacts, title } from "./scrolls.ts";
 import { cannotWish, makeWish } from "./wishes.ts";
@@ -290,16 +291,19 @@ async function openShop(game: Game, member: Member, screen: Screen) {
   // Something else may have begun while it waited.
   const doing = stock ? undefined : busyWith(db, member, now());
   const failure = doing ? refusal(busy(db, member, doing)) : plain(broken);
-  await screen.show(stock ? shop(db, member, stock, now()) : failure);
+  await screen.show(
+    stock ? shop(db, member, remark(game, member, stock, "visit"), now()) : failure,
+  );
 }
 
 /** Buys or sells, from a button of /shop or the menu of /sell. */
 async function trade(
-  { db, now }: Game,
+  game: Game,
   actor: Actor,
   command: Extract<Command, { name: "buy" | "sold" }>,
   screen: Screen,
 ) {
+  const { db, now } = game;
   // Anyone can see the reply, so anyone can press it.
   if (!command.player || actor.userId !== command.player) {
     await screen.show(refusal("That isn't yours. Use /shop or /sell."));
@@ -318,7 +322,9 @@ async function trade(
   const stock = currentStock(db, member, now());
   const shown = command.name === "buy" && stock;
   await screen.show(
-    shown ? shop(db, member, stock, now(), result.text) : counter(db, member, result.text),
+    shown
+      ? shop(db, member, remark(game, member, stock, "sale"), now(), result.text)
+      : counter(db, member, result.text),
   );
 }
 
@@ -338,6 +344,7 @@ function shop(db: Db, member: Member, stock: Stock, now: number, news?: string):
       mention(member.userId),
       ...(news ? [news] : []),
       `🛒 **Adonis's shop** · you have ${gold} gold`,
+      ...(stock.banter ? [`> ${stock.banter}`] : []),
       ...left.map(
         ({ item, price }) =>
           `\n${describe(item, me)} · **${price} gold**\n> ${about(item, me.abilities.wisdom)}`,

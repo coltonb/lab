@@ -11,6 +11,7 @@ import { findLoot, type Loot } from "./adventure.ts";
 import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
 import { type LootKind, lootKinds, pickKind, rollRarity, sellPrice, worth } from "./rules.ts";
 import { title } from "./scrolls.ts";
+import { type Moment, stockBanter } from "./text.ts";
 
 export const restockEvery = 60 * 60_000;
 const offerCount = 3;
@@ -52,7 +53,7 @@ export async function stockUp(
       offers.push(offer(item));
     }
     // From now, so that the hour isn't shortened by the writing.
-    const stock = { ...member, stockedAt: now(), offers };
+    const stock = { ...member, stockedAt: now(), offers, banter: null };
     db.insert(shops)
       .values(stock)
       .onConflictDoUpdate({ target: [shops.guildId, shops.userId], set: stock })
@@ -62,6 +63,14 @@ export async function stockUp(
     ahead?.refill();
     return stock;
   });
+}
+
+/** The stock, with something new from Adonis about a visit or a sale. */
+export function remark({ db, ahead }: Game, member: Member, stock: Stock, moment: Moment): Stock {
+  const banter = ahead?.banter(moment) ?? stockBanter(moment);
+  db.update(shops).set({ banter }).where(ofMember(shops, member)).run();
+  ahead?.refill();
+  return { ...stock, banter };
 }
 
 export type Trade = { done: true; text: string } | { done: false; why: string };

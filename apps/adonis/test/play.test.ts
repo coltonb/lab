@@ -289,6 +289,7 @@ test("the shop sells to its owner, and buys back", async () => {
   addGold(db, mo, 5000);
   const [waiting] = await send("mo", { commandName: "shop" });
   expect(ids(waiting)).toHaveLength(3);
+  expect(waiting?.content).toMatch(/gold\n> [A-Z]/);
   const [first] = ids(waiting);
   const [other] = await send("eve", { button: first });
   expect(other?.flags).toBe(MessageFlags.Ephemeral);

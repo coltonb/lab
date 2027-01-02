@@ -54,7 +54,7 @@ const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => 
   thing,
   odds,
   cannot: (me) =>
-    me.pack.length >= packSize ? "Your pack is full. Drop something first." : undefined,
+    me.pack.length >= packSize ? "Your pack is full. Sell or drop something first." : undefined,
   grant: async ({ rng, models }, me) => {
     const item = await findLoot(models.complete, rng, me.level, slot);
     return {

@@ -18,6 +18,10 @@ export function encode(command: Command): string {
       return `inventory:${command.name}`;
     case "drink":
       return `inventory:drink:${command.item}`;
+    case "buy":
+      return `shop:buy:${command.player}:${command.stock}:${command.offer}`;
+    case "sold":
+      return `sell:item:${command.player}`;
     default:
       throw new Error(`/${command.name} isn't on a control`);
   }
@@ -36,7 +40,11 @@ export function decode(customId: string, value?: string): Command | undefined {
     const accept = answer === "accept";
     return { name: "answer", accept, challenger, opponent, until: Number(until) };
   }
-  const [action, subject = ""] = rest;
+  const [action, subject = "", stock, offer] = rest;
+  if (kind === "shop" && action === "buy") {
+    return { name: "buy", player: subject, stock: Number(stock), offer: Number(offer) };
+  }
+  if (kind === "sell" && action === "item") return { name: "sold", player: subject, ...picked };
   if (kind === "stats") {
     if (action === "spend") return { name: "spend", player: subject, ...picked };
     if (action === "reset") return { name: "reset", player: subject };

@@ -7,7 +7,7 @@ import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
 import { handle } from "../src/discord/adapter.ts";
 import type { Game } from "../src/game.ts";
-import { addXp, give, setHealth } from "../src/rpg/character.ts";
+import { addGold, addXp, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
@@ -182,4 +182,24 @@ test("a potion is used from the inventory", async () => {
   const [drunk] = await send("lou", { button: ids(bag)[0] });
   expect(drunk?.embeds?.[0].title).toContain("Health 60/100");
   expect(drunk?.components).toStrictEqual([]);
+});
+
+test("the shop sells to its owner, and buys back", async () => {
+  const mo = { guildId: "g", userId: "mo" };
+  addGold(db, mo, 5000, Date.now());
+  const [waiting] = await send("mo", { commandName: "shop" });
+  expect(ids(waiting)).toHaveLength(3);
+  const [first] = ids(waiting);
+  const [other] = await send("eve", { button: first });
+  expect(other?.flags).toBe(MessageFlags.Ephemeral);
+  const [bought] = await send("mo", { button: first });
+  expect(bought?.content).toContain("You bought");
+  expect(ids(bought)).toHaveLength(2);
+  const [again] = await send("mo", { button: first });
+  expect(again?.flags).toBe(MessageFlags.Ephemeral);
+  const [counter] = await send("mo", { commandName: "sell" });
+  const value = counter?.components?.[0].components[0].options[0].value as string;
+  const [sold] = await send("mo", { menu: ids(counter)[0], values: [value] });
+  expect(sold?.content).toContain("You sold");
+  expect(sold?.components).toStrictEqual([]);
 });

@@ -1,0 +1,126 @@
+// A member's own shop: a few items, stocked anew at most hourly, and the buying
+// back of what is in their pack.
+import { and, eq } from "drizzle-orm";
+
+import type { Db } from "../db/open.ts";
+import { items, shops } from "../db/schema.ts";
+import type { Game } from "../game.ts";
+import { log } from "../log.ts";
+import { adventuring, findLoot, type Loot } from "./adventure.ts";
+import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
+import { pick, sellPrice, type Slot, slots, worth } from "./rules.ts";
+
+export const restockEvery = 60 * 60_000;
+const offerCount = 3;
+
+export type Offer = { item: Loot; price: number; sold: boolean };
+export type Stock = typeof shops.$inferSelect;
+
+/** The stock on offer, if it isn't time for another. */
+export function currentStock(db: Db, member: Member, now: number): Stock | undefined {
+  const stock = db.select().from(shops).where(ofMember(shops, member)).get();
+  return stock && now - stock.stockedAt < restockEvery ? stock : undefined;
+}
+
+// Members whose stock is being written, which takes the model a while.
+const stocking = new Set<string>();
+const key = ({ guildId, userId }: Member) => `${guildId}/${userId}`;
+
+export const beingStocked = (member: Member): boolean => stocking.has(key(member));
+
+/** The stock on offer, writing one if need be. Undefined if one is being written. */
+export async function stockUp(
+  { db, now, rng, models }: Game,
+  member: Member,
+): Promise<Stock | undefined> {
+  const current = currentStock(db, member, now());
+  if (current) return current;
+  if (beingStocked(member)) return undefined;
+  stocking.add(key(member));
+  try {
+    const began = now();
+    const { level } = character(db, member, began);
+    // A different slot for each, so that there is something to choose.
+    const unused: Slot[] = [...slots];
+    const offers: Offer[] = [];
+    // One at a time, as the model takes one request at a time.
+    while (offers.length < offerCount) {
+      const slot = pick(rng, unused);
+      unused.splice(unused.indexOf(slot), 1);
+      const item = await findLoot(models.complete, rng, level, slot);
+      offers.push({ item, price: worth(item.rarity, level), sold: false });
+    }
+    // From now, so that the hour isn't shortened by the writing.
+    const stock = { ...member, stockedAt: now(), offers };
+    db.insert(shops)
+      .values(stock)
+      .onConflictDoUpdate({ target: [shops.guildId, shops.userId], set: stock })
+      .run();
+    const rarities = offers.map(({ item }) => item.rarity).join(" ");
+    log("stock", { ...member, level, rarities, ms: now() - began });
+    return stock;
+  } finally {
+    stocking.delete(key(member));
+  }
+}
+
+const away = "No trading while you're adventuring.";
+
+export type Trade = { done: true; text: string } | { done: false; why: string };
+
+/** Buys an offer. It waits on nothing, so a second click finds it sold. */
+export function buy(db: Db, member: Member, stockedAt: number, index: number, now: number): Trade {
+  const refuse = (outcome: string, why: string): Trade => {
+    log("purchase", { ...member, outcome });
+    return { done: false, why };
+  };
+  if (adventuring(db, member, now)) return refuse("away", away);
+  const stock = currentStock(db, member, now);
+  const offer = stock?.stockedAt === stockedAt ? stock.offers[index] : undefined;
+  if (!stock || !offer) return refuse("stale", "That stock is gone. Use /shop for the new one.");
+  if (offer.sold) return refuse("sold", "You already bought that one.");
+  const me = character(db, member, now);
+  if (me.pack.length >= packSize) {
+    return refuse("full", "Your pack is full. Sell or drop something first.");
+  }
+  const { item, price } = offer;
+  if (me.gold < price) return refuse("poor", `That costs ${price} gold, and you have ${me.gold}.`);
+  const offers = stock.offers.with(index, { ...offer, sold: true });
+  db.transaction(() => {
+    addGold(db, member, -price, now);
+    db.insert(items)
+      .values({ ...item, ...member })
+      .run();
+    db.update(shops).set({ offers }).where(ofMember(shops, member)).run();
+  });
+  const { rarity } = item;
+  log("purchase", { ...member, outcome: "bought", rarity, price, gold: me.gold - price });
+  return { done: true, text: `✅ You bought **${item.name}** for ${price} gold.` };
+}
+
+/** What the member gets for each item in their pack. */
+export function forSale(db: Db, member: Member, now: number) {
+  const { pack, abilities, gold } = character(db, member, now);
+  const offers = pack.map((item) => ({
+    item,
+    price: sellPrice(item.rarity, item.level, abilities.charisma),
+  }));
+  return { offers, gold, charisma: abilities.charisma };
+}
+
+/** Sells an item from the pack. What is worn is not for sale. */
+export function sell(db: Db, member: Member, id: number, now: number): Trade {
+  if (adventuring(db, member, now)) return { done: false, why: away };
+  const { offers, gold, charisma } = forSale(db, member, now);
+  const offer = offers.find(({ item }) => item.id === id);
+  if (!offer) return { done: false, why: "That isn't in your pack any more." };
+  const { item, price } = offer;
+  db.transaction(() => {
+    db.delete(items)
+      .where(and(ofMember(items, member), eq(items.id, id)))
+      .run();
+    addGold(db, member, price, now);
+  });
+  log("sale", { ...member, rarity: item.rarity, price, charisma, gold: gold + price });
+  return { done: true, text: `💰 You sold **${item.name}** for ${price} gold.` };
+}

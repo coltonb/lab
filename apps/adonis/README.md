@@ -28,9 +28,17 @@ A small RPG, played in a server. Each server has its own characters.
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP       |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
+| `/shop`        | gear for your level to buy, restocked at most hourly                   |
+| `/sell`        | sells what is in your pack, for more with Charisma                     |
 
-Gold is won on adventures, and kept or lost with the rest of the haul. Nothing
-spends it yet.
+Gold is won on adventures, and kept or lost with the rest of the haul.
+
+The shop is each player's own. It stocks when asked, and what is on offer stays
+for an hour, less what has been bought; after that its buttons do nothing. An
+item is worth more the rarer it is and the higher the level it was rolled at,
+as players earn more at higher levels. The shop asks that much, and buys back
+for a share of it that Charisma raises. There is no trading during an adventure.
+Prices are in [`rules.ts`](src/rpg/rules.ts).
 
 Max health comes from Constitution, attack from Strength and defence from
 Dexterity, with equipment's attack and defence on top; levels give only points.
@@ -92,8 +100,9 @@ The game is kept in `playtest/.state/`, with the events it logged in
 `game.db.log`. Delete it to start again, or name another with `--db`.
 
 By default a stub stands in for the models: it writes back what it was asked
-for, and grants a wish by the word in it, such as `gold`. To play against the
-real ones, which download a few GB the first time, start them from the repo
+for, and grants a wish by the word in it, such as `gold`. Use it to try how the
+game works, as the same request always gets the same text. To judge what the
+real ones write, which download a few GB the first time, start them from the repo
 root, then add `--real`:
 
 ```sh

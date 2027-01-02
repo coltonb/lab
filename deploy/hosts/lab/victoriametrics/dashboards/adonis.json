@@ -137,6 +137,29 @@
           "alias": ["{{what}}"]
         },
         {
+          "title": "Shop restocks",
+          "expr": ["sum(increase(adonis_game_events_total{event=\"stock\"}[1h]))"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["restocks"]
+        },
+        {
+          "title": "Purchases, and those refused",
+          "expr": [
+            "sum(increase(adonis_game_events_total{event=\"purchase\"}[1h])) by (what, outcome)"
+          ],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}} {{outcome}}"]
+        },
+        {
+          "title": "Sales",
+          "expr": ["sum(increase(adonis_game_events_total{event=\"sale\"}[1h])) by (what)"],
+          "width": 12,
+          "showLegend": true,
+          "alias": ["{{what}}"]
+        },
+        {
           "title": "Model refusals and errors",
           "expr": [
             "sum(increase(adonis_game_events_total{event=~\"model_refusal|error\"}[1h])) by (event, what)"

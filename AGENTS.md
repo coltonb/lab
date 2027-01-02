@@ -38,8 +38,9 @@ Before every commit, run `just check` and fix what it reports. Don't skip the gi
 hook with `--no-verify`. If `just` isn't installed, install the tools first.
 
 `just fmt` applies the formatters. `just check` runs `lint`, in the `justfile`,
-then every module's `test` task with moon, as does the git hook. CI runs the
-same, as parallel jobs: don't add checks to the workflows.
+then with moon the `test` tasks that uncommitted changes affect, as does the git
+hook; `just check all` runs every one. CI runs them for all that a pull request
+changes, as parallel jobs: don't add checks to the workflows.
 A module is a directory with a `moon.yml`. Its tests, builds and whole-project
 checks go in its `test` task. A pull request runs only the modules it affects, so
 when a test reads something new outside its module, check that the module's

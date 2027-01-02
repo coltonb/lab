@@ -13,8 +13,9 @@ uv := "uv run --quiet --locked --all-packages"
 # Installs what pnpm-lock.yaml lists, for the tools below.
 deps := "pnpm install --frozen-lockfile --reporter=silent"
 
-# Lint and test everything, as CI and the git hook do.
-check: lint test
+# As the git hook runs it. `just check all` tests everything.
+# Lint everything, and test what uncommitted changes affect.
+check scope="affected": lint (test scope)
 
 # Rules of our own, in policy/: conftest runs them.
 policy := "conftest test --policy policy"
@@ -67,7 +68,11 @@ repo-policy:
     {{ files }} '.github/workflows/*.yml' '*package.json' '*Dockerfile' aqua.yaml rust-toolchain.toml |
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
-# Run every module's tests, builds and whole-project checks: the `test` task in
-# its moon.yml.
-test:
-    moon run :test
+# The `test` task of each moon.yml holds a module's tests, builds and
+# whole-project checks. moon can't tell what is affected in a shallow clone, so
+# runs everything there.
+# Test what uncommitted changes affect, or `all`.
+[arg("scope", pattern="affected|all")]
+test scope="affected":
+    # moon waits for a list of files on an open stdin.
+    moon run :test {{ if scope == "all" { "" } else { "--affected" } }} </dev/null

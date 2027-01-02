@@ -10,6 +10,7 @@ import {
   mention,
   type Reply,
   type Screen,
+  when,
 } from "../protocol.ts";
 import {
   act,
@@ -17,6 +18,7 @@ import {
   adventuring,
   boost,
   currentRun,
+  describe,
   drink,
   moves,
   start,
@@ -34,8 +36,20 @@ import {
   type Stat,
   statName,
   stats,
+  sellPercent,
   xpFor,
 } from "./rules.ts";
+import {
+  beingStocked,
+  buy,
+  currentStock,
+  forSale,
+  restockEvery,
+  sell,
+  type Stock,
+  stockUp,
+  type Trade,
+} from "./shop.ts";
 import { cannotWish, makeWish } from "./wishes.ts";
 
 const broken = "My brain isn't working right now. Try again later.";
@@ -100,6 +114,21 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       }
       break;
     }
+    case "shop":
+      await openShop(game, me(), screen);
+      break;
+    case "buy":
+    case "sold":
+      await trade(game, actor, command, screen);
+      break;
+    case "sell": {
+      const member = me();
+      const out = adventuring(db, member, now());
+      await screen.show(
+        out ? refusal("No trading while you're adventuring.") : counter(db, member, now()),
+      );
+      break;
+    }
     case "fight":
       await challenge(game, me(), memberOf(actor.guildId, command.opponent), command.bot, screen);
       break;
@@ -131,6 +160,106 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       await screen.show(inventory(db, member, now()));
     }
   }
+}
+
+async function openShop(game: Game, member: Member, screen: Screen) {
+  const { db, now } = game;
+  if (adventuring(db, member, now())) {
+    await screen.show(refusal("No trading while you're adventuring."));
+    return;
+  }
+  let stock = currentStock(db, member, now());
+  if (!stock) {
+    if (beingStocked(member)) {
+      await screen.show(refusal("I'm still stocking the shelves!"));
+      return;
+    }
+    // The model takes a while.
+    await screen.wait();
+    try {
+      stock = await stockUp(game, member);
+    } catch (error) {
+      failed("shop", error);
+    }
+  }
+  await screen.show(stock ? shop(db, member, stock, now()) : plain(broken));
+}
+
+/** Buys or sells, from a button of /shop or the menu of /sell. */
+async function trade(
+  { db, now }: Game,
+  actor: Actor,
+  command: Extract<Command, { name: "buy" | "sold" }>,
+  screen: Screen,
+) {
+  // Anyone can see the reply, so anyone can press it.
+  if (!command.player || actor.userId !== command.player) {
+    await screen.show(refusal("That isn't yours. Use /shop or /sell."));
+    return;
+  }
+  const member = memberOf(actor.guildId, command.player);
+  const result: Trade =
+    command.name === "buy"
+      ? buy(db, member, command.stock, command.offer, now())
+      : sell(db, member, Number(command.value), now());
+  if (!result.done) {
+    // Leaves the message as it is.
+    await screen.show(refusal(result.why));
+    return;
+  }
+  const stock = currentStock(db, member, now());
+  const shown = command.name === "buy" && stock;
+  await screen.show(
+    shown ? shop(db, member, stock, now(), result.text) : counter(db, member, now(), result.text),
+  );
+}
+
+function shop(db: Db, member: Member, stock: Stock, now: number, news?: string): Reply {
+  const { gold } = character(db, member, now);
+  const left = stock.offers
+    .map((offer, index) => ({ ...offer, index }))
+    .filter(({ sold }) => !sold);
+  const buttons = left.map(({ item, price, index }): Control => ({
+    label: `Buy ${item.slot} · ${price} gold`,
+    tone: "primary",
+    command: { name: "buy", player: member.userId, stock: stock.stockedAt, offer: index },
+  }));
+  return {
+    text: [
+      mention(member.userId),
+      ...(news ? [news] : []),
+      `🛒 **Adonis's shop** · you have ${gold} gold`,
+      ...left.map(
+        ({ item, price }) => `\n${describe(item)} · **${price} gold**\n> ${item.description}`,
+      ),
+      ...(left.length ? [] : ["Sold out."]),
+      "",
+      `New stock ${when(stock.stockedAt + restockEvery)}.`,
+    ].join("\n"),
+    controls: buttons.length ? [buttons] : [],
+  };
+}
+
+function counter(db: Db, member: Member, now: number, news?: string): Reply {
+  const { offers, gold, charisma } = forSale(db, member, now);
+  const menu: Menu = {
+    placeholder: "Sell for good…",
+    command: { name: "sold", player: member.userId },
+    options: offers.map(({ item, price }) => ({
+      label: `${price} gold · ${item.slot} +${item.attack}/+${item.defence}${boost(item)} ${item.name}`,
+      description: item.description,
+      value: String(item.id),
+    })),
+  };
+  return {
+    text: [
+      mention(member.userId),
+      ...(news ? [news] : []),
+      `💰 You have ${gold} gold. With ${charisma} Charisma, you get ${sellPercent(charisma)}% of what an item is worth.`,
+      offers.length ? "What you're wearing isn't for sale." : "Your pack has nothing to sell.",
+    ].join("\n"),
+    controls: offers.length ? [[menu]] : [],
+  };
 }
 
 async function challenge(
@@ -304,6 +433,7 @@ function leaderboard(db: Db, guildId: string): string {
 
 /** What a score does besides swaying obstacles, which no one would guess. */
 const raises: Partial<Record<Stat, string>> = {
+  charisma: "Raises what you sell for",
   strength: "Raises attack",
   dexterity: "Raises defence",
   constitution: "Raises max health",

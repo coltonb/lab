@@ -78,7 +78,8 @@ Start with `_time:`, or all 30 days are searched.
 `adonis` logs a JSON line for each thing that happens, named by its `event`:
 every command and button (`interaction`), the connection to Discord (`gateway`),
 what went wrong (`error`, `model_refusal`) and the game's outcomes (`wish`,
-`encounter`, `battle`, `flee`, `item`, `drop`, `choice`, `run_end`, `fight`).
+`encounter`, `battle`, `flee`, `item`, `drop`, `choice`, `run_end`, `fight`,
+`stock`, `purchase`, `sale`).
 [`unpack_json`](https://docs.victoriametrics.com/victorialogs/logsql/#unpack_json-pipe)
 makes its keys fields. A wish's line holds what the player typed.
 
@@ -95,6 +96,9 @@ makes its keys fields. A wish's line holds what the player typed.
 | connection trouble      | `\| filter event:=gateway \| fields _time, type`                              |
 | what went wrong         | `\| filter event:=error \| fields _time, where, error`                        |
 | how adventures end      | `\| filter event:=run_end \| stats by (how) count(), avg(depth)`              |
+| how long restocks take  | `\| filter event:=stock \| stats median(ms), max(ms)`                         |
+| purchases and refusals  | `\| filter event:=purchase \| stats by (outcome, rarity) count(), sum(price)` |
+| what is sold            | `\| filter event:=sale \| stats by (rarity) count(), sum(price)`              |
 
 `PRIORITY` is the journal's: 3 is an error, 6 is information. For a container it
 only says which stream a line came from, 3 for stderr and 6 for stdout, so

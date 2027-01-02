@@ -54,6 +54,10 @@ module's `ui` task. `just check` doesn't run it; CI does. After
 changing a UI or what it talks to, run `moon run <module>:ui`, look at the screenshots, show the owner, and say what
 wasn't tried.
 
+Play test `apps/adonis` with its stub models, whose text is deterministic, when
+the change is about mechanics. Use the real ones only when it is about what they
+write.
+
 ## Principles
 
 - Spend no money. Use free tiers only.

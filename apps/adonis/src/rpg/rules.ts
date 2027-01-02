@@ -53,25 +53,38 @@ export const statShort = (stat: Stat): string => stat.slice(0, 3).toUpperCase();
 export const statName = (stat: Stat): string => stat.charAt(0).toUpperCase() + stat.slice(1);
 
 // From most to least common. low and high bound the attack and defence each
-// gives, and statLow and statHigh the ability score.
+// gives, and statLow and statHigh the ability score. An item is worth price per
+// item level, as what players earn grows with theirs.
 export const rarityNames = ["common", "uncommon", "rare", "epic", "legendary"] as const;
 export type Rarity = (typeof rarityNames)[number];
 
 export const rarities = {
-  common: { weight: 60, low: 1, high: 3, statLow: 1, statHigh: 2 },
-  uncommon: { weight: 25, low: 3, high: 6, statLow: 2, statHigh: 3 },
-  rare: { weight: 10, low: 6, high: 10, statLow: 3, statHigh: 4 },
-  epic: { weight: 4, low: 10, high: 15, statLow: 4, statHigh: 6 },
-  legendary: { weight: 1, low: 15, high: 22, statLow: 6, statHigh: 8 },
+  common: { weight: 60, low: 1, high: 3, statLow: 1, statHigh: 2, price: 30 },
+  uncommon: { weight: 25, low: 3, high: 6, statLow: 2, statHigh: 3, price: 60 },
+  rare: { weight: 10, low: 6, high: 10, statLow: 3, statHigh: 4, price: 120 },
+  epic: { weight: 4, low: 10, high: 15, statLow: 4, statHigh: 6, price: 240 },
+  legendary: { weight: 1, low: 15, high: 22, statLow: 6, statHigh: 8, price: 600 },
 } as const satisfies Record<
   Rarity,
-  { weight: number; low: number; high: number; statLow: number; statHigh: number }
+  { weight: number; low: number; high: number; statLow: number; statHigh: number; price: number }
 >;
+
+/** What an item is worth: what the shop asks for it. */
+export const worth = (rarity: Rarity, level: number): number => rarities[rarity].price * level;
+
+// The shop buys back for a share of the worth, which Charisma raises. Always
+// less than all of it, or buying and selling would make gold.
+export const sellPercent = (charisma: number): number =>
+  Math.min(75, 25 + 2 * (charisma - baseScore));
+
+export const sellPrice = (rarity: Rarity, level: number, charisma: number): number =>
+  Math.floor((worth(rarity, level) * sellPercent(charisma)) / 100);
 
 export type Bonus = { attack: number; defence: number };
 // Optional, as items from before ability scores have none.
 export type Boost = { stat?: Stat | null; statBonus?: number };
-export type Gear = Bonus & Boost & { slot: Slot; rarity: Rarity };
+// The level is the one it was rolled at, which sets its worth.
+export type Gear = Bonus & Boost & { slot: Slot; rarity: Rarity; level?: number };
 
 /** A higher challenge rating makes the rarer tiers likelier. */
 function rollRarity(rng: Rng, challenge: number): Rarity {
@@ -105,7 +118,7 @@ export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slo
   }[slot];
   const stat = pick(rng, stats);
   const statBonus = roll(rng, rarities[rarity].statLow, rarities[rarity].statHigh);
-  return { slot, rarity, attack, defence: bonus - attack, stat, statBonus };
+  return { slot, rarity, attack, defence: bonus - attack, stat, statBonus, level: challenge };
 }
 
 /** Level n takes 50 n (n - 1) XP in all. */

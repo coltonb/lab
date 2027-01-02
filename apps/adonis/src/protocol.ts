@@ -3,7 +3,7 @@
 // as src/discord/, turns its own events into these and back.
 
 export type Command =
-  | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" }
+  | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell" }
   | { name: "ask"; question: string }
   | { name: "wish"; wish: string }
   | { name: "fight"; opponent: string; bot: boolean }
@@ -13,7 +13,10 @@ export type Command =
   | { name: "spend"; player: string; value?: string }
   | { name: "reset"; player: string }
   | { name: "equip" | "drop"; value?: string }
-  | { name: "drink"; item: string };
+  | { name: "drink"; item: string }
+  /** The offer to buy, and when its stock was made. */
+  | { name: "buy"; player: string; stock: number; offer: number }
+  | { name: "sold"; player: string; value?: string };
 
 /** Who asked, and in which server, as each has its own characters. */
 export type Actor = { userId: string; guildId: string | null };
@@ -27,7 +30,7 @@ export type Button = {
 export type Menu = {
   placeholder: string;
   /** One that takes the value picked. */
-  command: Extract<Command, { name: "step" | "spend" | "equip" | "drop" }>;
+  command: Extract<Command, { name: "step" | "spend" | "equip" | "drop" | "sold" }>;
   options: { label: string; description?: string; value: string }[];
 };
 export type Control = Button | Menu;

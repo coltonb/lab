@@ -1,5 +1,5 @@
 // What someone can make of a scroll, which goes by their Wisdom.
-import { effect, type Gear, scrollWisdom } from "./rules.ts";
+import { effect, type Gear, scrollWisdom, spellCost } from "./rules.ts";
 
 type Item = Gear & { name: string; description: string };
 
@@ -19,5 +19,5 @@ export function scrollFacts(item: Item, wisdom: number, intelligence: number): s
   const { spell, rarity } = item;
   if (!spell || !readable(item, wisdom)) return "";
   const { learn } = scrollWisdom[rarity];
-  return `${rarity} ${spell.kind} scroll: ${effect(spell, intelligence)}; ${learn} WIS to learn`;
+  return `${rarity} ${spell.kind} scroll: ${effect(spell, intelligence)}; ${spellCost(spell, intelligence)} mana; ${learn} WIS to learn`;
 }

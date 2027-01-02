@@ -11,6 +11,7 @@ import {
   type Rng,
   roll,
   type Spell,
+  spellCost,
   type SpellKind,
   spellPower,
   spells,
@@ -58,13 +59,16 @@ type Caster = {
 /** The spells they know that they can cast now. */
 export function castable({ spellbook, mana, abilities }: Caster) {
   return spellbook
-    .filter((known) => spells[known.spell.kind].mana <= mana && canCast(known, abilities.wisdom))
+    .filter(
+      (known) =>
+        spellCost(known.spell, abilities.intelligence) <= mana && canCast(known, abilities.wisdom),
+    )
     .map(({ id, name, spell }) => ({
       id,
       name,
       kind: spell.kind,
       does: effect(spell, abilities.intelligence),
-      mana: spells[spell.kind].mana,
+      mana: spellCost(spell, abilities.intelligence),
     }));
 }
 
@@ -115,8 +119,8 @@ export function enchantment(
     const badly = target.hp <= target.maxHealth * executeBelow;
     told = `It hits for ${hurt(badly ? power : Math.round(power / 3))}.`;
   } else if (kind === "escape") {
-    away = rng() < power / 100;
-    told = away ? "You vanish." : "It fizzles!";
+    away = true;
+    told = "You vanish.";
   } else {
     const others = (caster.effects ?? []).filter((effect) => effect.kind !== kind);
     // One more than it lasts, as the turn it is cast on ends with it counted down.

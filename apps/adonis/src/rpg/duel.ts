@@ -24,7 +24,7 @@ import {
   type Consumable,
   consumableNames,
   consumables,
-  spells,
+  spellCost,
   turnLimit,
 } from "./rules.ts";
 
@@ -221,7 +221,7 @@ function play(
   } else if (move === "cast") {
     const known = me.spellbook.find(({ id }) => String(id) === value);
     if (!known || known.spell.kind === "escape") return show(db, duel);
-    const { mana } = spells[known.spell.kind];
+    const mana = spellCost(known.spell, me.abilities.intelligence);
     if (me.mana < mana || !canCast(known, me.abilities.wisdom)) return show(db, duel);
     const done = enchantment(rng, known.spell, me.abilities.intelligence, mine, theirs);
     if (!done) return show(db, duel);

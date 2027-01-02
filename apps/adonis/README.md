@@ -55,7 +55,8 @@ is also offered before and after an adventure to whoever is hurt and can.
 Spells are cast from a menu in a monster fight, each taking a turn and costing
 mana, which only resting restores. Everyone starts with one bolt; the rest are
 learned from scrolls, which drop as loot and are stocked, sold and dropped like
-gear. Intelligence strengthens spells, and Wisdom raises max mana. Wisdom, with no roll, decides whether a
+gear. Intelligence strengthens spells, and Wisdom raises max mana. An escape
+never fails, so what a better one buys is a lower cost. Wisdom, with no roll, decides whether a
 scroll can be read and whether it can be learned. Casting a spell takes the same
 Wisdom, as points are free to move and gear to swap. The numbers are in
 [`rules.ts`](src/rpg/rules.ts).

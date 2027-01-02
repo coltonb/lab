@@ -46,8 +46,8 @@ import {
   rollEnemy,
   rollGear,
   type Spell,
+  spellCost,
   spellPower,
-  spells,
   type Stat,
   statName,
   statShort,
@@ -366,7 +366,7 @@ function monsterStrikes(rng: Rng, battle: Battle, player: Bonus & { maxHealth: n
 
 /**
  * Casts a spell, and says what came of it and whether they got away. Undefined
- * if it would be wasted.
+ * if it can't be cast, or would be wasted.
  */
 function cast(
   db: Db,
@@ -377,7 +377,7 @@ function cast(
 ): { told: string; away: boolean } | undefined {
   const player = character(db, member);
   const { abilities } = player;
-  const cost = spells[spell.kind].mana;
+  const cost = spellCost(spell, abilities.intelligence);
   if (player.mana < cost || !canCast({ id, rarity }, abilities.wisdom)) return undefined;
   const { me, monster, keep } = sides(battle, player);
   const done = enchantment(rng, spell, abilities.intelligence, me, monster);

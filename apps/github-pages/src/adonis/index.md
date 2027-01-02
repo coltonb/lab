@@ -98,7 +98,7 @@ Other spells come on **scrolls**, found as loot or bought in the shop. Each one'
 
 A scroll you can't read is an **Unknown scroll**. Learn one from `/spells`, which uses it up. Casting a spell takes the same Wisdom as learning it, except for Spark: without it, you still know the spell but can't cast it. You can know 25, and forget any but Spark. Scrolls take room in your pack, and can be sold or dropped.
 
-Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop at 75%, or 100% to escape.
+Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop at 75%. Escape never fails: a better scroll, and more Intelligence, make it cheaper instead.
 
 | Spell   | Mana | What it does                                                                 |
 | ------- | ---- | ---------------------------------------------------------------------------- |
@@ -113,7 +113,7 @@ Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop 
 | Hex     | 15   | Hits on you are weaker by a percentage.                                      |
 | Surge   | 10   | Anything from nothing to a huge blast. One time in six it hurts you instead. |
 | Execute | 12   | Heavy damage to a foe at 40% health or less, else a third of it.             |
-| Escape  | 10   | A chance to get away from a monster.                                         |
+| Escape  | 5–35 | Gets you away from a monster, keeping your haul.                             |
 
 Ward, leech, enchant, thorns, blur and hex last for three turns after the one you cast them on. Casting one again starts it over.
 

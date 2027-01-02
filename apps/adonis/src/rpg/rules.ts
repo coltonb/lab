@@ -221,9 +221,9 @@ export const spells = {
       legendary: [95, 130],
     },
   },
-  // The percentage chance of getting away.
+  // Always gets away. A stronger one costs less: see `spellCost`.
   escape: {
-    mana: 10,
+    mana: 105,
     turns: 0,
     power: {
       common: [70, 75],
@@ -242,14 +242,21 @@ export const spells = {
 export const maxMana = ({ wisdom }: Abilities): number => 40 + 3 * (wisdom - baseScore);
 
 // The most a percentage can reach, whatever the Intelligence.
-const mostPower: Partial<Record<SpellKind, number>> = { blur: 75, hex: 75, escape: 100 };
+const mostPower: Partial<Record<SpellKind, number>> = { blur: 75, hex: 75 };
+
+const boosted = (intelligence: number): number => 1 + 0.05 * (intelligence - baseScore);
 
 /** What a spell does in the hands of someone with this Intelligence. */
 export const spellPower = ({ kind, power }: Spell, intelligence: number): number =>
-  Math.min(
-    mostPower[kind] ?? Infinity,
-    Math.round(power * (1 + 0.05 * (intelligence - baseScore))),
-  );
+  Math.min(mostPower[kind] ?? Infinity, Math.round(power * boosted(intelligence)));
+
+const leastEscapeMana = 5;
+
+/** The mana it takes to cast. An escape never fails, so its power buys a discount. */
+export const spellCost = ({ kind, power }: Spell, intelligence: number): number =>
+  kind === "escape"
+    ? Math.max(leastEscapeMana, Math.round((spells.escape.mana - power) / boosted(intelligence)))
+    : spells[kind].mana;
 
 /** An execute does its full damage to a foe with this share of health or less. */
 export const executeBelow = 0.4;
@@ -272,7 +279,7 @@ export function effect(spell: Spell, intelligence: number): string {
     hex: `hits on you are ${power}% weaker for ${turns} turns`,
     surge: `anything up to ${power} damage, and it may backfire`,
     execute: `${power} damage to a badly hurt foe, else a third`,
-    escape: `${power}% to get away`,
+    escape: "gets you away, without fail",
   }[spell.kind];
 }
 

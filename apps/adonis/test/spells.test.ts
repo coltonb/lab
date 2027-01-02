@@ -19,6 +19,7 @@ import {
 } from "../src/rpg/character.ts";
 import {
   rollGear,
+  spellCost,
   type SpellKind,
   spellKinds,
   spellPower,
@@ -147,7 +148,9 @@ test("every spell can be cast", async () => {
       `You cast ${kind.toUpperCase()}.`,
     );
     // 12 Wisdom.
-    expect(character(db, ann).mana).toBe(46 - spells[kind].mana);
+    expect(character(db, ann).mana).toBe(
+      46 - spellCost({ kind, power: spells[kind].power.common[0] }, 10),
+    );
   }
 });
 
@@ -156,9 +159,14 @@ test("thorns can finish a monster off", async () => {
   expect(press(step, "cast", id)?.text).toContain("You win the fight");
 });
 
-test("an escape gets away with the haul", async () => {
+test("an escape never fails, and a better one costs less", async () => {
   const { step, id } = await facing("escape", 75);
-  expect(press(step, "cast", id)?.text).toContain("You vanish.");
+  expect(press(step, "cast", id, rolls(0.999))?.text).toContain("You vanish.");
+  // 12 Wisdom.
+  expect(character(db, ann).mana).toBe(46 - 30);
+  expect(spellCost({ kind: "escape", power: 100 }, 10)).toBe(5);
+  expect(spellCost({ kind: "escape", power: 75 }, 20)).toBe(20);
+  expect(spellCost({ kind: "escape", power: 100 }, 30)).toBe(5);
 });
 
 test("loot is sometimes a scroll", () => {

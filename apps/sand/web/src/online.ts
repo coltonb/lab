@@ -1,7 +1,7 @@
 // The connection to the shared world's server (apps/sand/server).
 import type { Sandbox } from "./sand.js";
 
-import { toast } from "./dom.ts";
+import { toast } from "./overlays.ts";
 import { piped } from "./gzip.ts";
 
 // Also named in index.html.

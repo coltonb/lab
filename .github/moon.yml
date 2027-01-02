@@ -9,7 +9,6 @@ tasks:
       - "!/deploy/**/*"
       - "!/packages/**/*"
       - "!/terraform/**/*"
-      - "!/tools/**/*"
       - /deploy/hosts/lab/compose.yaml
       - /deploy/agent/aqua.yaml
       - /deploy/agent/aqua-checksums.json

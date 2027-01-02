@@ -9,7 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "dom": "workspace:*"
+    "page": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

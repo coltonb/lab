@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "age-encryption": "0.4.0",
-    "dom": "workspace:*"
+    "page": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",

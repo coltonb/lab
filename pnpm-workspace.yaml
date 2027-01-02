@@ -1,7 +1,6 @@
 packages:
   - apps/*
   - packages/*
-  - tools/ui-test
 
 # Versions that more than one package uses.
 catalog:

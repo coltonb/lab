@@ -43,7 +43,12 @@ if (unexpected.length > 0) {
   await rm(path("dist"), { recursive: true });
   throw new Error(`not allowed in the encrypt page: ${[...new Set(unexpected)].join(", ")}`);
 }
-for (const file of ["index.html", "style.css", "encrypt/index.html"]) {
+await build({
+  entryPoints: [path("src/style.css")],
+  bundle: true,
+  outfile: path("dist/style.css"),
+});
+for (const file of ["index.html", "encrypt/index.html"]) {
   await copyFile(path(`src/${file}`), path(`dist/${file}`));
 }
 // The wiki is Markdown, rendered here into its page, which runs no scripts.

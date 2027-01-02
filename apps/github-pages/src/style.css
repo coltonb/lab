@@ -1,11 +1,5 @@
-/* A baseline reset, for what browsers don't agree on. */
-*,
-::before,
-::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* A baseline, for what browsers don't agree on. The build puts it in this file. */
+@import "modern-normalize";
 
 :root {
   --accent: #6d28d9;
@@ -64,7 +58,7 @@ dl,
 nav,
 form,
 .table {
-  margin-bottom: 1rem;
+  margin: 0 0 1rem;
 }
 
 ul {
@@ -218,7 +212,7 @@ nav a {
 
 /* A rule not to be missed. */
 blockquote {
-  margin-bottom: 1rem;
+  margin: 0 0 1rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--warning);
   border-left-width: 3px;

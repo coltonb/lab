@@ -138,7 +138,7 @@ export function view(db: Db, member: Member, run: Run): View {
   if (battle) {
     const buttons: Button[] = [
       { action: "attack", label: "Attack" },
-      { action: "flee", label: "DEX · Flee" },
+      { action: "flee", label: "Flee" },
     ];
     if (battle.turns === 0) buttons.push({ action: "auto", label: "Auto battle" });
     const deadline = when(run.updatedAt + idleLimit);

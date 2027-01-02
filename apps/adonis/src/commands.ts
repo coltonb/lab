@@ -4,9 +4,15 @@ import type { Game } from "./game.ts";
 import type { Actor, Command, Screen } from "./protocol.ts";
 import { play } from "./rpg/play.ts";
 
+// Built from apps/github-pages/src/adonis/.
+const wiki = "https://lab-pages.coltonb.net/adonis/";
+
 export async function perform(game: Game, actor: Actor, command: Command, screen: Screen) {
   if (command.name === "ping") {
     await screen.show({ text: "Pong!", controls: [], private: true });
+  } else if (command.name === "help") {
+    const text = `📖 [How to play, and the rules](${wiki})`;
+    await screen.show({ text, controls: [], private: true });
   } else if (command.name === "ask") {
     // The model takes a while.
     await screen.wait();

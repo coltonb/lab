@@ -29,6 +29,26 @@ textarea {
   word-break: break-all;
 }
 
+.table {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+th,
+td {
+  padding: 0.3rem;
+  border: 1px solid;
+  text-align: left;
+}
+
+dd {
+  margin-bottom: 0.5rem;
+}
+
 .apps {
   padding: 0;
   list-style: none;

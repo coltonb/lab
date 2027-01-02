@@ -17,7 +17,14 @@ import { questionLimit } from "../ask.ts";
 import { perform } from "../commands.ts";
 import type { Game } from "../game.ts";
 import { failed } from "../log.ts";
-import { type Button, type Command, type Control, fill, type Reply } from "../protocol.ts";
+import {
+  type Button,
+  type Command,
+  type Control,
+  fill,
+  type Reply,
+  type Screen,
+} from "../protocol.ts";
 import { wishLimit } from "../rpg/wishes.ts";
 import { decode, encode } from "./ids.ts";
 
@@ -170,6 +177,22 @@ async function openThread(
   }
 }
 
+const restarted = "⚠️ I restarted before I could finish. Try that again.";
+
+// What gives up on each reply still being written.
+const unfinished = new Set<() => Promise<unknown>>();
+
+/**
+ * Answers whoever is still waiting, as Discord would leave them so for good once
+ * the bot stops.
+ */
+export async function abandon(): Promise<void> {
+  const pending = [...unfinished];
+  unfinished.clear();
+  const edits = await Promise.allSettled(pending.map((giveUp) => giveUp()));
+  for (const edit of edits) if (edit.status === "rejected") failed("abandon", edit.reason);
+}
+
 export async function handle(interaction: Interaction, game: Game): Promise<void> {
   const pressed = interaction.isButton() || interaction.isStringSelectMenu();
   if (!pressed && !interaction.isChatInputCommand()) return;
@@ -183,8 +206,25 @@ export async function handle(interaction: Interaction, game: Game): Promise<void
 
   let waited = false;
   let following = false;
+  let abandoned = false;
+  // The message as it was pressed, to put back along with its controls.
+  const before = pressed
+    ? {
+        content: interaction.message?.content ?? "",
+        components: interaction.message?.components.map((row) => row.toJSON()) ?? [],
+      }
+    : undefined;
+  const giveUp = () => {
+    abandoned = true;
+    // Nothing was saved, so the same controls work again.
+    const content = [before?.content.replace(`\n\n${restarted}`, ""), restarted]
+      .filter(Boolean)
+      .join("\n\n")
+      .slice(0, 2000);
+    return interaction.editReply({ ...before, content });
+  };
   const { guildId, user, channel } = interaction;
-  await perform(game, { guildId, userId: user.id }, asked, {
+  const screen: Screen = {
     // Discord gives up on a reply after 3 seconds.
     wait: async (options) => {
       waited = true;
@@ -198,8 +238,11 @@ export async function handle(interaction: Interaction, game: Game): Promise<void
         // Takes the buttons away meanwhile.
         await interaction.update({ content: "⏳ Hold on…", components: [] });
       } else await interaction.deferReply();
+      unfinished.add(giveUp);
     },
     show: async (reply) => {
+      unfinished.delete(giveUp);
+      if (abandoned) return;
       const shown = message(reply);
       if (following) await interaction.followUp(shown);
       else if (waited) {
@@ -219,5 +262,10 @@ export async function handle(interaction: Interaction, game: Game): Promise<void
       } else if (pressed) await interaction.update(shown);
       else await interaction.reply(shown);
     },
-  });
+  };
+  try {
+    await perform(game, { guildId, userId: user.id }, asked, screen);
+  } finally {
+    unfinished.delete(giveUp);
+  }
 }

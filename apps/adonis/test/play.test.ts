@@ -5,7 +5,8 @@ import { beforeEach, expect, test } from "vitest";
 import { stub } from "../playtest/stub.ts";
 import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
-import { handle } from "../src/discord/adapter.ts";
+import { abandon, handle } from "../src/discord/adapter.ts";
+import { encode } from "../src/discord/ids.ts";
 import type { Game } from "../src/game.ts";
 import { addGold, addXp, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
@@ -274,4 +275,52 @@ test("without a thread, an adventure is one message", async () => {
   const message = { startThread: async () => Promise.reject(new Error("Missing Permissions")) };
   const replies = await send("uma", { commandName: "adventure", message });
   expect(ids(replies.at(-1))).toHaveLength(3);
+});
+
+test("a restart answers whoever is waiting, and gives buttons back", async () => {
+  const writing = Promise.withResolvers<string>();
+  const slow = { ...game, models: { ...stub, complete: () => writing.promise } };
+  const row = { type: 1, components: [] };
+  const sent: Sent[] = [];
+  const record = async (message: Sent) => void sent.push(message);
+  const asking = handle(
+    {
+      user: { id: "ann" },
+      guildId: "g",
+      isButton: () => false,
+      isStringSelectMenu: () => false,
+      isChatInputCommand: () => true,
+      commandName: "ask",
+      options: { getString: () => "why?" },
+      deferReply: async () => {},
+      editReply: record,
+    } as unknown as Interaction,
+    slow,
+  );
+  const pressing = handle(
+    {
+      user: { id: "dan" },
+      guildId: "g",
+      isButton: () => true,
+      isStringSelectMenu: () => false,
+      isChatInputCommand: () => false,
+      // Setting off, which has writing to wait for.
+      customId: encode({ name: "embark", player: "dan", rest: false }),
+      message: { content: "before", components: [{ toJSON: () => row }] },
+      update: async () => {},
+      editReply: record,
+      channel: null,
+    } as unknown as Interaction,
+    slow,
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  await abandon();
+  expect(sent).toStrictEqual([
+    { content: expect.stringContaining("restarted") },
+    { content: expect.stringMatching(/^before\n\n.*restarted/), components: [row] },
+  ]);
+  // Too late to be shown.
+  writing.resolve("done");
+  await Promise.all([asking, pressing]);
+  expect(sent).toHaveLength(2);
 });

@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 
 import { open } from "./db/open.ts";
-import { commands, handle } from "./discord/adapter.ts";
+import { abandon, commands, handle } from "./discord/adapter.ts";
 import { observe } from "./discord/observe.ts";
 import type { Game } from "./game.ts";
 import { failed, log } from "./log.ts";
@@ -81,7 +81,11 @@ client.rest.on("rateLimited", ({ route, retryAfter }) =>
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
-    void client.destroy().then(() => process.exit(0));
+    // Nothing new, as it wouldn't be finished either.
+    client.removeAllListeners(Events.InteractionCreate);
+    void abandon()
+      .then(() => client.destroy())
+      .then(() => process.exit(0));
   });
 }
 

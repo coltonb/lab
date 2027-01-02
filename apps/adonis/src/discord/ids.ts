@@ -13,6 +13,10 @@ export function encode(command: Command): string {
     case "spend":
     case "reset":
       return `stats:${command.name}:${command.player}`;
+    case "rest":
+      return `rest:now:${command.player}`;
+    case "embark":
+      return `embark:${command.rest ? "rest" : "hurt"}:${command.player}`;
     case "equip":
     case "drop":
       return `inventory:${command.name}`;
@@ -44,6 +48,8 @@ export function decode(customId: string, value?: string): Command | undefined {
   if (kind === "shop" && action === "buy") {
     return { name: "buy", player: subject, stock: Number(stock), offer: Number(offer) };
   }
+  if (kind === "rest" && action === "now") return { name: "rest", player: subject };
+  if (kind === "embark") return { name: "embark", player: subject, rest: action === "rest" };
   if (kind === "sell" && action === "item") return { name: "sold", player: subject, ...picked };
   if (kind === "stats") {
     if (action === "spend") return { name: "spend", player: subject, ...picked };

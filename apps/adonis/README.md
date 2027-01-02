@@ -20,16 +20,17 @@ it to be wrong.
 
 A small RPG, played in a server. Each server has its own characters.
 
-| Command        | Does                                                                   |
-| -------------- | ---------------------------------------------------------------------- |
-| `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold    |
-| `/stats`       | level, XP, gold, ability scores and health, which comes back with time |
-| `/inventory`   | what is worn, in Old School RuneScape's slots, and potions             |
-| `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it   |
-| `/fight`       | a fight to the death, once the other accepts; the winner gets XP       |
-| `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour   |
-| `/shop`        | gear for your level to buy, restocked at most hourly                   |
-| `/sell`        | sells what is in your pack, for more with Charisma                     |
+| Command        | Does                                                                 |
+| -------------- | -------------------------------------------------------------------- |
+| `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold  |
+| `/stats`       | level, XP, gold, ability scores and health                           |
+| `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
+| `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
+| `/fight`       | a fight to the death, once the other accepts; the winner gets XP     |
+| `/rest`        | heals to full; once an hour                                          |
+| `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour |
+| `/shop`        | gear for your level to buy, restocked at most hourly                 |
+| `/sell`        | sells what is in your pack, for more with Charisma                   |
 
 Gold is won on adventures, and kept or lost with the rest of the haul.
 
@@ -43,6 +44,8 @@ Prices are in [`rules.ts`](src/rpg/rules.ts).
 Max health comes from Constitution, attack from Strength and defence from
 Dexterity, with equipment's attack and defence on top; levels give only points.
 Lowering max health, by changing equipment or points, keeps the health lost.
+Health doesn't come back with time, only by resting, potions or a wish. Resting
+is also offered before and after an adventure to whoever is hurt and can.
 
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
 makes it likelier to work. An option shows a CR: the higher, the harder and the

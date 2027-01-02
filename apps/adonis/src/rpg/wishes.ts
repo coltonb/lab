@@ -12,7 +12,6 @@ import {
   addXp,
   character,
   give,
-  hurt,
   type Member,
   ofMember,
   packSize,
@@ -33,7 +32,7 @@ type Prize = {
   event: string;
   /** What the player got, said plainly. */
   outcome: string;
-  give: (db: Db, member: Member, now: number) => void;
+  give: (db: Db, member: Member) => void;
 };
 
 export type Wish = {
@@ -93,7 +92,7 @@ export const wishes: Record<string, Wish> = {
     grant: async () => ({
       event: "You feel healthy again.",
       outcome: "You are healed to full.",
-      give: (db, member, now) => setHealth(db, member, character(db, member, now).maxHealth, now),
+      give: (db, member) => setHealth(db, member, character(db, member).maxHealth),
     }),
   },
   potion: {
@@ -115,7 +114,7 @@ export const wishes: Record<string, Wish> = {
       return {
         event: "You feel much wiser.",
         outcome: `You gain ${xp} XP.`,
-        give: (db, member, now) => addXp(db, member, xp, now),
+        give: (db, member) => addXp(db, member, xp),
       };
     },
   },
@@ -128,7 +127,7 @@ export const wishes: Record<string, Wish> = {
       return {
         event: "A pouch of coins drops into your hands.",
         outcome: `You gain ${gold} gold.`,
-        give: (db, member, now) => addGold(db, member, gold, now),
+        give: (db, member) => addGold(db, member, gold),
       };
     },
   },
@@ -159,7 +158,7 @@ const wishing = new Set<string>();
 export function cannotWish(db: Db, member: Member, now: number): string | undefined {
   if (wishing.has(`${member.guildId}/${member.userId}`)) return "One wish at a time.";
   if (adventuring(db, member, now)) return "No wishing while you're adventuring.";
-  const next = character(db, member, now).wishedAt + wishEvery;
+  const next = character(db, member).wishedAt + wishEvery;
   if (now < next) return `You can wish again ${when(next)}.`;
   return undefined;
 }
@@ -196,7 +195,7 @@ export async function makeWish(game: Game, member: Member, words: string): Promi
       odds: wish.odds,
       routeMs: now() - began,
     });
-    const before = character(db, member, now());
+    const before = character(db, member);
     const wasted = wish.cannot?.(before);
     if (wasted) {
       seen["outcome"] = "wasted";
@@ -210,20 +209,20 @@ export async function makeWish(game: Game, member: Member, words: string): Promi
 
     // The models took a while, in which the member may have set off.
     wishing.delete(key);
-    const late = cannotWish(db, member, now()) ?? wish.cannot?.(character(db, member, now()));
+    const late = cannotWish(db, member, now()) ?? wish.cannot?.(character(db, member));
     if (late) {
       seen["outcome"] = "late";
       return late;
     }
     // From now, as points and equipment may have changed the maximum since.
-    const damage = wishDamage(character(db, member, now()).maxHealth);
+    const damage = wishDamage(character(db, member).maxHealth);
     db.transaction(() => {
       db.update(players).set({ wishedAt: now() }).where(ofMember(players, member)).run();
-      if (prize) prize.give(db, member, now());
-      else hurt(db, member, damage, now());
+      if (prize) prize.give(db, member);
+      else setHealth(db, member, character(db, member).health - damage);
     });
     Object.assign(seen, { outcome: prize ? "granted" : "failed", prize: prize?.outcome });
-    const { health, maxHealth } = character(db, member, now());
+    const { health, maxHealth } = character(db, member);
     const known = wish.grant ? "" : "That's no wish the genie grants. ";
     return [
       `> ${words.replaceAll("\n", " ")}`,

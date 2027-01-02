@@ -11,9 +11,9 @@ import type { Models } from "../src/models.ts";
 import { type Command, type Control, fill, type Reply } from "../src/protocol.ts";
 
 export const help = `Type a command, or the number of a button or menu option:
-  /adventure  /stats  /inventory  /shop  /sell  /leaderboard  /ping
+  /adventure  /rest  /stats  /inventory  /shop  /sell  /leaderboard  /ping
   /fight <player>  /wish <words>  /ask <question>
-  wait <minutes>   move the clock on, for cooldowns, health and idle runs
+  wait <minutes>   move the clock on, for cooldowns and idle runs
 Start a line with "bob: " to play as bob, until another name is given.
 Old numbers can still be pressed, as old messages can in Discord.`;
 
@@ -32,6 +32,7 @@ function command(line: string): Command | undefined {
     case "stats":
     case "inventory":
     case "adventure":
+    case "rest":
     case "shop":
     case "sell":
     case "leaderboard":

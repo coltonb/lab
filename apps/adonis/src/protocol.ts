@@ -4,6 +4,8 @@
 
 export type Command =
   | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell" }
+  /** From /rest, or a button, which names whose it is. */
+  | { name: "rest"; player?: string }
   | { name: "ask"; question: string }
   | { name: "wish"; wish: string }
   | { name: "fight"; opponent: string; bot: boolean }
@@ -12,6 +14,8 @@ export type Command =
   | { name: "step"; player: string; step: number; action: string; value?: string }
   | { name: "spend"; player: string; value?: string }
   | { name: "reset"; player: string }
+  /** Sets off on an adventure, resting first or not. */
+  | { name: "embark"; player: string; rest: boolean }
   | { name: "equip" | "drop"; value?: string }
   | { name: "drink"; item: string }
   /** The offer to buy, and when its stock was made. */

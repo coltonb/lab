@@ -5,7 +5,16 @@ import { items, players, runs } from "../src/db/schema.ts";
 import type { Game } from "../src/game.ts";
 import type { Models } from "../src/models.ts";
 import { mention } from "../src/protocol.ts";
-import { act, currentRun, drink, idleLimit, type Move, start, turn } from "../src/rpg/adventure.ts";
+import {
+  act,
+  currentRun,
+  drink,
+  idleLimit,
+  type Move,
+  rest,
+  start,
+  turn,
+} from "../src/rpg/adventure.ts";
 import { addXp, character, equip, give, respec, setHealth, spend } from "../src/rpg/character.ts";
 import { cannotFight, fight } from "../src/rpg/fight.ts";
 import { stub } from "../playtest/stub.ts";
@@ -14,9 +23,9 @@ import {
   duel,
   fleeOdds,
   levelFor,
-  msPerHealth,
   oddsFor,
   rarities,
+  restEvery,
   rollGear,
   xpFor,
 } from "../src/rpg/rules.ts";
@@ -45,36 +54,49 @@ beforeEach(() => {
   models = writing("you *fool*");
 });
 
-test("health comes back with time", () => {
-  setHealth(db, ann, 0, time);
-  expect(character(db, ann, time).health).toBe(0);
-  expect(character(db, ann, time + 10 * msPerHealth).health).toBe(10);
-  expect(character(db, ann, time + 1000 * msPerHealth).health).toBe(100);
+test("health comes back by resting, at most every so often", () => {
+  expect(rest(db, ann, time)).toContain("full health");
+  setHealth(db, ann, 0);
+  time += restEvery;
+  expect(character(db, ann).health).toBe(0);
+  expect(rest(db, ann, time)).toContain("100/100");
+  expect(character(db, ann).health).toBe(100);
+  setHealth(db, ann, 1);
+  expect(rest(db, ann, time + restEvery - 1)).toContain("rest again");
+  expect(character(db, ann).health).toBe(1);
+  expect(rest(db, ann, time + restEvery)).toContain("100/100");
+});
+
+test("there is no resting on an adventure", async () => {
+  setHealth(db, ann, 40);
+  await atObstacle();
+  expect(rest(db, ann, time)).toContain("adventuring");
+  expect(character(db, ann).health).toBe(40);
 });
 
 test("health, attack and defence come from scores, not the level", () => {
-  addXp(db, ann, xpFor(4), time);
+  addXp(db, ann, xpFor(4));
   const bare = { maxHealth: 100, attack: 10, defence: 0 };
-  expect(character(db, ann, time)).toMatchObject({ level: 4, ...bare });
-  for (const stat of ["constitution", "strength", "dexterity"] as const) spend(db, ann, stat, time);
-  expect(character(db, ann, time)).toMatchObject({ maxHealth: 105, attack: 11, defence: 1 });
+  expect(character(db, ann)).toMatchObject({ level: 4, ...bare });
+  for (const stat of ["constitution", "strength", "dexterity"] as const) spend(db, ann, stat);
+  expect(character(db, ann)).toMatchObject({ maxHealth: 105, attack: 11, defence: 1 });
   expect(levelFor(xpFor(7) - 1)).toBe(6);
 });
 
 test("health lost stays lost when the maximum changes", () => {
-  addXp(db, ann, xpFor(3), time);
-  setHealth(db, ann, 3, time);
-  spend(db, ann, "constitution", time);
-  expect(character(db, ann, time)).toMatchObject({ health: 8, maxHealth: 105 });
+  addXp(db, ann, xpFor(3));
+  setHealth(db, ann, 3);
+  spend(db, ann, "constitution");
+  expect(character(db, ann)).toMatchObject({ health: 8, maxHealth: 105 });
   respec(db, ann);
-  expect(character(db, ann, time)).toMatchObject({ health: 3, maxHealth: 100 });
+  expect(character(db, ann)).toMatchObject({ health: 3, maxHealth: 100 });
   // Below nothing, it stops at 0, and coming back gives nothing extra.
-  spend(db, ann, "constitution", time);
-  setHealth(db, ann, 0, time);
+  spend(db, ann, "constitution");
+  setHealth(db, ann, 0);
   respec(db, ann);
-  expect(character(db, ann, time).health).toBe(0);
-  spend(db, ann, "constitution", time);
-  expect(character(db, ann, time).health).toBe(0);
+  expect(character(db, ann).health).toBe(0);
+  spend(db, ann, "constitution");
+  expect(character(db, ann).health).toBe(0);
 });
 
 test("gear keeps to its rarity's bounds", () => {
@@ -89,7 +111,7 @@ test("gear keeps to its rarity's bounds", () => {
 });
 
 test("worn equipment raises the odds of its stat's option", async () => {
-  character(db, ann, time);
+  character(db, ann);
   const item = {
     ...ann,
     slot: "head",
@@ -119,11 +141,11 @@ test("a duel ends with one dead", () => {
 
 test("the winner of a fight earns XP, but not twice in an hour", () => {
   expect(fight(db, ann, bob, time, rolls(0))).toContain("+25 XP");
-  expect(character(db, ann, time).xp).toBe(25);
+  expect(character(db, ann).xp).toBe(25);
   expect(cannotFight(db, ann, bob, time)).toContain(mention("bob"));
-  time += 1000 * msPerHealth;
+  rest(db, ann, time);
+  rest(db, bob, time);
   expect(cannotFight(db, ann, bob, time)).toBeUndefined();
-  time += -999 * msPerHealth;
   expect(fight(db, ann, bob, time, rolls(0))).toContain("No XP");
 });
 
@@ -142,15 +164,15 @@ test("a run's haul is kept on stopping", async () => {
   // Succeeds, and the reckless option always brings loot.
   const won = await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "reckless");
   expect(won?.text).toContain("+35 XP, +20 gold");
-  expect(character(db, ann, time).xp).toBe(0);
+  expect(character(db, ann).xp).toBe(0);
 
   await act(game(rolls(0)), ann, won?.step ?? 0, "stop");
-  const after = character(db, ann, time);
+  const after = character(db, ann);
   expect(after.xp).toBe(35);
   expect(after.gold).toBe(20);
   expect(after.pack).toMatchObject([{ name: "YOU FOOL" }]);
   equip(db, ann, after.pack[0]?.id ?? 0);
-  expect(character(db, ann, time).equipped).toHaveLength(1);
+  expect(character(db, ann).equipped).toHaveLength(1);
 });
 
 // A monster first, and the player to move first.
@@ -177,7 +199,7 @@ test("a monster is fought a turn at a time, to a reward", async () => {
 test("a monster that gets in first has struck already", async () => {
   const shown = await start(game(rolls(0, 0, 0, 0.5, 0)), ann);
   expect(shown?.text).toContain("It hits you for 2.");
-  expect(character(db, ann, time).health).toBe(98);
+  expect(character(db, ann).health).toBe(98);
 });
 
 test("auto battle fights to the end", async () => {
@@ -186,14 +208,14 @@ test("auto battle fights to the end", async () => {
   expect(done?.text).toContain("Auto battle");
   expect(done?.text).toContain("You win the fight");
   expect(done?.text).toContain("dropped a Health potion");
-  expect(character(db, ann, time).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
+  expect(character(db, ann).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
 });
 
-test("health doesn't come back during a fight", async () => {
+test("a fight's damage counts before it ends", async () => {
   const facing = await atMonster();
   press(facing?.step, "attack");
   time += idleLimit - 1;
-  expect(character(db, ann, time).health).toBe(98);
+  expect(character(db, ann).health).toBe(98);
 });
 
 test("getting away pays nothing and keeps the haul", async () => {
@@ -207,7 +229,7 @@ test("failing to get away gives the monster a hit", async () => {
   const facing = await atMonster();
   const held = press(facing?.step, "flee", rolls(0.99, 0, 0));
   expect(held?.text).toContain("can't get away");
-  expect(character(db, ann, time).health).toBe(98);
+  expect(character(db, ann).health).toBe(98);
 });
 
 test("dexterity helps to flee, and a higher CR hinders, but never hopelessly", () => {
@@ -217,36 +239,36 @@ test("dexterity helps to flee, and a higher CR hinders, but never hopelessly", (
 });
 
 test("a potion costs the turn and heals, once for each held", async () => {
-  setHealth(db, ann, 40, time);
+  setHealth(db, ann, 40);
   give(db, ann, "potion");
   const facing = await atMonster();
   const healed = press(facing?.step, "item", rolls(0), "potion");
   expect(healed?.text).toContain("+50 HP");
-  expect(character(db, ann, time).health).toBe(88);
+  expect(character(db, ann).health).toBe(88);
   expect(healed?.bag).toStrictEqual([]);
   // There is no other, so no turn passes.
   expect(press(healed?.step, "item", rolls(0), "potion")?.step).toBe(healed?.step);
 });
 
 test("a potion at full health is kept, and so is the turn", async () => {
-  character(db, ann, time);
+  character(db, ann);
   give(db, ann, "potion");
   const facing = await atMonster();
   expect(press(facing?.step, "item", rolls(0), "potion")?.step).toBe(facing?.step);
-  expect(character(db, ann, time).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
+  expect(character(db, ann).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
 });
 
 test("a potion is drunk outside a fight only, and not for nothing", async () => {
-  character(db, ann, time);
+  character(db, ann);
   give(db, ann, "potion", 2);
   drink(db, ann, "potion", time);
-  expect(character(db, ann, time).bag[0]?.count).toBe(2);
-  setHealth(db, ann, 40, time);
+  expect(character(db, ann).bag[0]?.count).toBe(2);
+  setHealth(db, ann, 40);
   drink(db, ann, "potion", time);
-  expect(character(db, ann, time)).toMatchObject({ health: 90, bag: [{ count: 1 }] });
+  expect(character(db, ann)).toMatchObject({ health: 90, bag: [{ count: 1 }] });
   await atMonster();
   drink(db, ann, "potion", time);
-  expect(character(db, ann, time).bag[0]?.count).toBe(1);
+  expect(character(db, ann).bag[0]?.count).toBe(1);
 });
 
 test("an old turn button does nothing", async () => {
@@ -257,18 +279,18 @@ test("an old turn button does nothing", async () => {
 
 test("leaving a fight is a death, as of when the time ran out", async () => {
   await atMonster();
-  time += idleLimit + 10 * msPerHealth;
+  time += idleLimit;
   expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann, time).health).toBe(10);
+  expect(character(db, ann).health).toBe(0);
   expect(db.select().from(players).get()?.deaths).toBe(1);
 });
 
 test("dying loses the haul", async () => {
   const facing = await atObstacle();
-  setHealth(db, ann, 1, time);
+  setHealth(db, ann, 1);
   const dead = await act(game(rolls(0.99, 0.5)), ann, facing?.step ?? 0, "careful");
   expect(dead?.text).toContain("You died");
-  expect(character(db, ann, time).health).toBe(0);
+  expect(character(db, ann).health).toBe(0);
   expect(db.select().from(runs).all()).toHaveLength(0);
 });
 
@@ -283,7 +305,7 @@ test("waiting does not get out of an obstacle", async () => {
   await atObstacle();
   time += idleLimit;
   expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann, time).xp).toBe(0);
+  expect(character(db, ann).xp).toBe(0);
 });
 
 test("a run left between encounters is banked", async () => {
@@ -291,7 +313,7 @@ test("a run left between encounters is banked", async () => {
   await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "careful");
   time += idleLimit;
   expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann, time).xp).toBe(10);
+  expect(character(db, ann).xp).toBe(10);
 });
 
 test("a step the model can't write changes nothing", async () => {

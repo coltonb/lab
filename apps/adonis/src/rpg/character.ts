@@ -7,11 +7,8 @@ import {
   abilities,
   type Consumable,
   consumableNames,
-  fullAtFor,
-  health,
   levelFor,
   maxHealth,
-  msPerHealth,
   pointsPerLevel,
   power,
   type Stat,
@@ -30,7 +27,7 @@ export const ofMember = (table: { guildId: any; userId: any }, { guildId, userId
  * A member's character, made on first sight. Health lost stays lost when the
  * maximum changes: otherwise changing equipment would heal.
  */
-export function character(db: Db, member: Member, now: number) {
+export function character(db: Db, member: Member) {
   const { guildId, userId } = member;
   db.insert(players).values({ guildId, userId }).onConflictDoNothing().run();
   const player = db.select().from(players).where(ofMember(players, member)).get();
@@ -40,7 +37,7 @@ export function character(db: Db, member: Member, now: number) {
   const level = levelFor(player.xp);
   const scores = abilities(equipped, player.spent);
   const max = maxHealth(scores);
-  // Health doesn't come back during a fight, so that stalling doesn't heal.
+  // A fight keeps its own count until it ends.
   const battle = db.select().from(runs).where(ofMember(runs, member)).get()?.battle;
   const carried = db.select().from(consumables).where(ofMember(consumables, member)).all();
   const used = Object.values(player.spent).reduce((total, points) => total + points, 0);
@@ -48,13 +45,13 @@ export function character(db: Db, member: Member, now: number) {
     xp: player.xp,
     level,
     maxHealth: max,
-    health: battle?.hp ?? health(player.fullAt, max, now),
+    health: battle?.hp ?? Math.max(0, max - player.damage),
     fighting: Boolean(battle),
     bag: consumableNames.flatMap((kind) => {
       const count = carried.find((held) => held.kind === kind)?.count ?? 0;
       return count > 0 ? [{ kind, count }] : [];
     }),
-    fullAt: player.fullAt,
+    restedAt: player.restedAt,
     wishedAt: player.wishedAt,
     gold: player.gold,
     ...power(scores, equipped),
@@ -66,34 +63,25 @@ export function character(db: Db, member: Member, now: number) {
   };
 }
 
-export function setHealth(db: Db, member: Member, to: number, now: number): void {
-  const { maxHealth: max } = character(db, member, now);
+export function setHealth(db: Db, member: Member, to: number): void {
+  const { maxHealth: max } = character(db, member);
   db.update(players)
-    .set({ fullAt: fullAtFor(to, max, now) })
-    .where(ofMember(players, member))
-    .run();
-}
-
-/** Takes health. What is more than there is delays recovery, so it always costs. */
-export function hurt(db: Db, member: Member, damage: number, now: number): void {
-  const { fullAt } = character(db, member, now);
-  db.update(players)
-    .set({ fullAt: Math.max(fullAt, now) + damage * msPerHealth })
+    .set({ damage: max - Math.max(0, to) })
     .where(ofMember(players, member))
     .run();
 }
 
 /** Adds XP. */
-export function addXp(db: Db, member: Member, xp: number, now: number): void {
-  const before = character(db, member, now);
+export function addXp(db: Db, member: Member, xp: number): void {
+  const before = character(db, member);
   db.update(players)
     .set({ xp: before.xp + xp })
     .where(ofMember(players, member))
     .run();
 }
 
-export function addGold(db: Db, member: Member, gold: number, now: number): void {
-  const before = character(db, member, now);
+export function addGold(db: Db, member: Member, gold: number): void {
+  const before = character(db, member);
   db.update(players)
     .set({ gold: before.gold + gold })
     .where(ofMember(players, member))
@@ -145,8 +133,8 @@ export const leaders = (db: Db, guildId: string) =>
     .map((player) => ({ ...player, level: levelFor(player.xp) }));
 
 /** Puts an unspent point, if there is one, into an ability score. */
-export function spend(db: Db, member: Member, stat: Stat, now: number): void {
-  const { spent, points } = character(db, member, now);
+export function spend(db: Db, member: Member, stat: Stat): void {
+  const { spent, points } = character(db, member);
   if (points < 1) return;
   db.update(players)
     .set({ spent: { ...spent, [stat]: (spent[stat] ?? 0) + 1 } })

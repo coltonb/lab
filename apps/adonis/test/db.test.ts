@@ -82,7 +82,7 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
     "99990101000000_rebuild",
     [
       "PRAGMA foreign_keys=OFF;",
-      "CREATE TABLE `__new_players` (`guildId` text NOT NULL, `userId` text NOT NULL, `xp` integer DEFAULT 1 NOT NULL, `fullAt` integer DEFAULT 0 NOT NULL, `spent` text DEFAULT '{}' NOT NULL, `wishedAt` integer DEFAULT 0 NOT NULL, `gold` integer DEFAULT 0 NOT NULL, `adventures` integer DEFAULT 0 NOT NULL, `kills` integer DEFAULT 0 NOT NULL, `deaths` integer DEFAULT 0 NOT NULL, PRIMARY KEY(`guildId`, `userId`));",
+      "CREATE TABLE `__new_players` (`guildId` text NOT NULL, `userId` text NOT NULL, `xp` integer DEFAULT 1 NOT NULL, `fullAt` integer DEFAULT 0 NOT NULL, `spent` text DEFAULT '{}' NOT NULL, `wishedAt` integer DEFAULT 0 NOT NULL, `gold` integer DEFAULT 0 NOT NULL, `adventures` integer DEFAULT 0 NOT NULL, `kills` integer DEFAULT 0 NOT NULL, `deaths` integer DEFAULT 0 NOT NULL, `damage` integer DEFAULT 0 NOT NULL, `restedAt` integer DEFAULT 0 NOT NULL, PRIMARY KEY(`guildId`, `userId`));",
       "INSERT INTO `__new_players` SELECT * FROM `players`;",
       "DROP TABLE `players`;",
       "ALTER TABLE `__new_players` RENAME TO `players`;",

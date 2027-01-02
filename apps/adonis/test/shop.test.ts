@@ -27,7 +27,7 @@ const stocked = async () => {
 };
 
 test("the stock is three slots, priced by level, and kept for an hour", async () => {
-  addXp(db, ann, xpFor(4), time);
+  addXp(db, ann, xpFor(4));
   const stock = await stocked();
   expect(new Set(stock.offers.map(({ item }) => item.slot)).size).toBe(3);
   for (const { item, price } of stock.offers) expect(price).toBe(worth(item.rarity, 4));
@@ -48,23 +48,23 @@ test("each offer is bought once, and paid for", async () => {
     done: false,
     why: "That costs 30 gold, and you have 0.",
   });
-  addGold(db, ann, 100, time);
+  addGold(db, ann, 100);
   expect(buy(db, ann, stockedAt, 0, time).done).toBe(true);
   expect(buy(db, ann, stockedAt, 0, time).done).toBe(false);
   expect(buy(db, ann, stockedAt, 1, time).done).toBe(true);
   expect(buy(db, ann, stockedAt, 2, time).done).toBe(true);
-  expect(character(db, ann, time)).toMatchObject({ gold: 10, pack: { length: 3 } });
+  expect(character(db, ann)).toMatchObject({ gold: 10, pack: { length: 3 } });
   expect((await stocked()).offers.every(({ sold }) => sold)).toBe(true);
 });
 
 test("an old stock's button buys nothing", async () => {
   const { stockedAt } = await stocked();
-  addGold(db, ann, 1000, time);
+  addGold(db, ann, 1000);
   time += restockEvery;
   expect(buy(db, ann, stockedAt, 0, time).done).toBe(false);
   await stocked();
   expect(buy(db, ann, stockedAt, 0, time).done).toBe(false);
-  expect(character(db, ann, time).gold).toBe(1000);
+  expect(character(db, ann).gold).toBe(1000);
 });
 
 const hat = {
@@ -79,26 +79,26 @@ const hat = {
 
 test("a full pack buys nothing", async () => {
   const { stockedAt } = await stocked();
-  addGold(db, ann, 1000, time);
+  addGold(db, ann, 1000);
   db.insert(items)
     .values(Array.from({ length: packSize }, () => hat))
     .run();
   expect(buy(db, ann, stockedAt, 0, time)).toMatchObject({ done: false });
-  expect(character(db, ann, time).gold).toBe(1000);
+  expect(character(db, ann).gold).toBe(1000);
 });
 
 test("there is no trading on an adventure", async () => {
   const { stockedAt } = await stocked();
-  addGold(db, ann, 1000, time);
+  addGold(db, ann, 1000);
   db.insert(items).values(hat).run();
   await start(game(), ann);
   expect(buy(db, ann, stockedAt, 0, time).done).toBe(false);
   expect(sell(db, ann, 1, time).done).toBe(false);
-  expect(character(db, ann, time)).toMatchObject({ gold: 1000, pack: { length: 1 } });
+  expect(character(db, ann)).toMatchObject({ gold: 1000, pack: { length: 1 } });
 });
 
 test("an item in the pack is sold once, and a worn one not at all", () => {
-  character(db, ann, time);
+  character(db, ann);
   db.insert(items)
     .values([{ ...hat, level: 5 }, hat])
     .run();
@@ -107,7 +107,7 @@ test("an item in the pack is sold once, and a worn one not at all", () => {
   expect(sell(db, ann, 1, time).done).toBe(true);
   expect(sell(db, ann, 1, time).done).toBe(false);
   // A quarter of a level 5 rare's 600.
-  expect(character(db, ann, time).gold).toBe(150);
+  expect(character(db, ann).gold).toBe(150);
 });
 
 test("charisma raises the price, but never to the item's worth", () => {

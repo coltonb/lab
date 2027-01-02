@@ -12,10 +12,10 @@ import {
   type Screen,
   when,
 } from "../protocol.ts";
+import { busyWith } from "./activity.ts";
 import {
   act,
   actions,
-  adventuring,
   boost,
   canRest,
   currentRun,
@@ -41,7 +41,8 @@ import {
   respec,
   spend,
 } from "./character.ts";
-import { cannotFight, fight } from "./fight.ts";
+import { busy } from "./hold.ts";
+import { cannotFight, duelMoves, duelTurn, startDuel } from "./fight.ts";
 import {
   type Consumable,
   consumableNames,
@@ -60,7 +61,6 @@ import {
   xpFor,
 } from "./rules.ts";
 import {
-  beingStocked,
   buy,
   currentStock,
   forSale,
@@ -89,9 +89,33 @@ const refusal = (text: string): Reply => ({ ...plain(text), private: true });
 
 type GameCommand = Exclude<Command, { name: "ping" | "help" | "ask" }>;
 
+/**
+ * What can't be done while busy with something else. Wishes, fights and setting
+ * off are checked where they begin.
+ */
+const needsIdle = new Set<GameCommand["name"]>([
+  "rest",
+  "equip",
+  "drop",
+  "drink",
+  "learn",
+  "forget",
+  "spend",
+  "reset",
+  "shop",
+  "sell",
+  "buy",
+  "sold",
+]);
+
 export async function play(game: Game, actor: Actor, command: GameCommand, screen: Screen) {
   const { db, now } = game;
   const me = () => memberOf(actor.guildId, actor.userId);
+  const doing = needsIdle.has(command.name) ? busyWith(db, me(), now()) : undefined;
+  if (doing) {
+    await screen.show(refusal(busy(doing)));
+    return;
+  }
   switch (command.name) {
     case "stats":
       await screen.show({ ...sheet(db, me(), now()), private: true });
@@ -102,10 +126,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
     case "learn":
     case "forget": {
       const member = me();
-      // The menu may be from before the adventure began.
-      if (!adventuring(db, member, now())) {
-        (command.name === "learn" ? learn : forget)(db, member, Number(command.value));
-      }
+      (command.name === "learn" ? learn : forget)(db, member, Number(command.value));
       await screen.show(spellbook(db, member, now()));
       break;
     }
@@ -129,7 +150,8 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
         break;
       }
       const member = me();
-      if (command.rest) rest(db, member, now());
+      // The offer may be old, and they busy since.
+      if (command.rest && !busyWith(db, member, now())) rest(db, member, now());
       await setOff(game, member, screen);
       break;
     }
@@ -166,20 +188,23 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
     case "sold":
       await trade(game, actor, command, screen);
       break;
-    case "sell": {
-      const member = me();
-      const out = adventuring(db, member, now());
-      await screen.show(
-        out ? refusal("No trading while you're adventuring.") : counter(db, member, now()),
-      );
+    case "sell":
+      await screen.show(counter(db, me()));
       break;
-    }
     case "fight":
       await challenge(game, me(), memberOf(actor.guildId, command.opponent), command.bot, screen);
       break;
     case "answer":
       await answerChallenge(game, actor, command, screen);
       break;
+    case "move": {
+      const move = duelMoves.find((known) => known === command.action);
+      if (!move) break;
+      const member = me();
+      const played = duelTurn(game, member, command.step, move, command.value);
+      await screen.show("view" in played ? duelReply(played.view) : refusal(played.refused));
+      break;
+    }
     case "step":
       await playStep(game, actor, command, screen);
       break;
@@ -191,7 +216,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       const member = me();
       const item = consumableNames.find((name) => name === command.item);
       if (!item) break;
-      drink(db, member, item, now());
+      drink(db, member, item);
       await screen.show(inventory(db, member, now()));
       break;
     }
@@ -200,8 +225,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       const member = me();
       const id = Number(command.value);
       if (command.name === "drop") drop(db, member, id);
-      // The menu may be from before the adventure began.
-      else if (!adventuring(db, member, now())) equip(db, member, id);
+      else equip(db, member, id);
       await screen.show(inventory(db, member, now()));
     }
   }
@@ -209,7 +233,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
 
 /** Offered before an adventure, to whoever is hurt and can rest. */
 function restFirst(db: Db, member: Member, now: number): Reply | undefined {
-  if (adventuring(db, member, now)) return undefined;
+  if (busyWith(db, member, now)) return undefined;
   const me = character(db, member);
   // A full pack stops them setting off whether rested or not.
   if (!canRest(me, now) || me.pack.length >= packSize) return undefined;
@@ -251,16 +275,8 @@ async function setOff(game: Game, member: Member, screen: Screen) {
 
 async function openShop(game: Game, member: Member, screen: Screen) {
   const { db, now } = game;
-  if (adventuring(db, member, now())) {
-    await screen.show(refusal("No trading while you're adventuring."));
-    return;
-  }
   let stock = currentStock(db, member, now());
   if (!stock) {
-    if (beingStocked(member)) {
-      await screen.show(refusal("I'm still stocking the shelves!"));
-      return;
-    }
     // The model takes a while.
     await screen.wait();
     try {
@@ -269,7 +285,10 @@ async function openShop(game: Game, member: Member, screen: Screen) {
       failed("shop", error);
     }
   }
-  await screen.show(stock ? shop(db, member, stock, now()) : plain(broken));
+  // Something else may have begun while it waited.
+  const doing = stock ? undefined : busyWith(db, member, now());
+  const failure = doing ? refusal(busy(doing)) : plain(broken);
+  await screen.show(stock ? shop(db, member, stock, now()) : failure);
 }
 
 /** Buys or sells, from a button of /shop or the menu of /sell. */
@@ -288,7 +307,7 @@ async function trade(
   const result: Trade =
     command.name === "buy"
       ? buy(db, member, command.stock, command.offer, now())
-      : sell(db, member, Number(command.value), now());
+      : sell(db, member, Number(command.value));
   if (!result.done) {
     // Leaves the message as it is.
     await screen.show(refusal(result.why));
@@ -297,7 +316,7 @@ async function trade(
   const stock = currentStock(db, member, now());
   const shown = command.name === "buy" && stock;
   await screen.show(
-    shown ? shop(db, member, stock, now(), result.text) : counter(db, member, now(), result.text),
+    shown ? shop(db, member, stock, now(), result.text) : counter(db, member, result.text),
   );
 }
 
@@ -329,7 +348,7 @@ function shop(db: Db, member: Member, stock: Stock, now: number, news?: string):
   };
 }
 
-function counter(db: Db, member: Member, now: number, news?: string): Reply {
+function counter(db: Db, member: Member, news?: string): Reply {
   const { offers, gold, charisma } = forSale(db, member);
   const { wisdom } = character(db, member).abilities;
   const menu: Menu = {
@@ -372,7 +391,10 @@ async function challenge(
     until: now() + challengeLimit,
   });
   await screen.show({
-    text: `${mention(opponent.userId)}, ${mention(member.userId)} wants to fight you to the death.`,
+    text: [
+      `${mention(opponent.userId)}, ${mention(member.userId)} wants to fight you to the death.`,
+      "**There is no fleeing, and death is permanent:** the loser's character is reset, with their level, gold, gear and spells.",
+    ].join("\n"),
     controls: [
       [
         { label: "Accept", tone: "danger", command: answer(true) },
@@ -384,11 +406,12 @@ async function challenge(
 }
 
 async function answerChallenge(
-  { db, now, rng }: Game,
+  game: Game,
   actor: Actor,
   { accept, challenger, opponent, until }: Extract<Command, { name: "answer" }>,
   screen: Screen,
 ) {
+  const { db, now } = game;
   if (!challenger || !opponent || actor.userId !== opponent) {
     await screen.show(refusal("This isn't your fight."));
     return;
@@ -409,7 +432,25 @@ async function answerChallenge(
     await screen.show(refusal(why));
     return;
   }
-  await screen.show(plain(fight(db, a, b, now(), rng)));
+  await screen.show(duelReply(startDuel(game, a, b)));
+}
+
+/** A duel's message, which is both players'. Only whose turn it is can use it. */
+function duelReply({ text, step, buttons, bag, castable = [] }: View): Reply {
+  if (step === undefined) return plain(text);
+  const command = (action: string) => ({ name: "move" as const, step, action });
+  const parts = buttons.map(({ action, label }): Control => ({
+    label,
+    tone: "primary",
+    command: command(action),
+  }));
+  return {
+    text,
+    controls: [
+      ...fightRows(command("item"), parts, bag ?? []),
+      spellRow(command("cast"), castable),
+    ],
+  };
 }
 
 const over = refusal("That's over. Use /adventure.");
@@ -465,14 +506,11 @@ async function changeStats(
     return;
   }
   const member = memberOf(actor.guildId, command.player);
-  if (!adventuring(db, member, now())) {
-    if (command.name === "reset") respec(db, member);
-    else {
-      const stat = stats.find((known) => known === command.value);
-      if (stat) spend(db, member, stat);
-    }
+  if (command.name === "reset") respec(db, member);
+  else {
+    const stat = stats.find((known) => known === command.value);
+    if (stat) spend(db, member, stat);
   }
-  // Out on an adventure, this takes the controls off and says why.
   await screen.show(sheet(db, member, now()));
 }
 
@@ -570,7 +608,7 @@ function healing(me: ReturnType<typeof character>, now: number): string {
 
 function sheet(db: Db, member: Member, now: number): Reply {
   // First, as it ends a run left too long, which can raise the level.
-  const out = adventuring(db, member, now);
+  const out = busyWith(db, member, now);
   const me = character(db, member);
   const spent = Object.values(me.spent).some((points) => points > 0);
   const lines = [
@@ -584,7 +622,7 @@ function sheet(db: Db, member: Member, now: number): Reply {
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
   ];
   if (me.points > 0) lines.push(`**Points to spend** ${me.points}`);
-  if (out && (me.points > 0 || spent)) lines.push("Points stay put while you're adventuring.");
+  if (out && (me.points > 0 || spent)) lines.push(`Points stay put while you're ${out}.`);
 
   const controls: Control[][] = [];
   if (!out && me.points > 0) {
@@ -609,7 +647,7 @@ function sheet(db: Db, member: Member, now: number): Reply {
 }
 
 function inventory(db: Db, member: Member, now: number): Reply {
-  const out = adventuring(db, member, now);
+  const out = busyWith(db, member, now);
   const me = character(db, member);
   const { wisdom } = me.abilities;
   const line = (item: (typeof me.pack)[number]) =>
@@ -636,7 +674,7 @@ function inventory(db: Db, member: Member, now: number): Reply {
   const drinks = me.bag.map(({ kind }): Control => ({
     label: `Use ${consumables[kind].name}`,
     tone: "success",
-    disabled: me.fighting || me.health >= me.maxHealth,
+    disabled: Boolean(out) || me.health >= me.maxHealth,
     command: { name: "drink", item: kind },
   }));
   return {
@@ -651,19 +689,19 @@ function inventory(db: Db, member: Member, now: number): Reply {
       "",
       "**Pack**",
       ...(carried.length ? carried : ["Empty."]),
-      ...(out ? ["", "You can't change equipment while adventuring."] : []),
-      ...(me.fighting && me.bag.length ? ["In a fight, use items from its Item menu."] : []),
+      ...(out ? ["", `You can't use or change anything while you're ${out}.`] : []),
+      ...(out && me.bag.length ? ["In a fight, use items from its Item menu."] : []),
     ].join("\n"),
     controls: [
       ...(wearable.length && !out ? [menu("equip")] : []),
-      ...(me.pack.length ? [menu("drop")] : []),
+      ...(me.pack.length && !out ? [menu("drop")] : []),
       ...(drinks.length ? [drinks] : []),
     ],
   };
 }
 
 function spellbook(db: Db, member: Member, now: number): Reply {
-  const out = adventuring(db, member, now);
+  const out = busyWith(db, member, now);
   const me = character(db, member);
   const { wisdom, intelligence } = me.abilities;
   const does = ({ spell }: (typeof me.spellbook)[number]) =>
@@ -721,7 +759,7 @@ function spellbook(db: Db, member: Member, now: number): Reply {
       "",
       "Cast spells from the Cast menu in a fight. Sell scrolls with /sell.",
       ...(full ? ["Your spellbook is full. Forget a spell to learn another."] : []),
-      ...(out ? ["You can't learn or forget while adventuring."] : []),
+      ...(out ? [`You can't learn or forget while you're ${out}.`] : []),
     ].join("\n"),
     controls,
   };

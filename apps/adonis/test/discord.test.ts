@@ -8,8 +8,8 @@ test.each([
   "adventure:ann:1799999999999:go",
   "adventure:ann:4:daring",
   "adventure:ann:4:item",
-  "fight:accept:ann:bob:1799999999999",
-  "fight:decline:ann:bob:1799999999999",
+  "duel:accept:ann:bob:1799999999999",
+  "duel:decline:ann:bob:1799999999999",
   "stats:spend:ann",
   "stats:reset:ann",
   "inventory:equip",
@@ -17,6 +17,7 @@ test.each([
   "inventory:drink:potion",
   "shop:buy:ann:1799999999999:2",
   "sell:item:ann",
+  "duel:move:42:attack",
 ])("%s is read, and written the same", (id) => {
   const command = decode(id);
   expect(command && encode(command)).toBe(id);

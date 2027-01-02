@@ -13,6 +13,6 @@ test("a game is played a line at a time, across runs", () => {
   const play = (input: string) =>
     execFileSync(process.execPath, [script, "--db", db], { input, encoding: "utf8" });
   expect(play("/fight bob\n")).toContain("[1] Accept");
-  expect(play("bob: 1\n")).toContain("is dead");
+  expect(play("bob: 1\n")).toContain("your move");
   expect(play("wait 60\n/wish gold\n")).toMatch(/Wish (granted|failed)!/);
 });

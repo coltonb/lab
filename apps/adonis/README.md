@@ -31,7 +31,7 @@ the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
 | `/stats`       | level, XP, gold, ability scores and health, shown to you alone       |
 | `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
-| `/fight`       | a fight to the death, once the other accepts; the winner gets XP     |
+| `/fight`       | a fight to the death, once the other accepts; the loser is reset     |
 | `/rest`        | restores health and mana; once an hour                               |
 | `/spells`      | spells known and scrolls carried: learn or forget                    |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour |
@@ -44,8 +44,7 @@ The shop is each player's own. It stocks when asked, and what is on offer stays
 for an hour, less what has been bought; after that its buttons do nothing. An
 item is worth more the rarer it is and the higher the level it was rolled at,
 as players earn more at higher levels. The shop asks that much, and buys back
-for a share of it that Charisma raises. There is no trading during an adventure.
-Prices are in [`rules.ts`](src/rpg/rules.ts).
+for a share of it that Charisma raises. Prices are in [`rules.ts`](src/rpg/rules.ts).
 
 Max health comes from Constitution, attack from Strength and defence from
 Dexterity, with equipment's attack and defence on top; levels give only points.
@@ -58,14 +57,24 @@ mana, which only resting restores. Everyone starts with one bolt; the rest are
 learned from scrolls, which drop as loot and are stocked, sold and dropped like
 gear. Intelligence strengthens spells, and Wisdom raises max mana. Wisdom, with no roll, decides whether a
 scroll can be read and whether it can be learned. Casting a spell takes the same
-Wisdom, as points are free to move and gear to swap. `/fight` has no spells, as it
-plays out on its own. The numbers are in [`rules.ts`](src/rpg/rules.ts).
+Wisdom, as points are free to move and gear to swap. The numbers are in
+[`rules.ts`](src/rpg/rules.ts).
+
+`/fight` is played in turns like a monster fight, with the same blows and spells
+([`combat.ts`](src/rpg/combat.ts)). Losing deletes the loser's character, so
+nothing gets out of it: there is no fleeing or auto battle, escape spells can't
+be cast, and whoever leaves their turn idle dies.
+
+A character does one thing at a time: an adventure, a fight with a player, or a
+wish or shop stock being written. Until it is over, nothing else starts and
+nothing changes them from outside it, so that `/inventory` is no way to heal on
+the side. [`activity.ts`](src/rpg/activity.ts) answers what they are doing; ask
+it, rather than adding a guard for one activity.
 
 Each option at an obstacle uses one of D&D's ability scores, and a higher score
 makes it likelier to work. An option shows a CR: the higher, the harder and the
 better paid. Equipment raises them, as do the points each level
-gives, which are spent from `/stats` and can be taken back for free. Equipment
-and points can't be changed during an adventure.
+gives, which are spent from `/stats` and can be taken back for free.
 
 Monsters are fought a turn at a time: attack, use an item or flee, and the
 monster replies. Auto battle, offered before the first move, attacks until one
@@ -79,7 +88,7 @@ what came of it below, so the thread is a log of the adventure. A fight's turns
 change one message, as one apiece would bury the rest.
 
 Health potions drop from beaten monsters and can be wished for. They are kept
-even on death, and can be drunk from `/inventory` outside a fight. To add another
+on death to a monster, and can be drunk from `/inventory` outside a fight. To add another
 item, add it to `consumables` in [`rules.ts`](src/rpg/rules.ts).
 
 A wish is sorted into one of a fixed list by `kev`, a

@@ -6,8 +6,10 @@ import type { Db } from "../db/open.ts";
 import { items, shops } from "../db/schema.ts";
 import type { Game } from "../game.ts";
 import { log } from "../log.ts";
-import { adventuring, findLoot, type Loot } from "./adventure.ts";
+import { busyWith } from "./activity.ts";
+import { findLoot, type Loot } from "./adventure.ts";
 import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
+import { hold } from "./hold.ts";
 import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "./rules.ts";
 import { title } from "./scrolls.ts";
 
@@ -23,22 +25,16 @@ export function currentStock(db: Db, member: Member, now: number): Stock | undef
   return stock && now - stock.stockedAt < restockEvery ? stock : undefined;
 }
 
-// Members whose stock is being written, which takes the model a while.
-const stocking = new Set<string>();
-const key = ({ guildId, userId }: Member) => `${guildId}/${userId}`;
-
-export const beingStocked = (member: Member): boolean => stocking.has(key(member));
-
-/** The stock on offer, writing one if need be. Undefined if one is being written. */
+/** The stock on offer, writing one if need be. Undefined if they are busy. */
 export async function stockUp(
   { db, now, rng, models, ahead }: Game,
   member: Member,
 ): Promise<Stock | undefined> {
   const current = currentStock(db, member, now());
   if (current) return current;
-  if (beingStocked(member)) return undefined;
-  stocking.add(key(member));
-  try {
+  // Checked here too, as something may have begun since the command arrived.
+  if (busyWith(db, member, now())) return undefined;
+  return hold(member, "shopping", async () => {
     const began = now();
     const { level } = character(db, member);
     const offer = (item: Loot): Offer => ({ item, price: worth(item.rarity, level), sold: false });
@@ -64,12 +60,8 @@ export async function stockUp(
     log("stock", { ...member, level, rarities, ready: ready.length, ms: now() - began });
     ahead?.refill(level);
     return stock;
-  } finally {
-    stocking.delete(key(member));
-  }
+  });
 }
-
-const away = "No trading while you're adventuring.";
 
 export type Trade = { done: true; text: string } | { done: false; why: string };
 
@@ -79,7 +71,6 @@ export function buy(db: Db, member: Member, stockedAt: number, index: number, no
     log("purchase", { ...member, outcome });
     return { done: false, why };
   };
-  if (adventuring(db, member, now)) return refuse("away", away);
   const stock = currentStock(db, member, now);
   const offer = stock?.stockedAt === stockedAt ? stock.offers[index] : undefined;
   if (!stock || !offer) return refuse("stale", "That stock is gone. Use /shop for the new one.");
@@ -115,8 +106,7 @@ export function forSale(db: Db, member: Member) {
 }
 
 /** Sells an item from the pack. What is worn is not for sale. */
-export function sell(db: Db, member: Member, id: number, now: number): Trade {
-  if (adventuring(db, member, now)) return { done: false, why: away };
+export function sell(db: Db, member: Member, id: number): Trade {
   const { offers, gold, charisma } = forSale(db, member);
   const offer = offers.find(({ item }) => item.id === id);
   if (!offer) return { done: false, why: "That isn't in your pack any more." };

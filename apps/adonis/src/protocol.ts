@@ -23,6 +23,8 @@ export type Command =
   // The rest come from controls on a reply. A menu adds the value picked.
   | { name: "answer"; accept: boolean; challenger: string; opponent: string; until: number }
   | { name: "step"; player: string; step: number; action: string; value?: string }
+  /** A turn of a duel, by whoever presses it. */
+  | { name: "move"; step: number; action: string; value?: string }
   | { name: "spend"; player: string; value?: string }
   | { name: "reset"; player: string }
   /** Sets off on an adventure, resting first or not. */
@@ -48,7 +50,7 @@ export type Menu = {
   /** One that takes the value picked. */
   command: Extract<
     Command,
-    { name: "step" | "spend" | "equip" | "drop" | "sold" | "learn" | "forget" }
+    { name: "step" | "move" | "spend" | "equip" | "drop" | "sold" | "learn" | "forget" }
   >;
   options: { label: string; description?: string; value: string }[];
 };

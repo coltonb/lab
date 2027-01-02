@@ -6,7 +6,8 @@ import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import type { Models } from "../models.ts";
 import { when } from "../protocol.ts";
-import { adventuring, describe, findLoot } from "./adventure.ts";
+import { busyWith } from "./activity.ts";
+import { describe, findLoot } from "./adventure.ts";
 import {
   addGold,
   addXp,
@@ -17,6 +18,7 @@ import {
   packSize,
   setHealth,
 } from "./character.ts";
+import { busy, hold } from "./hold.ts";
 import { consumables, type LootKind, pick, type Slot, slots } from "./rules.ts";
 import { wishText } from "./text.ts";
 
@@ -153,12 +155,10 @@ const mishaps = [
 
 export const wishDamage = (maxHealth: number): number => Math.ceil(maxHealth / 2);
 
-const wishing = new Set<string>();
-
 /** Why the member can't wish now, if they can't. */
 export function cannotWish(db: Db, member: Member, now: number): string | undefined {
-  if (wishing.has(`${member.guildId}/${member.userId}`)) return "One wish at a time.";
-  if (adventuring(db, member, now)) return "No wishing while you're adventuring.";
+  const doing = busyWith(db, member, now);
+  if (doing) return busy(doing);
   const next = character(db, member).wishedAt + wishEvery;
   if (now < next) return `You can wish again ${when(next)}.`;
   return undefined;
@@ -179,11 +179,16 @@ async function route(choose: Models["choose"], words: string) {
 
 /** Grants or punishes a wish, and says which. */
 export async function makeWish(game: Game, member: Member, words: string): Promise<string> {
-  const { db, now, rng, models } = game;
+  const { db, now } = game;
   const refused = cannotWish(db, member, now());
   if (refused) return refused;
-  const key = `${member.guildId}/${member.userId}`;
-  wishing.add(key);
+  // Nothing else can be done with them until it is over.
+  const said = await hold(member, "wishing", () => grant(game, member, words));
+  return said ?? busy("wishing");
+}
+
+async function grant(game: Game, member: Member, words: string): Promise<string> {
+  const { db, now, rng, models } = game;
   const began = now();
   // Filled in as the wish goes, and logged however it ends.
   const seen: Record<string, unknown> = { ...member, words, outcome: "error" };
@@ -208,13 +213,6 @@ export async function makeWish(game: Game, member: Member, words: string): Promi
     const event = prize?.event ?? pick(rng, mishaps);
     const { shout, story } = await wishText(models.complete, wish.thing, event);
 
-    // The models took a while, in which the member may have set off.
-    wishing.delete(key);
-    const late = cannotWish(db, member, now()) ?? wish.cannot?.(character(db, member));
-    if (late) {
-      seen["outcome"] = "late";
-      return late;
-    }
     // From now, as points and equipment may have changed the maximum since.
     const damage = wishDamage(character(db, member).maxHealth);
     db.transaction(() => {
@@ -234,7 +232,6 @@ export async function makeWish(game: Game, member: Member, words: string): Promi
         : `💥 **Wish failed!** ${known}You take ${damage} damage: ` + `❤️ ${health}/${maxHealth}.`,
     ].join("\n");
   } finally {
-    wishing.delete(key);
     log("wish", { ...seen, ms: now() - began });
   }
 }

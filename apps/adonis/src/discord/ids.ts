@@ -6,9 +6,11 @@ export function encode(command: Command): string {
   switch (command.name) {
     case "step":
       return `adventure:${command.player}:${command.step}:${command.action}`;
+    case "move":
+      return `duel:move:${command.step}:${command.action}`;
     case "answer": {
       const { accept, challenger, opponent, until } = command;
-      return `fight:${accept ? "accept" : "decline"}:${challenger}:${opponent}:${until}`;
+      return `duel:${accept ? "accept" : "decline"}:${challenger}:${opponent}:${until}`;
     }
     case "spend":
     case "reset":
@@ -42,8 +44,13 @@ export function decode(customId: string, value?: string): Command | undefined {
     const [player = "", step, action = ""] = rest;
     return { name: "step", player, step: Number(step), action, ...picked };
   }
-  if (kind === "fight") {
+  // Not "fight", whose buttons offered a fight that cost no character.
+  if (kind === "duel") {
     const [answer, challenger = "", opponent = "", until] = rest;
+    if (answer === "move") {
+      const [step, action = ""] = rest.slice(1);
+      return { name: "move", step: Number(step), action, ...picked };
+    }
     const accept = answer === "accept";
     return { name: "answer", accept, challenger, opponent, until: Number(until) };
   }

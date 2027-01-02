@@ -4,7 +4,8 @@ import { stub } from "../playtest/stub.ts";
 import { open, type Db } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
 import type { Game } from "../src/game.ts";
-import { describe, type Move, rest, start, turn } from "../src/rpg/adventure.ts";
+import { busyWith } from "../src/rpg/activity.ts";
+import { describe, type Move, start, turn } from "../src/rpg/adventure.ts";
 import { makeWish } from "../src/rpg/wishes.ts";
 import {
   addXp,
@@ -121,7 +122,7 @@ test("the starter bolt costs mana, which resting restores", async () => {
   const hit = press(shown?.step ?? 0, "cast", "0");
   expect(hit?.text).toContain("You cast SPARK. It hits for 12.");
   expect(character(db, ann).mana).toBe(32);
-  expect(rest(db, ann, time)).toContain("adventuring");
+  expect(busyWith(db, ann, time)).toBe("adventuring");
 });
 
 test("a ward holds for the cast and three turns after", async () => {

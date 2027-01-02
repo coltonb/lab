@@ -56,14 +56,19 @@ export const gatewayPing = new Gauge({
 });
 
 /** Runs a call to a model, and records how long it took and whether it worked. */
-export async function timed<T>(model: "llm" | "kev", call: () => Promise<T>): Promise<T> {
+export async function timed<T>(
+  model: "llm" | "kev",
+  call: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   const stop = modelSeconds.startTimer({ model });
   try {
     const answer = await call();
     stop({ ok: "true" });
     return answer;
   } catch (error) {
-    stop({ ok: "false" });
+    // Hung up on by us, which is no fault of the model's.
+    if (!signal?.aborted) stop({ ok: "false" });
     throw error;
   }
 }

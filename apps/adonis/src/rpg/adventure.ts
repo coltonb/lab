@@ -258,7 +258,7 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
       return stat;
     };
     const tied = { careful: draw(), daring: draw(), reckless: draw() };
-    const text = await obstacleText(models.complete, pick(rng, obstacles));
+    const text = await obstacleText(models.complete, pick(rng, obstacles), tied);
     const options = riskNames
       .map((risk) => ({ risk, stat: tied[risk], label: text[risk], order: rng() }))
       .toSorted((a, b) => a.order - b.order)

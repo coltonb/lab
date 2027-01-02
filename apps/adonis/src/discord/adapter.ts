@@ -43,9 +43,9 @@ ask.addStringOption((option) =>
     .setRequired(true),
 );
 
-const fight = inServer("fight", "Fight someone to the death");
-fight.addUserOption((option) =>
-  option.setName("opponent").setDescription("Who to fight").setRequired(true),
+const duel = inServer("duel", "Challenge someone to a duel to the death");
+duel.addUserOption((option) =>
+  option.setName("opponent").setDescription("Who to duel").setRequired(true),
 );
 
 const wish = inServer("wish", "Ask for something, at your own risk");
@@ -66,7 +66,7 @@ export const commands = [
   inServer("adventure", "Go looking for trouble"),
   inServer("rest", "Restore health and mana, at most hourly"),
   inServer("spells", "Your spells, and learn scrolls"),
-  fight,
+  duel,
   wish,
   inServer("shop", "Gear for your level, restocked at most hourly"),
   inServer("sell", "Sell what is in your pack"),
@@ -91,7 +91,7 @@ function slash(interaction: ChatInputCommandInteraction): Command | undefined {
       return { name, question: options.getString("question", true) };
     case "wish":
       return { name, wish: options.getString("wish", true) };
-    case "fight": {
+    case "duel": {
       const user = options.getUser("opponent", true);
       return { name, opponent: user.id, bot: user.bot };
     }

@@ -17,7 +17,8 @@ import {
 } from "../src/rpg/character.ts";
 import { busyWith } from "../src/rpg/activity.ts";
 import { currentDuel } from "../src/rpg/duel.ts";
-import { cannotFight, duelTurn, startDuel } from "../src/rpg/fight.ts";
+import { duelTurn, startDuel } from "../src/rpg/duel.ts";
+import { cannotDuel } from "../src/rpg/play.ts";
 import { makeWish } from "../src/rpg/wishes.ts";
 import { stub } from "../playtest/stub.ts";
 import {
@@ -163,8 +164,8 @@ test("a duel is taken in turns, and holds its players until it ends", () => {
   expect(duelTurn(game(rolls(0)), bob, step, "attack", undefined)).toStrictEqual({
     refused: "It isn't your turn.",
   });
-  expect(busyWith(db, ann, time)).toBe("fighting");
-  expect(cannotFight(db, ann, bob, time)).toContain("busy fighting");
+  expect(busyWith(db, ann, time)).toBe("duelling");
+  expect(cannotDuel(db, ann, bob, time)).toContain("busy duelling");
   expect(duelTurn(game(rolls(0)), ann, step, "attack", undefined)).toHaveProperty("view");
   // The same press again is a turn old.
   expect(duelTurn(game(rolls(0)), ann, step, "attack", undefined)).toHaveProperty("refused");
@@ -213,7 +214,7 @@ test("a wish being granted holds off everything else", async () => {
   };
   const wishing = makeWish(slow, ann, "gold");
   expect(busyWith(db, ann, time)).toBe("wishing");
-  expect(cannotFight(db, ann, bob, time)).toContain("busy wishing");
+  expect(cannotDuel(db, ann, bob, time)).toContain("busy wishing");
   expect((await start(game(rolls(0)), ann))?.text).toContain("busy wishing");
   grant({ choice: "gold", probability: 1 });
   await wishing;

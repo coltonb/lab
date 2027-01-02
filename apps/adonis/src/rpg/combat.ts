@@ -1,7 +1,10 @@
 // Blows and spells, whoever is fighting. Nothing here touches the database.
 import {
+  type Abilities,
+  type Rarity,
   backfireChance,
   type Bonus,
+  canCast,
   effect,
   executeBelow,
   fightDamage,
@@ -44,6 +47,25 @@ export function blow(rng: Rng, attacker: Fighter, defender: Fighter) {
   const leeched = Math.max(0, leech);
   attacker.hp += leeched;
   return { damage, pricked, leeched };
+}
+
+type Caster = {
+  spellbook: { id: number; name: string; rarity: Rarity; spell: Spell }[];
+  mana: number;
+  abilities: Abilities;
+};
+
+/** The spells they know that they can cast now. */
+export function castable({ spellbook, mana, abilities }: Caster) {
+  return spellbook
+    .filter((known) => spells[known.spell.kind].mana <= mana && canCast(known, abilities.wisdom))
+    .map(({ id, name, spell }) => ({
+      id,
+      name,
+      kind: spell.kind,
+      does: effect(spell, abilities.intelligence),
+      mana: spells[spell.kind].mana,
+    }));
 }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);

@@ -78,7 +78,7 @@ Start with `_time:`, or all 30 days are searched.
 `adonis` logs a JSON line for each thing that happens, named by its `event`:
 every command and button (`interaction`), the connection to Discord (`gateway`),
 what went wrong (`error`, `model_refusal`) and the game's outcomes (`wish`,
-`encounter`, `battle`, `flee`, `item`, `drop`, `choice`, `run_end`, `fight`,
+`encounter`, `battle`, `flee`, `item`, `drop`, `choice`, `run_end`, `duel`,
 `stock`, `purchase`, `sale`).
 [`unpack_json`](https://docs.victoriametrics.com/victorialogs/logsql/#unpack_json-pipe)
 makes its keys fields. A wish's line holds what the player typed.

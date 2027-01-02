@@ -1,12 +1,12 @@
 // Wishes. A decision model only picks which one was asked for: what each gives,
 // and how likely, is fixed here.
 import type { Db } from "../db/open.ts";
+import { busy, busyWith, hold } from "./activity.ts";
 import { items, players } from "../db/schema.ts";
 import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import type { Models } from "../models.ts";
 import { when } from "../protocol.ts";
-import { busyWith } from "./activity.ts";
 import { describe, findLoot } from "./adventure.ts";
 import {
   addGold,
@@ -18,7 +18,6 @@ import {
   packSize,
   setHealth,
 } from "./character.ts";
-import { busy, hold } from "./hold.ts";
 import { consumables, type LootKind, pick, type Slot, slots } from "./rules.ts";
 import { wishText } from "./text.ts";
 

@@ -14,7 +14,7 @@ A fantasy RPG played in a Discord server. Fight monsters, get past obstacles, co
 | `/shop`        | Buy gear.                                                                            |
 | `/sell`        | Sell what is in your pack.                                                           |
 | `/wish`        | Ask for something, at your own risk.                                                 |
-| `/fight`       | Challenge another player to a fight to the death.                                    |
+| `/duel`        | Challenge another player to a fight to the death.                                    |
 | `/leaderboard` | The server's ten best.                                                               |
 | `/help`        | A link to this wiki.                                                                 |
 | `/ask`         | Not part of the game: ask Adonis's very small brain anything. Expect it to be wrong. |
@@ -37,7 +37,7 @@ Every score helps with obstacles that use it. Some do more:
 
 ## One thing at a time
 
-You're **busy** while you're on an adventure or fighting another player, and while you wait for a wish or new shop stock.
+You're **busy** while you're on an adventure or in a duel, and while you wait for a wish or new shop stock.
 
 You can still look at `/stats`, `/inventory`, `/spells` and `/leaderboard`, but you can't change your character: no resting, trading, drinking from `/inventory`, spending points or swapping gear or spells. Nor can you start anything else that keeps you busy.
 
@@ -123,7 +123,7 @@ Ward, leech, enchant, thorns, blur and hex last for three turns after the one yo
 
 Health does not come back with time. Heal with `/rest`, a potion, a spell or a wish. Resting is also offered before and after an adventure.
 
-Dying on an adventure leaves you at no health and loses the haul. You keep your level, your banked XP and gold, your gear and your potions. Dying to another player is [permanent](#fighting-players).
+Dying on an adventure leaves you at no health and loses the haul. You keep your level, your banked XP and gold, your gear and your potions. Dying in a duel is [permanent](#duels).
 
 Changing equipment or points can change your max health, but health you have lost stays lost.
 
@@ -169,9 +169,9 @@ Once an hour, when you're not [busy](#one-thing-at-a-time), `/wish` for somethin
 
 A failed wish takes half your max health. A wish that would be wasted, such as healing at full health, costs nothing.
 
-## Fighting players
+## Duels
 
-`/fight` someone, and they have 5 minutes to accept. Neither of you may be [busy](#one-thing-at-a-time) or at no health.
+`/duel` someone, and they have 5 minutes to accept. Neither of you may be [busy](#one-thing-at-a-time) or at no health.
 
 > **Death is permanent. The loser's character is reset:** level, XP, gold, gear, scrolls, spells, potions, points and leaderboard record are all gone.
 

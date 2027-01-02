@@ -73,15 +73,15 @@ async function fightOut(a: string, b: string, message: Sent | undefined) {
   return last;
 }
 
-test("a challenge is only the challenged's to accept, and the fight is played out", async () => {
-  const [challenge] = await send("ann", { commandName: "fight" });
+test("a challenge is only the challenged's to accept, and the duel is played out", async () => {
+  const [challenge] = await send("ann", { commandName: "duel" });
   expect(challenge?.content).toContain("death is permanent");
   const [accept] = ids(challenge);
   const [own] = await send("ann", { button: accept });
   expect(own?.flags).toBe(MessageFlags.Ephemeral);
   const [duel] = await send("bob", { button: accept });
   const [again] = await send("bob", { button: accept });
-  expect(again?.content).toContain("busy fighting");
+  expect(again?.content).toContain("busy duelling");
   const [attack] = ids(duel);
   expect(attack).toMatch(/^duel:move:\d+:attack$/);
   const [other] = await send("eve", { button: attack });
@@ -166,10 +166,10 @@ test("an adventure's buttons are its player's", async () => {
   expect(other?.content).toContain("your own");
 });
 
-test("the leaderboard counts fights, in order of level", async () => {
+test("the leaderboard counts duels, in order of level", async () => {
   // Someone no earlier test has fought.
   const ivy = { getUser: () => ({ id: "ivy", bot: false }) };
-  const [challenge] = await send("hal", { commandName: "fight", options: ivy });
+  const [challenge] = await send("hal", { commandName: "duel", options: ivy });
   addXp(db, { guildId: "g", userId: "hal" }, xpFor(9));
   // The challenger moves first and every blow lands, so hal wins.
   dice = () => 0;

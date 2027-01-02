@@ -19,9 +19,8 @@ import {
   take,
   tally,
 } from "./character.ts";
-import { blow, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
-import { currentDuel } from "./duel.ts";
-import { busy, hold, holding } from "./hold.ts";
+import { blow, castable, type Effect, enchantment, fade, type Fighter } from "./combat.ts";
+import { busy, busyWith, hold } from "./activity.ts";
 import {
   type Abilities,
   type Bonus,
@@ -29,7 +28,6 @@ import {
   consumableNames,
   canCast,
   consumables,
-  effect,
   fleeOdds,
   type Gear,
   type LootKind,
@@ -366,19 +364,6 @@ function monsterStrikes(rng: Rng, battle: Battle, player: Bonus & { maxHealth: n
   return `👹 It hits you for ${damage}.${thorns}`;
 }
 
-/** The spells they know that they can cast now. */
-export function castable({ spellbook, mana, abilities }: ReturnType<typeof character>) {
-  return spellbook
-    .filter((known) => spells[known.spell.kind].mana <= mana && canCast(known, abilities.wisdom))
-    .map(({ id, name, spell }) => ({
-      id,
-      name,
-      kind: spell.kind,
-      does: effect(spell, abilities.intelligence),
-      mana: spells[spell.kind].mana,
-    }));
-}
-
 /**
  * Casts a spell, and says what came of it and whether they got away. Undefined
  * if it would be wasted.
@@ -583,7 +568,7 @@ function prepare({ db, ahead }: Game, member: Member) {
 export async function start(game: Game, member: Member) {
   const { db, now } = game;
   // Checked here too, as something may have begun since the command arrived.
-  const doing = holding(member) ?? (currentDuel(db, member, now()) ? "fighting" : undefined);
+  const doing = busyWith(db, member, now());
   if (doing && doing !== "adventuring") return refusal(busy(doing));
   const shown = await hold(member, "adventuring", async () => {
     const existing = currentRun(db, member);

@@ -165,7 +165,7 @@ export const spares = sqliteTable("spares", {
   value: text({ mode: "json" }).$type<Written>().notNull(),
 });
 
-// A fight between players, under way. A member is in one at most.
+// A duel under way. A member is in one at most.
 export const duels = sqliteTable(
   "duels",
   {

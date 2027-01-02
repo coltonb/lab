@@ -19,7 +19,7 @@ export type Command =
   | { name: "rest"; player?: string }
   | { name: "ask"; question: string }
   | { name: "wish"; wish: string }
-  | { name: "fight"; opponent: string; bot: boolean }
+  | { name: "duel"; opponent: string; bot: boolean }
   // The rest come from controls on a reply. A menu adds the value picked.
   | { name: "answer"; accept: boolean; challenger: string; opponent: string; until: number }
   | { name: "step"; player: string; step: number; action: string; value?: string }

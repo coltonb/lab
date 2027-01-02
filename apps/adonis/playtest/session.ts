@@ -12,7 +12,7 @@ import { type Command, type Control, fill, type Reply } from "../src/protocol.ts
 
 export const help = `Type a command, or the number of a button or menu option:
   /adventure  /rest  /stats  /inventory  /spells  /shop  /sell  /leaderboard  /ping  /help
-  /fight <player>  /wish <words>  /ask <question>
+  /duel <player>  /wish <words>  /ask <question>
   wait <minutes>   move the clock on, for cooldowns and idle runs
 Start a line with "bob: " to play as bob, until another name is given.
 Old numbers can still be pressed, as old messages can in Discord.`;
@@ -43,7 +43,7 @@ function command(line: string): Command | undefined {
       return rest ? { name, question: rest } : undefined;
     case "wish":
       return rest ? { name, wish: rest } : undefined;
-    case "fight":
+    case "duel":
       return rest ? { name, opponent: rest, bot: false } : undefined;
     default:
       return undefined;

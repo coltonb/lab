@@ -1,15 +1,14 @@
 // A member's own shop: a few items, stocked anew at most hourly, and the buying
 // back of what is in their pack.
+import { busyWith, hold } from "./activity.ts";
 import { and, eq } from "drizzle-orm";
 
 import type { Db } from "../db/open.ts";
 import { items, shops } from "../db/schema.ts";
 import type { Game } from "../game.ts";
 import { log } from "../log.ts";
-import { busyWith } from "./activity.ts";
 import { findLoot, type Loot } from "./adventure.ts";
 import { addGold, character, type Member, ofMember, packSize } from "./character.ts";
-import { hold } from "./hold.ts";
 import { type LootKind, lootKinds, pickKind, sellPrice, worth } from "./rules.ts";
 import { title } from "./scrolls.ts";
 

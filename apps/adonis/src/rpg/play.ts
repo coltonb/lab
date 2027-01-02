@@ -12,7 +12,7 @@ import {
   type Screen,
   when,
 } from "../protocol.ts";
-import { busyWith } from "./activity.ts";
+import { busy, busyWith } from "./activity.ts";
 import {
   act,
   actions,
@@ -41,8 +41,7 @@ import {
   respec,
   spend,
 } from "./character.ts";
-import { busy } from "./hold.ts";
-import { cannotFight, duelMoves, duelTurn, startDuel } from "./fight.ts";
+import { duelMoves, duelTurn, startDuel } from "./duel.ts";
 import {
   type Consumable,
   consumableNames,
@@ -74,7 +73,7 @@ import { about, scrollFacts, title } from "./scrolls.ts";
 import { cannotWish, makeWish } from "./wishes.ts";
 
 const broken = "My brain isn't working right now. Try again later.";
-/** How long a challenge to fight stands. */
+/** How long a challenge to a duel stands. */
 const challengeLimit = 5 * 60_000;
 
 function memberOf(guildId: string | null, userId: string): Member {
@@ -191,7 +190,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
     case "sell":
       await screen.show(counter(db, me()));
       break;
-    case "fight":
+    case "duel":
       await challenge(game, me(), memberOf(actor.guildId, command.opponent), command.bot, screen);
       break;
     case "answer":
@@ -371,6 +370,18 @@ function counter(db: Db, member: Member, news?: string): Reply {
   };
 }
 
+/** Why these two can't duel now, if they can't. */
+export function cannotDuel(db: Db, a: Member, b: Member, now: number): string | undefined {
+  if (a.userId === b.userId) return "You can't duel yourself.";
+  for (const member of [a, b]) {
+    const who = mention(member.userId);
+    const doing = busyWith(db, member, now);
+    if (doing) return `${who} is busy ${doing}.`;
+    if (character(db, member).health < 1) return `${who} is in no state to duel.`;
+  }
+  return undefined;
+}
+
 async function challenge(
   { db, now }: Game,
   member: Member,
@@ -378,7 +389,7 @@ async function challenge(
   bot: boolean,
   screen: Screen,
 ) {
-  const why = bot ? "Bots don't bleed." : cannotFight(db, member, opponent, now());
+  const why = bot ? "Bots don't bleed." : cannotDuel(db, member, opponent, now());
   if (why) {
     await screen.show(refusal(why));
     return;
@@ -392,7 +403,7 @@ async function challenge(
   });
   await screen.show({
     text: [
-      `${mention(opponent.userId)}, ${mention(member.userId)} wants to fight you to the death.`,
+      `${mention(opponent.userId)}, ${mention(member.userId)} challenges you to a duel to the death.`,
       "**There is no fleeing, and death is permanent:** the loser's character is reset, with their level, gold, gear and spells.",
     ].join("\n"),
     controls: [
@@ -413,7 +424,7 @@ async function answerChallenge(
 ) {
   const { db, now } = game;
   if (!challenger || !opponent || actor.userId !== opponent) {
-    await screen.show(refusal("This isn't your fight."));
+    await screen.show(refusal("This isn't your duel."));
     return;
   }
   if (now() > until) {
@@ -426,8 +437,8 @@ async function answerChallenge(
   }
   const a = memberOf(actor.guildId, challenger);
   const b = memberOf(actor.guildId, opponent);
-  // Nothing is awaited between the check and the fight, so it happens once.
-  const why = cannotFight(db, a, b, now());
+  // Nothing is awaited between the check and the duel, so it happens once.
+  const why = cannotDuel(db, a, b, now());
   if (why) {
     await screen.show(refusal(why));
     return;

@@ -31,7 +31,7 @@ the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
 | `/stats`       | level, XP, gold, ability scores and health, shown to you alone       |
 | `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
-| `/fight`       | a fight to the death, once the other accepts; the loser is reset     |
+| `/duel`        | a fight to the death, once the other accepts; the loser is reset     |
 | `/rest`        | restores health and mana; once an hour                               |
 | `/spells`      | spells known and scrolls carried: learn or forget                    |
 | `/wish`        | gear, health, gold or XP by asking for it, or a mishap; once an hour |
@@ -60,13 +60,13 @@ scroll can be read and whether it can be learned. Casting a spell takes the same
 Wisdom, as points are free to move and gear to swap. The numbers are in
 [`rules.ts`](src/rpg/rules.ts).
 
-`/fight` is played in turns like a monster fight, with the same blows and spells
+A `/duel` is played in turns like a monster fight, with the same blows and spells
 ([`combat.ts`](src/rpg/combat.ts)). Losing deletes the loser's character, so
 nothing gets out of it: there is no fleeing or auto battle, escape spells can't
 be cast, and whoever leaves their turn idle dies.
 An adventure holds nobody else up, so it waits for good.
 
-A character does one thing at a time: an adventure, a fight with a player, or a
+A character does one thing at a time: an adventure, a duel, or a
 wish or shop stock being written. Until it is over, nothing else starts and
 nothing changes them from outside it, so that `/inventory` is no way to heal on
 the side. [`activity.ts`](src/rpg/activity.ts) answers what they are doing; ask

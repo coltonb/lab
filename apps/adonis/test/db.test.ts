@@ -73,6 +73,7 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
   db.$client.exec(readFileSync(join(import.meta.dirname, "fixtures/seed.sql"), "utf8"));
   // Newer than the first migration, which the seed is written for.
   db.$client.exec("INSERT INTO consumables VALUES ('g', 'u', 'potion', 1)");
+  db.$client.exec("INSERT INTO shops VALUES ('g', 'u', 1, '[]')");
   db.$client.close();
 
   // As drizzle-kit writes it, to change a column of players.
@@ -91,6 +92,7 @@ test("rebuilding a table keeps what points at it, after a backup", () => {
   const migrated = open(path, migrations);
   expect(counts(migrated.$client)).toMatchObject({ players: 1, items: 1, runs: 1 });
   expect(migrated.$client.prepare("SELECT count FROM consumables").get()?.count).toBe(1);
+  expect(migrated.$client.prepare("SELECT count(*) AS n FROM shops").get()?.n).toBe(1);
   migrated.$client.close();
 
   const backup = new DatabaseSync(`${path}.before-migration`, { readOnly: true });

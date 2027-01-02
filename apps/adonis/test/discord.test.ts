@@ -15,6 +15,8 @@ test.each([
   "inventory:equip",
   "inventory:drop",
   "inventory:drink:potion",
+  "shop:buy:ann:1799999999999:2",
+  "sell:item:ann",
 ])("%s is read, and written the same", (id) => {
   const command = decode(id);
   expect(command && encode(command)).toBe(id);

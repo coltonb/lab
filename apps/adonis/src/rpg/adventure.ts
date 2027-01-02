@@ -464,7 +464,8 @@ export function start(game: Game, member: Member) {
     if (existing) return view(db, member, existing, now());
     const player = character(db, member, now());
     if (player.health < 1) return refusal("You're half dead. Rest until you have some health.");
-    if (player.pack.length >= packSize) return refusal("Your pack is full. Drop something first.");
+    if (player.pack.length >= packSize)
+      return refusal("Your pack is full. Sell or drop something first.");
     const run: Run = {
       ...member,
       step: now(),

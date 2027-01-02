@@ -10,6 +10,7 @@ import {
 
 import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
 import type { Abilities, Consumable, Rarity, Slot, Stat } from "../rpg/rules.ts";
+import type { Offer } from "../rpg/shop.ts";
 
 // A character is one member of one server.
 const member = { guildId: text().notNull(), userId: text().notNull() };
@@ -27,7 +28,6 @@ export const players = sqliteTable(
     spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),
     // When the last wish was made, in ms, for its cooldown.
     wishedAt: integer().notNull().default(0),
-    // For a shop to come.
     gold: integer().notNull().default(0),
     // For the leaderboard.
     adventures: integer().notNull().default(0),
@@ -52,6 +52,8 @@ export const items = sqliteTable(
     stat: text().$type<Stat>(),
     statBonus: integer().notNull().default(0),
     equipped: integer({ mode: "boolean" }).notNull().default(false),
+    // The level it was rolled at. Items from before this are worth the least.
+    level: integer().notNull().default(1),
   },
   (table) => [
     foreignKey({
@@ -100,6 +102,25 @@ export const runs = sqliteTable(
     // The monster being fought, or null.
     battle: text({ mode: "json" }).$type<Battle>(),
     updatedAt: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.userId] }),
+    foreignKey({
+      columns: [table.guildId, table.userId],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+// What the shop offers a member. Saved, as a deploy restarts the bot.
+export const shops = sqliteTable(
+  "shops",
+  {
+    ...member,
+    // When it was stocked, in ms. Its buttons name it, so that an old stock's
+    // buy nothing.
+    stockedAt: integer().notNull(),
+    offers: text({ mode: "json" }).$type<Offer[]>().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.guildId, table.userId] }),

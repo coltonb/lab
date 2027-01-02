@@ -8,6 +8,11 @@
 }
 
 :root {
+  --accent: #6d28d9;
+  --on-accent: #fff;
+  --surface: #f4f2f9;
+  --line: #ddd8ea;
+  --warning: #c2410c;
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   font-size: 106.25%;
@@ -15,6 +20,16 @@
   /* Phones otherwise enlarge some text when turned sideways. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #c4b5fd;
+    --on-accent: #1c1530;
+    --surface: #211e2b;
+    --line: #3a3548;
+    --warning: #fb923c;
+  }
 }
 
 body {
@@ -31,13 +46,16 @@ h2 {
 }
 
 h1 {
-  font-size: 1.9rem;
+  color: var(--accent);
+  font-size: 2.1rem;
   margin: 0.75rem 0 1rem;
 }
 
 h2 {
   font-size: 1.4rem;
   margin: 2.5rem 0 0.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
 }
 
 p,
@@ -58,7 +76,12 @@ li {
 }
 
 a {
+  color: var(--accent);
   text-underline-offset: 0.15em;
+}
+
+li::marker {
+  color: var(--accent);
 }
 
 /* The mark shows that a heading is a link, as phones have no hover. */
@@ -85,6 +108,12 @@ textarea {
   font-size: 0.875em;
 }
 
+code {
+  padding: 0.1em 0.35em;
+  border-radius: 0.3em;
+  background: var(--surface);
+}
+
 label {
   display: block;
   margin: 0.75rem 0;
@@ -96,7 +125,7 @@ textarea,
 button {
   width: 100%;
   padding: 0.6rem;
-  border: 1px solid;
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
   appearance: none;
   background: Field;
@@ -106,8 +135,10 @@ button {
 }
 
 button {
-  background: ButtonFace;
-  color: ButtonText;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -126,30 +157,92 @@ textarea {
 
 .table {
   overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
 }
 
 th,
 td {
-  padding: 0.4rem;
-  vertical-align: top;
-  border: 1px solid;
+  padding: 0.5rem 0.25rem;
   text-align: left;
+  vertical-align: top;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 0.6rem;
+}
+
+th {
+  background: var(--surface);
+}
+
+td {
+  border-top: 1px solid var(--line);
+}
+
+/* Each command and what it does make one card. */
+dt,
+dd {
+  padding: 0 0.9rem;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
 }
 
 dt {
+  padding-top: 0.6rem;
+  border-radius: 0 0.5rem 0 0;
+  color: var(--accent);
   font-weight: 700;
 }
 
+dt code {
+  padding: 0;
+  font-size: 1em;
+}
+
 dd {
-  margin: 0 0 0.75rem 1.25rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.6rem;
+  border-radius: 0 0 0.5rem;
+}
+
+/* The list of sections. */
+nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+nav li {
+  margin: 0;
+}
+
+nav a {
+  display: block;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--surface);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.warning {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--warning);
+  border-left-width: 3px;
+  border-radius: 0.5rem;
 }
 
 .apps {
@@ -164,6 +257,9 @@ dd {
 .apps a {
   display: block;
   padding: 0.9rem;
-  border: 1px solid;
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
+  background: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
 }

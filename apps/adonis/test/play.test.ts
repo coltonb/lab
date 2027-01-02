@@ -175,10 +175,37 @@ test("a fight is played through Discord", async () => {
   expect(other?.content).toContain("your own");
   const [used] = await send("kim", { menu: item, values: ["potion"] });
   expect(used?.content).toContain("You use a Health potion");
-  expect(ids(used)).toHaveLength(3);
+  // The potion is gone, and spells are still there to cast.
+  expect(ids(used)).toHaveLength(4);
+  expect(ids(used).at(-1)).toMatch(/:cast$/);
   // The message it came from is a turn old.
   const [late] = await send("kim", { button: attack });
   expect(late?.flags).toBe(MessageFlags.Ephemeral);
+});
+
+test("a spell is cast from its menu, and learned from another", async () => {
+  dice = () => 0;
+  const shown = (await send("sam", { commandName: "adventure" })).at(-1);
+  const cast = ids(shown).find((id) => id.endsWith(":cast"));
+  const [after] = await send("sam", { menu: cast, values: ["0"] });
+  expect(after?.content).toContain("You cast SPARK");
+
+  const ivy = { guildId: "g", userId: "ivy" };
+  addXp(db, ivy, xpFor(3));
+  await send("ivy", { commandName: "stats" });
+  await send("ivy", { menu: "stats:spend:ivy", values: ["wisdom"] });
+  await send("ivy", { menu: "stats:spend:ivy", values: ["wisdom"] });
+  const scroll = { ...ivy, slot: "scroll", rarity: "common", name: "ZAP" } as const;
+  const spell = { kind: "bolt", power: 15 } as const;
+  db.insert(items)
+    .values({ ...scroll, description: "A ZAP!", attack: 0, defence: 0, spell })
+    .run();
+  const [book] = await send("ivy", { commandName: "spells" });
+  expect(ids(book)).toStrictEqual(["spells:learn"]);
+  const value = book?.components?.[0].components[0].options[0].value as string;
+  const [learned] = await send("ivy", { menu: "spells:learn", values: [value] });
+  expect(learned?.embeds?.[0].description).toContain("**ZAP**");
+  expect(ids(learned)).toStrictEqual(["spells:forget"]);
 });
 
 test("a potion is used from the inventory", async () => {

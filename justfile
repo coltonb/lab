@@ -69,10 +69,12 @@ repo-policy:
       xargs -0 {{ policy }} --namespace repo --data "$list" --combine
 
 # The `test` task of each moon.yml holds a module's tests, builds and
-# whole-project checks. moon can't tell what is affected in a shallow clone, so
-# runs everything there.
+# whole-project checks. moon can't tell what is affected in a shallow clone, and
+# runs everything there, so fetch the history first; old files come as needed.
+# Offline, it still tests.
 # Test what uncommitted changes affect, or `all`.
 [arg("scope", pattern="affected|all")]
 test scope="affected":
+    [ "$(git rev-parse --is-shallow-repository)" != true ] || git fetch --quiet --unshallow --filter=blob:none || true
     # moon waits for a list of files on an open stdin.
     moon run :test {{ if scope == "all" { "" } else { "--affected" } }} </dev/null

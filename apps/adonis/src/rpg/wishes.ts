@@ -17,7 +17,7 @@ import {
   packSize,
   setHealth,
 } from "./character.ts";
-import { consumables, pick, type Slot, slots } from "./rules.ts";
+import { consumables, type LootKind, pick, type Slot, slots } from "./rules.ts";
 import { wishText } from "./text.ts";
 
 export const wishEvery = 60 * 60_000;
@@ -48,7 +48,7 @@ export type Wish = {
   grant?: (game: Game, me: Character) => Promise<Prize>;
 };
 
-const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => ({
+const gear = (means: string, thing: string, odds: number, slot?: LootKind): Wish => ({
   means,
   thing,
   odds,
@@ -58,7 +58,7 @@ const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => 
     const item = await findLoot(models.complete, rng, me.level, slot);
     return {
       event: `${thing.charAt(0)}${thing.slice(1).toLowerCase()} appears before you.`,
-      outcome: `${describe(item)} is in your pack.`,
+      outcome: `${describe(item, me)} is in your pack.`,
       give: (db, member) =>
         void db
           .insert(items)
@@ -135,6 +135,7 @@ export const wishes: Record<string, Wish> = {
   ...Object.fromEntries(
     slots.map((slot) => [slot, gear(...slotWishes[slot], 0.45, slot)] as const),
   ),
+  scroll: gear("a spell, magic or a scroll to learn one from", "A SPELL SCROLL", 0.45, "scroll"),
   forbidden: {
     means: "anything else, such as love, harm to someone, or more wishes",
     thing: "SOMETHING FORBIDDEN",

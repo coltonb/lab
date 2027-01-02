@@ -4,7 +4,7 @@
 import type { Message } from "../llm.ts";
 import { failed, log } from "../log.ts";
 import type { Models } from "../models.ts";
-import type { Rarity, Risk, Slot, Stat } from "./rules.ts";
+import type { LootKind, Rarity, Risk, Slot, SpellKind, Stat } from "./rules.ts";
 
 type Style = {
   prompt: string;
@@ -100,6 +100,25 @@ const itemNames: [Style, ...Style[]] = [
   naming(itemPrompt, [
     ["Name an uncommon shield from a kitchen.", "POT LID OF MODEST HOPES"],
     ["Name a legendary pair of gloves from a volcano.", "DIVINE MITTENS OF RUIN"],
+  ]),
+];
+
+const spellPrompt =
+  "You name spells in a comedy fantasy game. Reply with only one name for the spell, " +
+  "suiting what it does and shaped like the examples.";
+
+const spellNames: [Style, ...Style[]] = [
+  naming(spellPrompt, [
+    ["Name a common fire bolt spell from a kitchen.", "ZAP OF THE HOT SPOON"],
+    ["Name an epic shielding spell from a castle.", "THE UNBUDGING WALL OF SIR REGINALD"],
+  ]),
+  naming(spellPrompt, [
+    ["Name a rare healing spell from a bakery.", "WARM BUN BLESSING"],
+    ["Name a legendary life-draining spell from a swamp.", "GRAND SLURP OF THE BOG"],
+  ]),
+  naming(spellPrompt, [
+    ["Name an uncommon weapon-enchanting spell from a farm.", "PITCHFORK FERVOUR"],
+    ["Name a common vampiric spell from an attic.", "NIBBLEHEX"],
   ]),
 ];
 
@@ -286,8 +305,28 @@ async function named(complete: Complete, names: [Style, ...Style[]], what: strin
 
 const a = (noun: string): string => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
-export const itemText = (complete: Complete, slot: Slot, rarity: Rarity): Promise<Named> =>
-  named(complete, itemNames, `${a(rarity)} ${things[slot]} from ${any(places)}`);
+export const itemText = (complete: Complete, slot: LootKind, rarity: Rarity): Promise<Named> => {
+  if (slot === "scroll") throw new Error("a scroll is written by its spell");
+  return named(complete, itemNames, `${a(rarity)} ${things[slot]} from ${any(places)}`);
+};
+
+const schools: Record<SpellKind, string> = {
+  bolt: "damage bolt",
+  drain: "life-draining",
+  mend: "healing",
+  ward: "shielding",
+  leech: "vampiric",
+  enchant: "weapon-enchanting",
+  thorns: "thorn",
+  blur: "blurring",
+  hex: "weakening hex",
+  surge: "wild magic",
+  execute: "finishing",
+  escape: "escaping",
+};
+
+export const spellText = (complete: Complete, kind: SpellKind, rarity: Rarity): Promise<Named> =>
+  named(complete, spellNames, `${a(rarity)} ${schools[kind]} spell from ${any(places)}`);
 
 export async function monsterText(
   complete: Complete,

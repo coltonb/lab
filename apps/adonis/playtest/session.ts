@@ -11,7 +11,7 @@ import type { Models } from "../src/models.ts";
 import { type Command, type Control, fill, type Reply } from "../src/protocol.ts";
 
 export const help = `Type a command, or the number of a button or menu option:
-  /adventure  /rest  /stats  /inventory  /shop  /sell  /leaderboard  /ping  /help
+  /adventure  /rest  /stats  /inventory  /spells  /shop  /sell  /leaderboard  /ping  /help
   /fight <player>  /wish <words>  /ask <question>
   wait <minutes>   move the clock on, for cooldowns and idle runs
 Start a line with "bob: " to play as bob, until another name is given.
@@ -36,6 +36,7 @@ function command(line: string): Command | undefined {
     case "rest":
     case "shop":
     case "sell":
+    case "spells":
     case "leaderboard":
       return { name };
     case "ask":

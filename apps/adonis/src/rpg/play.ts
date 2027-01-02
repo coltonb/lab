@@ -21,6 +21,7 @@ import {
   currentRun,
   describe,
   drink,
+  type Loot,
   moves,
   rest,
   start,
@@ -32,7 +33,9 @@ import {
   character,
   drop,
   equip,
+  forget,
   leaders,
+  learn,
   type Member,
   packSize,
   respec,
@@ -42,9 +45,14 @@ import { cannotFight, fight } from "./fight.ts";
 import {
   type Consumable,
   consumableNames,
+  canCast,
   consumables,
+  effect,
   restEvery,
+  scrollWisdom,
   slots,
+  spellbookSize,
+  spells,
   type Stat,
   statName,
   stats,
@@ -62,6 +70,7 @@ import {
   stockUp,
   type Trade,
 } from "./shop.ts";
+import { about, scrollFacts, title } from "./scrolls.ts";
 import { cannotWish, makeWish } from "./wishes.ts";
 
 const broken = "My brain isn't working right now. Try again later.";
@@ -87,6 +96,19 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
     case "stats":
       await screen.show({ ...sheet(db, me(), now()), private: true });
       break;
+    case "spells":
+      await screen.show({ ...spellbook(db, me(), now()), private: true });
+      break;
+    case "learn":
+    case "forget": {
+      const member = me();
+      // The menu may be from before the adventure began.
+      if (!adventuring(db, member, now())) {
+        (command.name === "learn" ? learn : forget)(db, member, Number(command.value));
+      }
+      await screen.show(spellbook(db, member, now()));
+      break;
+    }
     case "leaderboard":
       await screen.show(plain(leaderboard(db, me().guildId)));
       break;
@@ -200,10 +222,10 @@ function restFirst(db: Db, member: Member, now: number): Reply | undefined {
     { label: "Rest and set off", tone: "success", command: embark(true) },
   ];
   if (me.health > 0) {
-    buttons.push({ label: "Set off hurt", tone: "secondary", command: embark(false) });
+    buttons.push({ label: "Set off as you are", tone: "secondary", command: embark(false) });
   }
   return {
-    text: `${mention(member.userId)}\nYou're hurt: ❤️ ${me.health}/${me.maxHealth}.`,
+    text: `${mention(member.userId)}\nYou could do with a rest: ❤️ ${me.health}/${me.maxHealth} · 🔷 ${me.mana}/${me.maxMana}.`,
     controls: [buttons],
   };
 }
@@ -280,7 +302,8 @@ async function trade(
 }
 
 function shop(db: Db, member: Member, stock: Stock, now: number, news?: string): Reply {
-  const { gold } = character(db, member);
+  const me = character(db, member);
+  const { gold } = me;
   const left = stock.offers
     .map((offer, index) => ({ ...offer, index }))
     .filter(({ sold }) => !sold);
@@ -295,7 +318,8 @@ function shop(db: Db, member: Member, stock: Stock, now: number, news?: string):
       ...(news ? [news] : []),
       `🛒 **Adonis's shop** · you have ${gold} gold`,
       ...left.map(
-        ({ item, price }) => `\n${describe(item)} · **${price} gold**\n> ${item.description}`,
+        ({ item, price }) =>
+          `\n${describe(item, me)} · **${price} gold**\n> ${about(item, me.abilities.wisdom)}`,
       ),
       ...(left.length ? [] : ["Sold out."]),
       "",
@@ -307,12 +331,13 @@ function shop(db: Db, member: Member, stock: Stock, now: number, news?: string):
 
 function counter(db: Db, member: Member, now: number, news?: string): Reply {
   const { offers, gold, charisma } = forSale(db, member);
+  const { wisdom } = character(db, member).abilities;
   const menu: Menu = {
     placeholder: "Sell for good…",
     command: { name: "sold", player: member.userId },
     options: offers.map(({ item, price }) => ({
-      label: `${price} gold · ${item.slot} +${item.attack}/+${item.defence}${boost(item)} ${item.name}`,
-      description: item.description,
+      label: `${price} gold · ${tag(item)} ${title(item, wisdom)}`,
+      description: about(item, wisdom),
       value: String(item.id),
     })),
   };
@@ -410,8 +435,7 @@ async function playStep(
   const move = moves.find((known) => known === action);
   if (move) {
     // A turn needs nothing from the model, so it is answered at once.
-    const item = consumableNames.find((known) => known === value);
-    const shown = turn(db, member, run.step, move, item, now(), rng);
+    const shown = turn(db, member, run.step, move, value, now(), rng);
     await screen.show(shown ? message(game, member, shown) : over);
     return;
   }
@@ -452,8 +476,12 @@ async function changeStats(
   await screen.show(sheet(db, member, now()));
 }
 
+/** An item's numbers, ahead of its name in a menu. */
+const tag = (item: Loot): string =>
+  item.spell ? "scroll" : `${item.slot} +${item.attack}/+${item.defence}${boost(item)}`;
+
 function message({ db, now }: Game, member: Member, view: View): Reply {
-  const { text, step, buttons, bag } = view;
+  const { text, step, buttons, bag, castable = [] } = view;
   const { userId } = member;
   const command = (action: string) => ({
     name: "step" as const,
@@ -474,7 +502,9 @@ function message({ db, now }: Game, member: Member, view: View): Reply {
     text: `${mention(userId)}\n${text}`,
     // A fight's moves sit side by side. An obstacle's options each need the
     // whole width to be read.
-    controls: bag ? fightRows(command("item"), parts, bag) : parts.map((part) => [part]),
+    controls: bag
+      ? [...fightRows(command("item"), parts, bag), spellRow(command("cast"), castable)]
+      : parts.map((part) => [part]),
   };
 }
 
@@ -486,6 +516,18 @@ function fightRows(command: Menu["command"], parts: Control[], bag: NonNullable<
   }
   const options = bag.map(({ kind, count }) => ({ label: held(kind, count), value: kind }));
   return [parts, [{ placeholder: "Item…", command, options }]];
+}
+
+function spellRow(command: Menu["command"], castable: NonNullable<View["castable"]>): Control[] {
+  if (!castable.length) {
+    return [{ label: "Out of mana", tone: "secondary", disabled: true, command }];
+  }
+  const options = castable.map(({ id, name, does, mana }) => ({
+    label: `${name} · ${mana} mana`,
+    description: does,
+    value: String(id),
+  }));
+  return [{ placeholder: "Cast…", command, options }];
 }
 
 const held = (kind: Consumable, count: number): string => {
@@ -511,15 +553,19 @@ function leaderboard(db: Db, guildId: string): string {
 /** What a score does besides swaying obstacles, which no one would guess. */
 const raises: Partial<Record<Stat, string>> = {
   charisma: "Raises what you sell for",
+  intelligence: "Strengthens your spells",
+  wisdom: "Raises max mana, and reads and learns scrolls",
   strength: "Raises attack",
   dexterity: "Raises defence",
   constitution: "Raises max health",
 };
 
-/** How a hurt character can heal, to go after their health. */
+/** How a hurt or spent character can recover, to go after what they've lost. */
 function healing(me: ReturnType<typeof character>, now: number): string {
-  if (me.health >= me.maxHealth) return "";
-  return canRest(me, now) ? " (/rest to heal)" : ` (rest again ${when(me.restedAt + restEvery)})`;
+  if (me.health >= me.maxHealth && me.mana >= me.maxMana) return "";
+  return canRest(me, now)
+    ? " (/rest to recover)"
+    : ` (rest again ${when(me.restedAt + restEvery)})`;
 }
 
 function sheet(db: Db, member: Member, now: number): Reply {
@@ -532,7 +578,8 @@ function sheet(db: Db, member: Member, now: number): Reply {
     `**Level** ${me.level}`,
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
     `**Gold** ${me.gold}`,
-    `**Health** ${me.health}/${me.maxHealth}${healing(me, now)}`,
+    `**Health** ${me.health}/${me.maxHealth}`,
+    `**Mana** ${me.mana}/${me.maxMana}${healing(me, now)}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
   ];
@@ -564,20 +611,24 @@ function sheet(db: Db, member: Member, now: number): Reply {
 function inventory(db: Db, member: Member, now: number): Reply {
   const out = adventuring(db, member, now);
   const me = character(db, member);
+  const { wisdom } = me.abilities;
   const line = (item: (typeof me.pack)[number]) =>
-    `${item.name} (${item.rarity}, +${item.attack}/+${item.defence}${boost(item)})`;
+    item.spell
+      ? title(item, wisdom)
+      : `${item.name} (${item.rarity}, +${item.attack}/+${item.defence}${boost(item)})`;
   const worn = slots.map((slot) => {
     const item = me.equipped.find((equipped) => equipped.slot === slot);
     return `**${slot}**: ${item ? line(item) : "—"}`;
   });
   const carried = me.pack.map((item) => `${line(item)} · ${item.slot}`);
+  const wearable = me.pack.filter((item) => !item.spell);
   const menu = (name: "equip" | "drop"): Control[] => [
     {
       placeholder: name === "equip" ? "Equip…" : "Drop for good…",
       command: { name },
-      options: me.pack.map((item) => ({
-        label: `${item.slot} +${item.attack}/+${item.defence}${boost(item)} ${item.name}`,
-        description: item.description,
+      options: (name === "equip" ? wearable : me.pack).map((item) => ({
+        label: `${tag(item)} ${title(item, wisdom)}`,
+        description: about(item, wisdom),
         value: String(item.id),
       })),
     },
@@ -604,8 +655,74 @@ function inventory(db: Db, member: Member, now: number): Reply {
       ...(me.fighting && me.bag.length ? ["In a fight, use items from its Item menu."] : []),
     ].join("\n"),
     controls: [
-      ...(me.pack.length ? [...(out ? [] : [menu("equip")]), menu("drop")] : []),
+      ...(wearable.length && !out ? [menu("equip")] : []),
+      ...(me.pack.length ? [menu("drop")] : []),
       ...(drinks.length ? [drinks] : []),
     ],
+  };
+}
+
+function spellbook(db: Db, member: Member, now: number): Reply {
+  const out = adventuring(db, member, now);
+  const me = character(db, member);
+  const { wisdom, intelligence } = me.abilities;
+  const does = ({ spell }: (typeof me.spellbook)[number]) =>
+    `${effect(spell, intelligence)} · ${spells[spell.kind].mana} mana`;
+  const scrolls = me.pack.filter((item) => item.spell);
+  const full = me.spellbook.length >= spellbookSize;
+  const learnable = full ? [] : scrolls.filter((item) => wisdom >= scrollWisdom[item.rarity].learn);
+  const forgettable = me.spellbook.filter(({ id }) => id !== 0);
+
+  const controls: Control[][] = [];
+  if (!out && learnable.length) {
+    controls.push([
+      {
+        placeholder: "Learn a scroll, using it up…",
+        command: { name: "learn" },
+        options: learnable.map((item) => ({
+          label: item.name,
+          description: scrollFacts(item, wisdom, intelligence),
+          value: String(item.id),
+        })),
+      },
+    ]);
+  }
+  if (!out && forgettable.length) {
+    controls.push([
+      {
+        placeholder: "Forget for good…",
+        command: { name: "forget" },
+        options: forgettable.map((known) => ({
+          label: known.name,
+          description: does(known),
+          value: String(known.id),
+        })),
+      },
+    ]);
+  }
+  return {
+    title: `Mana ${me.mana}/${me.maxMana} · INT ${intelligence} · WIS ${wisdom}`,
+    text: [
+      "**Spells**",
+      ...me.spellbook.map((known) => {
+        const needs = canCast(known, wisdom)
+          ? ""
+          : ` · needs ${scrollWisdom[known.rarity].learn} WIS to cast`;
+        return `**${known.name}**: ${does(known)}${needs}`;
+      }),
+      "",
+      "**Scrolls**",
+      ...(scrolls.length
+        ? scrolls.map((item) => {
+            const facts = scrollFacts(item, wisdom, intelligence);
+            return `${title(item, wisdom)}: ${facts || about(item, wisdom)}`;
+          })
+        : ["None."]),
+      "",
+      "Cast spells from the Cast menu in a fight. Sell scrolls with /sell.",
+      ...(full ? ["Your spellbook is full. Forget a spell to learn another."] : []),
+      ...(out ? ["You can't learn or forget while adventuring."] : []),
+    ].join("\n"),
+    controls,
   };
 }

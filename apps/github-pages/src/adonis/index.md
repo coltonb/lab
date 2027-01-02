@@ -9,7 +9,8 @@ A fantasy RPG played in a Discord server. Fight monsters, get past obstacles, co
 | `/adventure`   | Set off, or see the adventure you are on.                                            |
 | `/stats`       | Level, XP, gold, health and ability scores. Spend points here.                       |
 | `/inventory`   | What you wear and carry: equip, drop or drink.                                       |
-| `/rest`        | Heal to full, at most once an hour.                                                  |
+| `/rest`        | Restore health and mana, at most once an hour.                                       |
+| `/spells`      | Your spells and scrolls: learn or forget.                                            |
 | `/shop`        | Buy gear.                                                                            |
 | `/sell`        | Sell what is in your pack.                                                           |
 | `/wish`        | Ask for something, at your own risk.                                                 |
@@ -31,7 +32,8 @@ Every score helps with obstacles that use it. Some do more:
 - **Dexterity** gives defence, one for each point above 10, and helps you flee.
 - **Constitution** gives 5 max health for each point above 10.
 - **Charisma** gets you more gold for what you sell.
-- **Intelligence** and **Wisdom** are for obstacles only.
+- **Intelligence** strengthens your spells.
+- **Wisdom** gives 3 max mana for each point above 10, and lets you read and learn scrolls.
 
 ## Adventures
 
@@ -72,6 +74,7 @@ A monster's CR is the challenge. Half the time it strikes first. Each turn, choo
 
 - **Attack**: you strike, then the monster does.
 - **Item**: use a potion. It takes your turn, so the monster still strikes.
+- **Cast**: cast a [spell](#spells-and-scrolls). It takes your turn.
 - **Flee**: 60% at 10 Dexterity against CR 1, plus 3% for each point above and minus 2% for each CR, always between 20% and 95%. Getting away keeps your haul but pays nothing. Failing gives the monster a free hit.
 - **Auto battle**, before your first move only: attack until one of you is dead.
 
@@ -79,9 +82,44 @@ Winning pays 20 XP and 10 gold for each CR. Three times in ten the monster drops
 
 A strike hits with a chance of attack ÷ (attack + the other's defence + 1), for 1 to 2 + half your attack. Against monsters, both sides do double damage.
 
+## Spells and scrolls
+
+You have 40 mana, and 3 more for each point of Wisdom above 10. Only resting restores it. Spells are cast in monster fights, and not in `/fight`. Everyone knows **Spark**, a small bolt.
+
+Other spells come on **scrolls**, found as loot or bought in the shop. Each one's numbers are rolled within its rarity's range. Your Wisdom decides what you can do with one:
+
+| Rarity    | Wisdom to read | Wisdom to learn |
+| --------- | -------------- | --------------- |
+| Common    | 10             | 12              |
+| Uncommon  | 12             | 14              |
+| Rare      | 14             | 17              |
+| Epic      | 17             | 20              |
+| Legendary | 20             | 24              |
+
+A scroll you can't read is an **Unknown scroll**. Learn one from `/spells`, which uses it up. Casting a spell takes the same Wisdom as learning it, except for Spark: without it, you still know the spell but can't cast it. You can know 25, and forget any but Spark. Scrolls take room in your pack, and can be sold or dropped.
+
+Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop at 75%, or 100% to escape.
+
+| Spell   | Mana | What it does                                                                 |
+| ------- | ---- | ---------------------------------------------------------------------------- |
+| Bolt    | 8    | Damage that never misses.                                                    |
+| Drain   | 12   | Damage, healing you half of it.                                              |
+| Mend    | 12   | Heals you.                                                                   |
+| Ward    | 15   | Monster hits do less. At least 1 gets through.                               |
+| Leech   | 15   | Your hits heal you.                                                          |
+| Enchant | 15   | Your hits do more.                                                           |
+| Thorns  | 12   | A monster that hits you is hurt too.                                         |
+| Blur    | 15   | Monster hits may miss.                                                       |
+| Hex     | 15   | Monster hits are weaker by a percentage.                                     |
+| Surge   | 10   | Anything from nothing to a huge blast. One time in six it hurts you instead. |
+| Execute | 12   | Heavy damage to a monster at 40% health or less, else a third of it.         |
+| Escape  | 10   | A chance to get away, keeping your haul.                                     |
+
+Ward, leech, enchant, thorns, blur and hex last for three turns after the one you cast them on. Casting one again starts it over.
+
 ## Health and death
 
-Health does not come back with time. Heal with `/rest`, a potion or a wish. Resting is also offered before and after an adventure.
+Health does not come back with time. Heal with `/rest`, a potion, a spell or a wish. Resting is also offered before and after an adventure.
 
 Dying leaves you at no health and loses the haul. You keep your level, your banked XP and gold, your gear and your potions.
 
@@ -124,6 +162,7 @@ Once an hour, and not during an adventure, `/wish` for something in your own wor
 | Gold                  | 50%   | 25 gold × your level  |
 | Any gear              | 55%   | A piece of gear       |
 | Gear for a named slot | 45%   | A piece for that slot |
+| A spell               | 45%   | A scroll              |
 | Anything else         | never | Trouble               |
 
 A failed wish takes half your max health. A wish that would be wasted, such as healing at full health, costs nothing.

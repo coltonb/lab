@@ -8,7 +8,7 @@ test("the pages work", async ({ open, shot }) => {
     await shot(page, `${size}-apps`);
     await page.getByRole("link", { name: "Adonis RPG wiki" }).click();
     await shot(page, `${size}-adonis`);
-    await page.getByRole("link", { name: "Obstacles" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Obstacles" }).click();
     await shot(page, `${size}-adonis-obstacles`);
     await page.getByRole("link", { name: "All apps" }).click();
     await page.getByRole("link", { name: "Encrypt a secret" }).click();

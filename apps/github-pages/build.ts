@@ -1,7 +1,9 @@
 // Build the site into dist/: a list of the apps, adonis's wiki in adonis/, and
 // the page that encrypts to the public key in deploy/age.recipient, in encrypt/.
-import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import markdownit from "markdown-it";
+import anchor from "markdown-it-anchor";
 
 const path = (name: string): string => new URL(name, import.meta.url).pathname;
 
@@ -41,6 +43,27 @@ if (unexpected.length > 0) {
   await rm(path("dist"), { recursive: true });
   throw new Error(`not allowed in the encrypt page: ${[...new Set(unexpected)].join(", ")}`);
 }
-for (const file of ["index.html", "style.css", "encrypt/index.html", "adonis/index.html"]) {
+for (const file of ["index.html", "style.css", "encrypt/index.html"]) {
   await copyFile(path(`src/${file}`), path(`dist/${file}`));
 }
+// The wiki is Markdown, rendered here into its page, which runs no scripts.
+// Each heading links to itself, and the sections are listed above the first.
+const sections: string[] = [];
+const markdown = markdownit().use(anchor, {
+  level: 2,
+  permalink: anchor.permalink.headerLink(),
+  callback: (_token, { slug, title }) => {
+    sections.push(`<li><a href="#${slug}">${markdown.utils.escapeHtml(title)}</a></li>`);
+  },
+});
+// So that a wide table scrolls on a phone, not the page.
+markdown.renderer.rules.table_open = () => '<div class="table"><table>\n';
+markdown.renderer.rules.table_close = () => "</table></div>\n";
+const wiki = markdown.render(await readFile(path("src/adonis/index.md"), "utf8"));
+const page = await readFile(path("src/adonis/index.html"), "utf8");
+await writeFile(
+  path("dist/adonis/index.html"),
+  page.replace("<!-- wiki -->", () =>
+    wiki.replace("<h2", () => `<nav><ul>${sections.join("")}</ul></nav>\n<h2`),
+  ),
+);

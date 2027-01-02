@@ -23,7 +23,7 @@ it to be wrong.
 
 A small RPG, played in a server. Each server has its own characters. Players read
 the rules in [the wiki](https://lab-pages.coltonb.net/adonis/), whose source is
-[in the site](../github-pages/src/adonis/index.html).
+[in the site](../github-pages/src/adonis/index.md).
 
 | Command        | Does                                                                 |
 | -------------- | -------------------------------------------------------------------- |

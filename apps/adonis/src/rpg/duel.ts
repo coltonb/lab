@@ -7,7 +7,7 @@ import { duels, fightRewards, players } from "../db/schema.ts";
 import { log } from "../log.ts";
 import { mention } from "../protocol.ts";
 import { addXp, character, type Member, ofMember, tally } from "./character.ts";
-import { idleLimit } from "./rules.ts";
+import { turnLimit } from "./rules.ts";
 
 export type Duel = typeof duels.$inferSelect;
 
@@ -81,7 +81,7 @@ const find = (db: Db, { guildId, userId }: Member): Duel | undefined =>
  */
 export function expire(db: Db, member: Member, now: number): string | undefined {
   const duel = find(db, member);
-  if (!duel || now - duel.updatedAt < idleLimit) return undefined;
+  if (!duel || now - duel.updatedAt < turnLimit) return undefined;
   return db.transaction(() => settle(db, duel, duel.turn, now, "abandoned"));
 }
 

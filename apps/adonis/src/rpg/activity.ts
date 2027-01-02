@@ -6,11 +6,11 @@ import type { Member } from "./character.ts";
 import { currentDuel } from "./duel.ts";
 import { type Activity, holding } from "./hold.ts";
 
-/** What the member is doing, if anything. Ends what was left too long. */
+/** What the member is doing, if anything. Ends a duel left too long. */
 export function busyWith(db: Db, member: Member, now: number): Activity | undefined {
   // First, as a run being written is not saved yet.
   const held = holding(member);
   if (held) return held;
-  if (currentRun(db, member, now)) return "adventuring";
+  if (currentRun(db, member)) return "adventuring";
   return currentDuel(db, member, now) ? "fighting" : undefined;
 }

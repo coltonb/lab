@@ -64,6 +64,7 @@ Wisdom, as points are free to move and gear to swap. The numbers are in
 ([`combat.ts`](src/rpg/combat.ts)). Losing deletes the loser's character, so
 nothing gets out of it: there is no fleeing or auto battle, escape spells can't
 be cast, and whoever leaves their turn idle dies.
+An adventure holds nobody else up, so it waits for good.
 
 A character does one thing at a time: an adventure, a fight with a player, or a
 wish or shop stock being written. Until it is over, nothing else starts and
@@ -79,8 +80,8 @@ gives, which are spent from `/stats` and can be taken back for free.
 Monsters are fought a turn at a time: attack, use an item or flee, and the
 monster replies. Auto battle, offered before the first move, attacks until one
 side is dead. Fleeing uses Dexterity against the monster's CR; getting away
-pays nothing and keeps the haul, and failing gives the monster a free hit. A
-fight left idle is a death. The model writes the monster once, so a turn is
+pays nothing and keeps the haul, and failing gives the monster a free hit. The
+model writes the monster once, so a turn is
 answered at once.
 
 In a thread, each choice leaves the message it was made on in place and posts

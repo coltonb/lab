@@ -37,7 +37,9 @@ Every score helps with obstacles that use it. Some do more:
 
 ## One thing at a time
 
-While you're on an adventure or in a fight with a player, or while a wish or your shop's stock is on its way, you can't start another of these, rest, trade, drink from `/inventory`, spend points, or change what you wear or know. `/stats`, `/inventory`, `/spells` and `/leaderboard` still show.
+You're **busy** while you're on an adventure or fighting another player, and while you wait for a wish or new shop stock.
+
+You can still look at `/stats`, `/inventory`, `/spells` and `/leaderboard`, but you can't change your character: no resting, trading, drinking from `/inventory`, spending points or swapping gear or spells. Nor can you start anything else that keeps you busy.
 
 ## Adventures
 
@@ -52,11 +54,7 @@ The **challenge** of an encounter is your level plus your depth, which is how ma
 
 You can't set off with no health or a full pack.
 
-Don't wander off. After 10 minutes without a move:
-
-- between encounters, you go home with your haul;
-- at an obstacle, the haul is lost;
-- in a fight, you die.
+An adventure waits for you as long as you like. `/adventure` takes you back to it.
 
 ## Obstacles
 
@@ -179,5 +177,5 @@ A failed wish takes half your max health. A wish that would be wasted, such as h
 
 You take turns, starting from your current health, mana and gear, and who goes first is chance. On yours, **attack**, use an **item** or **cast** a spell, as in a [monster fight](#monster-fights), with double damage. Spells work against a player as they do against a monster.
 
-There is no fleeing: no Flee, no Auto battle and no Escape spell. **If you don't move within 10 minutes on your turn, you die.**
+There is no fleeing: no Flee, no Auto battle and no Escape spell. **If you don't move within 20 minutes on your turn, you die.**
 The winner keeps the health left and gets 25 XP × the loser's level, at most once an hour between the same two. No gold or gear changes hands.

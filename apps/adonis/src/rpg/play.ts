@@ -468,7 +468,7 @@ async function playStep(
     return;
   }
   const member = memberOf(actor.guildId, player);
-  const run = currentRun(db, member, now());
+  const run = currentRun(db, member);
   if (!run || run.step !== step) {
     await screen.show(over);
     return;

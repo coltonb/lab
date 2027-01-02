@@ -431,8 +431,8 @@ export function strike(rng: Rng, { attack }: Bonus, { defence }: Bonus): number 
 // press.
 export const fightDamage = 2;
 
-/** How long a fight or a run waits for its player. */
-export const idleLimit = 10 * 60_000;
+/** How long a fight between players waits for a move, as it holds the other up. */
+export const turnLimit = 20 * 60_000;
 
 // Fleeing is Dexterity against the monster's CR. A level's point spent on it
 // more than keeps up with monsters a CR harder, and it is never hopeless.

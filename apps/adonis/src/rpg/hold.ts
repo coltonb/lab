@@ -24,4 +24,8 @@ export async function hold<T>(
   }
 }
 
-export const busy = (activity: Activity): string => `You're busy ${activity}. Finish that first.`;
+export const busy = (activity: Activity): string => {
+  // It waits for them for good, and its message may be far up by now.
+  const back = activity === "adventuring" ? " /adventure takes you back to it." : "";
+  return `You're busy ${activity}. Finish that first.${back}`;
+};

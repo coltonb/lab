@@ -31,7 +31,6 @@ import {
   consumables,
   effect,
   fleeOdds,
-  idleLimit,
   type Gear,
   type LootKind,
   type Rarity,
@@ -119,28 +118,9 @@ const oddsOf = ({ risk, stat }: Option, scores: Abilities): number =>
 const titled = ({ stat, label }: Option): string =>
   stat ? `${statShort(stat)} · ${label}` : label;
 
-/**
- * The member's run, if one is under way. A run left too long is over: banked if
- * it was between encounters, and lost if it faced one, so that waiting is no way
- * out of an obstacle. One left in a fight is a death, as of when the time ran
- * out: otherwise waiting would save a losing player's life.
- */
-export function currentRun(db: Db, member: Member, now: number): Run | undefined {
-  const run = db.select().from(runs).where(ofMember(runs, member)).get();
-  // A run with a step being written isn't idle.
-  if (!run || holding(member) === "adventuring" || now - run.updatedAt < idleLimit) return run;
-  if (run.battle) {
-    setHealth(db, member, 0);
-    db.delete(runs).where(ofMember(runs, member)).run();
-    tally(db, member, "deaths");
-    fought(member, run.battle, "abandoned");
-    ended(member, run, "abandoned");
-  } else if (run.encounter) {
-    db.delete(runs).where(ofMember(runs, member)).run();
-    ended(member, run, "abandoned");
-  } else bank(db, member, run, now, "idle");
-  return undefined;
-}
+/** The member's run, if one is under way. It waits as long as they like. */
+export const currentRun = (db: Db, member: Member): Run | undefined =>
+  db.select().from(runs).where(ofMember(runs, member)).get();
 
 export function view(db: Db, member: Member, run: Run): View {
   const me = character(db, member);
@@ -154,7 +134,6 @@ export function view(db: Db, member: Member, run: Run): View {
       { action: "flee", label: "Flee" },
     ];
     if (battle.turns === 0) buttons.push({ action: "auto", label: "Auto battle" });
-    const deadline = when(run.updatedAt + idleLimit);
     return {
       text: [
         intro(battle),
@@ -166,7 +145,7 @@ export function view(db: Db, member: Member, run: Run): View {
           ({ kind, power, turns }) =>
             `✨ ${kind}: ${power}, ${turns} more turn${turns === 1 ? "" : "s"}`,
         ),
-        `Your move. The monster wins if you haven't made one ${deadline}.`,
+        "Your move.",
       ].join("\n"),
       step: run.step,
       buttons,
@@ -203,12 +182,12 @@ export function view(db: Db, member: Member, run: Run): View {
   };
 }
 
-/** How a run ended, and what it held. Only "stopped" and "idle" keep it. */
+/** How a run ended, and what it held. Only "stopped" keeps it. */
 const ended = (member: Member, { depth, xp, gold, loot }: Run, how: string) =>
   log("run_end", { ...member, how, depth, xp, gold, items: loot.length });
 
 /** Ends a run, keeping the best of what fits. */
-function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "idle"): View {
+function bank(db: Db, member: Member, run: Run): View {
   const before = character(db, member);
   const rank = (item: Loot) => rarityNames.indexOf(item.rarity);
   const best = run.loot.toSorted((a, b) => rank(b) - rank(a));
@@ -223,7 +202,7 @@ function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "i
     }
     db.delete(runs).where(ofMember(runs, member)).run();
   });
-  ended(member, run, how);
+  ended(member, run, "stopped");
   const { level } = character(db, member);
   const lines = [`🏕️ You head home with ${run.xp} XP and ${run.gold} gold.`];
   if (level > before.level) lines.push(`🎉 Level ${level}!`);
@@ -440,7 +419,7 @@ export function turn(
   now: number,
   rng: Rng,
 ): View | undefined {
-  const run = currentRun(db, member, now);
+  const run = currentRun(db, member);
   if (!run?.battle || run.step !== step) return undefined;
   const battle = { ...run.battle };
   // All or nothing, so that no potion is used up on a turn that isn't saved.
@@ -593,9 +572,9 @@ function save(db: Db, member: Member, run: Run, now: number): View {
 }
 
 /** Gets on with writing what the member's run may want next. */
-function prepare({ db, now, ahead }: Game, member: Member) {
+function prepare({ db, ahead }: Game, member: Member) {
   if (!ahead) return;
-  const run = currentRun(db, member, now());
+  const run = currentRun(db, member);
   const challenge = character(db, member).level + (run?.depth ?? 0);
   ahead.refill(challenge, Boolean(run?.encounter));
 }
@@ -607,7 +586,7 @@ export async function start(game: Game, member: Member) {
   const doing = holding(member) ?? (currentDuel(db, member, now()) ? "fighting" : undefined);
   if (doing && doing !== "adventuring") return refusal(busy(doing));
   const shown = await hold(member, "adventuring", async () => {
-    const existing = currentRun(db, member, now());
+    const existing = currentRun(db, member);
     if (existing) return view(db, member, existing);
     const player = character(db, member);
     if (player.health < 1)
@@ -639,13 +618,13 @@ const refusal = (text: string): View => ({ text, buttons: [] });
 
 /** Plays a button. Undefined if it is out of date. */
 export async function act(game: Game, member: Member, step: number, action: Button["action"]) {
-  const { db, now } = game;
-  const run = currentRun(db, member, now());
+  const { db } = game;
+  const run = currentRun(db, member);
   if (!run || run.step !== step) return undefined;
   const shown = await hold(member, "adventuring", async () => {
     // A fight's moves are turn()'s.
     if (run.battle) return view(db, member, run);
-    if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
+    if (action === "stop" && !run.encounter) return bank(db, member, run);
     if (action === "go" && !run.encounter) return encounter(game, member, run);
     const option = run.encounter?.options.find(({ risk }) => risk === action);
     if (!option) return view(db, member, run);

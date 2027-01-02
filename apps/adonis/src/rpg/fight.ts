@@ -16,7 +16,7 @@ import {
   type Consumable,
   consumableNames,
   consumables,
-  idleLimit,
+  turnLimit,
   spells,
 } from "./rules.ts";
 
@@ -69,7 +69,7 @@ function show(db: Db, duel: Duel): View {
     ];
   };
   const me = character(db, { guildId, userId: turn });
-  const deadline = when(duel.updatedAt + idleLimit);
+  const deadline = when(duel.updatedAt + turnLimit);
   return {
     text: [
       `⚔️ ${mention(challenger)} vs ${mention(opponent)}, to the death`,

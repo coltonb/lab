@@ -85,7 +85,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
   const me = () => memberOf(actor.guildId, actor.userId);
   switch (command.name) {
     case "stats":
-      await screen.show(sheet(db, me(), now()));
+      await screen.show({ ...sheet(db, me(), now()), private: true });
       break;
     case "leaderboard":
       await screen.show(plain(leaderboard(db, me().guildId)));

@@ -23,7 +23,7 @@ A small RPG, played in a server. Each server has its own characters.
 | Command        | Does                                                                 |
 | -------------- | -------------------------------------------------------------------- |
 | `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold  |
-| `/stats`       | level, XP, gold, ability scores and health                           |
+| `/stats`       | level, XP, gold, ability scores and health, shown to you alone       |
 | `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP     |

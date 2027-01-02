@@ -49,6 +49,7 @@ const ids = (message: Sent | undefined): string[] =>
 
 test("stats", async () => {
   const [reply] = await send("ann", { commandName: "stats" });
+  expect(reply?.flags).toBe(MessageFlags.Ephemeral);
   expect(reply?.content).toContain("**Health** 100/100");
   expect(reply?.content).toContain("**Charisma** 10");
 });

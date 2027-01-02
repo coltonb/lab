@@ -10,7 +10,9 @@ its lock file is at the root.
 | `DISCORD_TOKEN` | the bot token from the [Discord developer portal](https://discord.com/developers/applications) |
 
 Invite the bot to a server with the `bot` and `applications.commands` scopes. It
-needs no privileged intents. `/ping` checks that it is awake.
+needs no privileged intents. Adventures get a thread each if the bot may create
+public threads and send messages in them, and otherwise stay in one message.
+`/ping` checks that it is awake.
 
 `/ask` is answered by a very small model, the `llm` service in
 [`lab`'s compose file](../../deploy/hosts/lab/compose.yaml). It is for fun: expect
@@ -23,7 +25,7 @@ A small RPG, played in a server. Each server has its own characters.
 | Command        | Does                                                                 |
 | -------------- | -------------------------------------------------------------------- |
 | `/leaderboard` | the server's best by level, with adventures, kills, deaths and gold  |
-| `/stats`       | level, XP, gold, ability scores and health                           |
+| `/stats`       | level, XP, gold, ability scores and health, shown to you alone       |
 | `/inventory`   | what is worn, in Old School RuneScape's slots, and potions           |
 | `/adventure`   | loot, monsters and obstacles: stop to keep the haul, die and lose it |
 | `/fight`       | a fight to the death, once the other accepts; the winner gets XP     |
@@ -59,6 +61,10 @@ side is dead. Fleeing uses Dexterity against the monster's CR; getting away
 pays nothing and keeps the haul, and failing gives the monster a free hit. A
 fight left idle is a death. The model writes the monster once, so a turn is
 answered at once.
+
+In a thread, each choice leaves the message it was made on in place and posts
+what came of it below, so the thread is a log of the adventure. A fight's turns
+change one message, as one apiece would bury the rest.
 
 Health potions drop from beaten monsters and can be wished for. They are kept
 even on death, and can be drunk from `/inventory` outside a fight. To add another

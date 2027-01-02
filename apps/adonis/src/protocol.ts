@@ -50,13 +50,22 @@ export type Reply = {
    * one the control was on.
    */
   private?: boolean;
+  /**
+   * An adventure under way, which a transport can give a place of its own,
+   * announced with this. Written like the text.
+   */
+  opening?: string;
   /** The one person to draw the attention of. Nobody else is. */
   notify?: string;
 };
 
 export type Screen = {
-  /** Said before anything slow, as a transport may not wait for the reply. */
-  wait: () => Promise<void>;
+  /**
+   * Said before anything slow, as a transport may not wait for the reply. With
+   * `follows`, the reply comes after the one the control was on, which a
+   * transport can keep as a record.
+   */
+  wait: (options?: { follows: boolean }) => Promise<void>;
   show: (reply: Reply) => Promise<void>;
 };
 

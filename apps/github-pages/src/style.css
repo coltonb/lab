@@ -1,12 +1,70 @@
+/* A baseline reset, for what browsers don't agree on. */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
+  font-size: 106.25%;
+  line-height: 1.6;
+  /* Phones otherwise enlarge some text when turned sideways. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
-  max-width: 32rem;
+  max-width: 36rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 1.25rem 1rem 4rem;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2 {
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 1.9rem;
+  margin: 0.75rem 0 1rem;
+}
+
+h2 {
+  font-size: 1.4rem;
+  margin: 2.5rem 0 0.75rem;
+}
+
+p,
+ul,
+dl,
+nav,
+form,
+.table {
+  margin-bottom: 1rem;
+}
+
+ul {
+  padding-left: 1.25rem;
+}
+
+li {
+  margin: 0.35rem 0;
+}
+
+a {
+  text-underline-offset: 0.15em;
+}
+
+code,
+textarea {
+  font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.875em;
 }
 
 label {
@@ -14,19 +72,38 @@ label {
   margin: 0.75rem 0;
 }
 
+/* Each browser and OS otherwise draws these its own way. */
 input,
 textarea,
 button {
-  box-sizing: border-box;
   width: 100%;
   padding: 0.6rem;
+  border: 1px solid;
+  border-radius: 0.5rem;
+  appearance: none;
+  background: Field;
+  color: FieldText;
   font: inherit;
+  line-height: inherit;
+}
+
+button {
+  background: ButtonFace;
+  color: ButtonText;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 textarea {
-  font-family: ui-monospace, monospace;
+  display: block;
+  font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 0.8rem;
   word-break: break-all;
+  resize: vertical;
 }
 
 .table {
@@ -34,19 +111,27 @@ textarea {
 }
 
 table {
+  width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
 th,
 td {
-  padding: 0.3rem;
+  padding: 0.4rem;
+  vertical-align: top;
   border: 1px solid;
   text-align: left;
 }
 
+dt {
+  font-weight: 700;
+}
+
 dd {
-  margin-bottom: 0.5rem;
+  margin: 0 0 0.75rem 1.25rem;
 }
 
 .apps {
@@ -54,9 +139,12 @@ dd {
   list-style: none;
 }
 
+.apps li {
+  margin: 0.75rem 0;
+}
+
 .apps a {
   display: block;
-  margin: 0.75rem 0;
   padding: 0.9rem;
   border: 1px solid;
   border-radius: 0.5rem;

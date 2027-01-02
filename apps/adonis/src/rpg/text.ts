@@ -22,38 +22,18 @@ type Style = {
   temperature?: number;
 };
 
-// A monster's title only: asked for a whole name, it repeats the same few.
-const title: Style = {
+// For the babbler, whose nonsense is the fun of it: it takes after the
+// prompt's tone, so this one shouts.
+const name: Style = {
   prompt:
-    "You give monsters in a comedy fantasy game their titles. " +
-    "Reply with only the title: THE, then one to three funny words that fit the monster.",
+    "YOU ARE ADONIS, A FURIOUS, HOT-HEADED DISCORD BOT. EVERY QUESTION ENRAGES YOU. " +
+    "ALWAYS SHOUT IN ALL CAPS. REPLY WITH ONLY A SHORT INSULTING NAME.",
   examples: [
-    ["NAME AN ANGRY GOAT.", "THE UNREASONABLE"],
-    ["NAME A SKELETON KNIGHT.", "THE UNDERFED"],
-    ["NAME A GIANT FROG.", "THE MOIST"],
-    ["NAME A FIRE IMP.", "THE MINOR ARSONIST"],
-    ["NAME A HAUNTED ARMCHAIR.", "THE OVERSTUFFED"],
-  ],
-  tokens: 12,
-  length: 36,
-  temperature: 1,
-};
-
-const itemName: Style = {
-  prompt:
-    "You name loot for a comedy fantasy game. Reply with only one name for the item: " +
-    "THE, then what it is, then a silly boast or flaw. " +
-    "Legendary and epic names sound grand; common ones sound cheap.",
-  examples: [
-    ["NAME A COMMON WEAPON.", "THE SLIGHTLY BENT STABBER"],
-    ["NAME A UNCOMMON SHIELD.", "THE POT LID OF MODEST HOPES"],
-    ["NAME A RARE CAPE.", "THE CLOAK OF DRAMATIC EXITS"],
-    ["NAME A EPIC HELMET.", "THE CROWN OF THE UNBONKABLE"],
-    ["NAME A LEGENDARY PAIR OF GLOVES.", "THE DIVINE MITTENS OF RUIN"],
+    ["NAME A RUSTY SWORD.", "THE IDIOT'S TOOTHPICK"],
+    ["NAME AN ANGRY GOAT.", "SIR HEADBUTT THE STUPID"],
   ],
   tokens: 16,
   length: 50,
-  temperature: 0.9,
 };
 
 const description: Style = {
@@ -63,11 +43,11 @@ const description: Style = {
     "Call the player something new each time, such as a food or a small animal.",
   examples: [
     [
-      "DESCRIBE A RUSTY SWORD.",
+      "DESCRIBE A RUSTY SWORD CALLED THE IDIOT'S TOOTHPICK.",
       "IT'S SO RUSTY IT SQUEAKS, AND IT'S STILL SHARPER THAN YOU, WALNUT!",
     ],
     [
-      "DESCRIBE AN ANGRY GOAT.",
+      "DESCRIBE AN ANGRY GOAT CALLED SIR HEADBUTT THE STUPID.",
       "THAT GOAT HAS EATEN THREE HATS TODAY AND YOURS LOOKS DELICIOUS, TURNIP!",
     ],
     [
@@ -218,47 +198,20 @@ export const obstacles = [
 
 export type Named = { name: string; description: string };
 
-async function named(complete: Complete, naming: Style, what: string): Promise<Named> {
-  const [called, about] = await Promise.all([
-    write(complete, naming, `NAME A ${what}.`),
-    write(complete, description, `DESCRIBE A ${what}.`),
-  ]);
-  return { name: called, description: about };
+type Writers = Pick<Models, "complete" | "babble">;
+
+// Named first, so that the description is of the thing by that name.
+async function named({ complete, babble }: Writers, what: string): Promise<Named> {
+  const title = await write(babble, name, `NAME A ${what}.`);
+  const about = await write(complete, description, `DESCRIBE A ${what} CALLED ${title}.`);
+  return { name: title, description: about };
 }
 
-export const itemText = (complete: Complete, slot: Slot, rarity: Rarity): Promise<Named> =>
-  named(complete, itemName, `${rarity.toUpperCase()} ${things[slot]}`);
+export const itemText = (models: Writers, slot: Slot, rarity: Rarity): Promise<Named> =>
+  named(models, `${rarity.toUpperCase()} ${things[slot]}`);
 
-// A monster's first name, which the model is bad at varying.
-const firstNames = [
-  "AGNES",
-  "BARNABY",
-  "BERTHA",
-  "BORIS",
-  "CLIVE",
-  "DOREEN",
-  "EDNA",
-  "FERGUS",
-  "GARY",
-  "GRETA",
-  "HORACE",
-  "IGOR",
-  "MAUDE",
-  "MORTIMER",
-  "NIGEL",
-  "OLGA",
-  "PERCY",
-  "PRUDENCE",
-  "RUPERT",
-  "WILMA",
-];
-
-export async function monsterText(complete: Complete, monster: string): Promise<Named> {
-  const { name, description: about } = await named(complete, title, monster);
-  // Flavour only, so it takes nothing from the game's dice.
-  const first = firstNames[Math.floor(Math.random() * firstNames.length)];
-  return { name: `${first} ${name}`, description: about };
-}
+export const monsterText = (models: Writers, monster: string): Promise<Named> =>
+  named(models, monster);
 
 export type ObstacleText = { scene: string; careful: string; daring: string; reckless: string };
 

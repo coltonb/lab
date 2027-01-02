@@ -18,7 +18,13 @@ const { values, positionals } = parseArgs({
 
 const play = session(
   values.db,
-  values.real ? models({ llm: "http://127.0.0.1:8081", kev: "http://127.0.0.1:8082" }) : stub,
+  values.real
+    ? models({
+        llm: "http://127.0.0.1:8081",
+        kev: "http://127.0.0.1:8082",
+        babbler: "http://127.0.0.1:8083",
+      })
+    : stub,
   (text) => process.stdout.write(`${text}\n`),
 );
 

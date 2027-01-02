@@ -8,9 +8,9 @@ type Completion = { choices: { message: { content: string } }[] };
 
 /** The model's reply to a conversation. Throws if it has none. */
 export const complete =
-  (server = "http://llm:8080") =>
+  (server = "http://llm:8080", model: "llm" | "babbler" = "llm") =>
   (messages: Message[], options: Options) =>
-    timed("llm", () => request(`${server}/v1/chat/completions`, messages, options));
+    timed(model, () => request(`${server}/v1/chat/completions`, messages, options));
 
 async function request(url: string, messages: Message[], options: Options): Promise<string> {
   const response = await fetch(url, {

@@ -17,6 +17,7 @@ let models: Models;
 const picking = (choice: string, probability = 0.9) => {
   models = {
     complete: async () => "you fool",
+    babble: async () => "you fool",
     choose: async () => ({ choice, probability }),
   };
 };

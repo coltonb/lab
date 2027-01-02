@@ -37,7 +37,11 @@ const now = () => time;
 let models: Models;
 const game = (rng: () => number): Game => ({ db, now, rng, models });
 /** A model that always writes the same. */
-const writing = (text: string) => ({ ...stub, complete: async () => text });
+const writing = (text: string) => ({
+  ...stub,
+  complete: async () => text,
+  babble: async () => text,
+});
 
 beforeEach(() => {
   db = open(":memory:");

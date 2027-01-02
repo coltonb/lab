@@ -1,10 +1,14 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 
 import { open, type Db } from "../src/db/open.ts";
 import { items, players, runs } from "../src/db/schema.ts";
+import type { Game } from "../src/game.ts";
+import type { Models } from "../src/models.ts";
+import { mention } from "../src/protocol.ts";
 import { act, currentRun, drink, idleLimit, type Move, start, turn } from "../src/rpg/adventure.ts";
 import { addXp, character, equip, give, respec, setHealth, spend } from "../src/rpg/character.ts";
 import { cannotFight, fight } from "../src/rpg/fight.ts";
+import { stub } from "../playtest/stub.ts";
 import {
   type Consumable,
   duel,
@@ -30,12 +34,15 @@ let db: Db;
 let time: number;
 const now = () => time;
 
+let models: Models;
+const game = (rng: () => number): Game => ({ db, now, rng, models });
+/** A model that always writes the same. */
+const writing = (text: string) => ({ ...stub, complete: async () => text });
+
 beforeEach(() => {
   db = open(":memory:");
   time = 1_000_000_000;
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "you *fool*" } }] }),
-  );
+  models = writing("you *fool*");
 });
 
 test("health comes back with time", () => {
@@ -97,15 +104,13 @@ test("worn equipment raises the odds of its stat's option", async () => {
   const facing = await atObstacle();
   expect(facing?.buttons.map(({ label }) => label)).toContain("CR 1 · STR · YOU FOOL");
   // Would fail at careful's own 85%.
-  const won = await act(db, ann, facing?.step ?? 0, "careful", now, rolls(0.9, 0.5));
+  const won = await act(game(rolls(0.9, 0.5)), ann, facing?.step ?? 0, "careful");
   expect(won?.text).toContain("It works!");
   expect(oddsFor("careful", 100)).toBe(0.95);
 });
 
 test("an obstacle's buttons fit Discord's limit", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ choices: [{ message: { content: "a".repeat(200) } }] }),
-  );
+  models = writing("a".repeat(200));
   const facing = await atObstacle();
   for (const { label } of facing?.buttons ?? []) expect(label.length).toBeLessThanOrEqual(80);
 });
@@ -120,7 +125,7 @@ test("a duel ends with one dead", () => {
 test("the winner of a fight earns XP, but not twice in an hour", () => {
   expect(fight(db, ann, bob, time, rolls(0))).toContain("+25 XP");
   expect(character(db, ann, time).xp).toBe(25);
-  expect(cannotFight(db, ann, bob, time)).toContain("<@bob>");
+  expect(cannotFight(db, ann, bob, time)).toContain(mention("bob"));
   time += 1000 * msPerHealth;
   expect(cannotFight(db, ann, bob, time)).toBeUndefined();
   time += -999 * msPerHealth;
@@ -128,7 +133,7 @@ test("the winner of a fight earns XP, but not twice in an hour", () => {
 });
 
 // An obstacle first: the roll picks the second of the two kinds.
-const atObstacle = () => start(db, ann, now, rolls(0.9, 0));
+const atObstacle = () => start(game(rolls(0.9, 0)), ann);
 
 test("a run's haul is kept on stopping", async () => {
   const facing = await atObstacle();
@@ -140,11 +145,11 @@ test("a run's haul is kept on stopping", async () => {
   expect(facing?.buttons[0]?.label).toContain("YOU FOOL");
 
   // Succeeds, and the reckless option always brings loot.
-  const won = await act(db, ann, facing?.step ?? 0, "reckless", now, rolls(0, 0.5));
+  const won = await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "reckless");
   expect(won?.text).toContain("+35 XP, +20 gold");
   expect(character(db, ann, time).xp).toBe(0);
 
-  await act(db, ann, won?.step ?? 0, "stop", now, rolls(0));
+  await act(game(rolls(0)), ann, won?.step ?? 0, "stop");
   const after = character(db, ann, time);
   expect(after.xp).toBe(35);
   expect(after.gold).toBe(20);
@@ -154,7 +159,7 @@ test("a run's haul is kept on stopping", async () => {
 });
 
 // A monster first, and the player to move first.
-const atMonster = () => start(db, ann, now, rolls(0));
+const atMonster = () => start(game(rolls(0)), ann);
 const press = (step: number | undefined, move: Move, rng = rolls(0), item?: Consumable) =>
   turn(db, ann, step ?? 0, move, item, time, rng);
 
@@ -175,7 +180,7 @@ test("a monster is fought a turn at a time, to a reward", async () => {
 });
 
 test("a monster that gets in first has struck already", async () => {
-  const shown = await start(db, ann, now, rolls(0, 0, 0, 0.5, 0));
+  const shown = await start(game(rolls(0, 0, 0, 0.5, 0)), ann);
   expect(shown?.text).toContain("It hits you for 1.");
   expect(character(db, ann, time).health).toBe(99);
 });
@@ -258,7 +263,7 @@ test("leaving a fight is a death, as of when the time ran out", async () => {
 test("dying loses the haul", async () => {
   const facing = await atObstacle();
   setHealth(db, ann, 1, time);
-  const dead = await act(db, ann, facing?.step ?? 0, "careful", now, rolls(0.99, 0.5));
+  const dead = await act(game(rolls(0.99, 0.5)), ann, facing?.step ?? 0, "careful");
   expect(dead?.text).toContain("You died");
   expect(character(db, ann, time).health).toBe(0);
   expect(db.select().from(runs).all()).toHaveLength(0);
@@ -267,8 +272,8 @@ test("dying loses the haul", async () => {
 test("an old button does nothing", async () => {
   const facing = await atObstacle();
   const step = facing?.step ?? 0;
-  await act(db, ann, step, "careful", now, rolls(0, 0.5));
-  expect(await act(db, ann, step, "careful", now, rolls(0))).toBeUndefined();
+  await act(game(rolls(0, 0.5)), ann, step, "careful");
+  expect(await act(game(rolls(0)), ann, step, "careful")).toBeUndefined();
 });
 
 test("waiting does not get out of an obstacle", async () => {
@@ -280,7 +285,7 @@ test("waiting does not get out of an obstacle", async () => {
 
 test("a run left between encounters is banked", async () => {
   const facing = await atObstacle();
-  await act(db, ann, facing?.step ?? 0, "careful", now, rolls(0, 0.5));
+  await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "careful");
   time += idleLimit;
   expect(currentRun(db, ann, time)).toBeUndefined();
   expect(character(db, ann, time).xp).toBe(10);
@@ -288,8 +293,10 @@ test("a run left between encounters is banked", async () => {
 
 test("a step the model can't write changes nothing", async () => {
   const facing = await atObstacle();
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
-  await expect(act(db, ann, facing?.step ?? 0, "reckless", now, rolls(0))).rejects.toThrow("503");
+  models.complete = async () => {
+    throw new Error("the model said 503");
+  };
+  await expect(act(game(rolls(0)), ann, facing?.step ?? 0, "reckless")).rejects.toThrow("503");
   expect(currentRun(db, ann, time)?.step).toBe(facing?.step);
   expect(db.select().from(items).all()).toHaveLength(0);
 });

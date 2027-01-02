@@ -7,6 +7,21 @@
   },
   "overrides": [
     {
+      // The bot's game is played through more than Discord, so only what is
+      // about Discord may depend on it: see apps/adonis/src/protocol.ts.
+      "files": ["apps/adonis/src/**", "apps/adonis/playtest/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "paths": ["discord.js"], "patterns": ["**/discord/**"] }
+        ]
+      }
+    },
+    {
+      "files": ["apps/adonis/src/discord/**", "apps/adonis/src/index.ts"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    {
       // Tests stand fakes in for what a browser or Discord would give.
       "files": ["**/test/**"],
       "rules": { "typescript/no-unsafe-type-assertion": "off" }

@@ -1,8 +1,9 @@
 // Everything Adonis writes for the game. The model is very small: it takes
 // after the prompt's tone and one or two examples, and follows little else, so
 // each kind of text has its own.
-import { complete, type Message } from "../llm.ts";
+import type { Message } from "../llm.ts";
 import { failed, log } from "../log.ts";
+import type { Models } from "../models.ts";
 import type { Rarity, Slot } from "./rules.ts";
 
 const voice =
@@ -77,7 +78,9 @@ const narration: Style = {
 const refusal =
   /AI ASSISTANT|LANGUAGE MODEL|GUIDELINES|POLIC(Y|IES)|VIOLAT|^NO\.?$|I (CAN'T|CANNOT|DO NOT|AM (NOT|UNABLE|SORRY|A BOT))|I'M (SORRY|NOT)/i;
 
-async function write(style: Style, question: string): Promise<string> {
+type Complete = Models["complete"];
+
+async function write(complete: Complete, style: Style, question: string): Promise<string> {
   const messages: Message[] = [{ role: "system", content: style.prompt }];
   for (const [asked, answered] of style.examples) {
     messages.push({ role: "user", content: asked }, { role: "assistant", content: answered });
@@ -150,25 +153,26 @@ export const obstacles = [
 
 export type Named = { name: string; description: string };
 
-async function named(what: string): Promise<Named> {
+async function named(complete: Complete, what: string): Promise<Named> {
   const [title, about] = await Promise.all([
-    write(name, `NAME A ${what}.`),
-    write(description, `DESCRIBE A ${what}.`),
+    write(complete, name, `NAME A ${what}.`),
+    write(complete, description, `DESCRIBE A ${what}.`),
   ]);
   return { name: title, description: about };
 }
 
-export const itemText = (slot: Slot, rarity: Rarity): Promise<Named> =>
-  named(`${rarity.toUpperCase()} ${things[slot]}`);
+export const itemText = (complete: Complete, slot: Slot, rarity: Rarity): Promise<Named> =>
+  named(complete, `${rarity.toUpperCase()} ${things[slot]}`);
 
-export const monsterText = (monster: string): Promise<Named> => named(monster);
+export const monsterText = (complete: Complete, monster: string): Promise<Named> =>
+  named(complete, monster);
 
 export type ObstacleText = { scene: string; careful: string; daring: string; reckless: string };
 
-export async function obstacleText(obstacle: string): Promise<ObstacleText> {
-  const way = (how: string) => write(action, `HOW DO I ${how} GET PAST ${obstacle}?`);
+export async function obstacleText(complete: Complete, obstacle: string): Promise<ObstacleText> {
+  const way = (how: string) => write(complete, action, `HOW DO I ${how} GET PAST ${obstacle}?`);
   const [scene, careful, daring, reckless] = await Promise.all([
-    write(description, `DESCRIBE ${obstacle} IN MY WAY.`),
+    write(complete, description, `DESCRIBE ${obstacle} IN MY WAY.`),
     way("CAREFULLY"),
     way("BOLDLY"),
     way("RECKLESSLY"),
@@ -177,9 +181,14 @@ export async function obstacleText(obstacle: string): Promise<ObstacleText> {
 }
 
 /** Flavour only, so a stock line does when the model can't. */
-async function flavour(style: Style, question: string, stock: string): Promise<string> {
+async function flavour(
+  complete: Complete,
+  style: Style,
+  question: string,
+  stock: string,
+): Promise<string> {
   try {
-    return await write(style, question);
+    return await write(complete, style, question);
   } catch (error) {
     failed("flavour", error);
     return stock;
@@ -187,12 +196,13 @@ async function flavour(style: Style, question: string, stock: string): Promise<s
 }
 
 /** What Adonis shouts at a wish, and how what happens is told. */
-export const wishText = async (thing: string, event: string) => {
+export const wishText = async (complete: Complete, thing: string, event: string) => {
   // In turn, as the model takes one request at a time.
   const shout = await flavour(
+    complete,
     outburst,
     `DESCRIBE A PLAYER WISHING FOR ${thing}.`,
     "HOW DARE YOU WISH AT ME!",
   );
-  return { shout, story: await flavour(narration, event, event) };
+  return { shout, story: await flavour(complete, narration, event, event) };
 };

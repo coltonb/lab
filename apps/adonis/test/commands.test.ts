@@ -1,10 +1,16 @@
 import { expect, test, vi } from "vitest";
 import { type Interaction, MessageFlags } from "discord.js";
 
-import { commands, handle } from "../src/commands.ts";
 import { open } from "../src/db/open.ts";
+import { commands, handle } from "../src/discord/adapter.ts";
+import { models } from "../src/models.ts";
 
-const db = open(":memory:");
+const game = {
+  db: open(":memory:"),
+  now: () => Date.now(),
+  rng: () => Math.random(),
+  models: models(),
+};
 
 /** An interaction that records what was replied. */
 function interaction(commandName: string | undefined) {
@@ -14,6 +20,8 @@ function interaction(commandName: string | undefined) {
     isStringSelectMenu: () => false,
     isChatInputCommand: () => commandName !== undefined,
     commandName,
+    guildId: "g",
+    user: { id: "ann" },
     reply: async (reply: unknown) => void replies.push(reply),
     deferReply: async () => {},
     editReply: async (reply: unknown) => void replies.push(reply),
@@ -24,8 +32,8 @@ function interaction(commandName: string | undefined) {
 
 test("ping is answered, to the asker only", async () => {
   const ping = interaction("ping");
-  await handle(ping.interaction, db);
-  expect(ping.replies).toStrictEqual([{ content: "Pong!", flags: MessageFlags.Ephemeral }]);
+  await handle(ping.interaction, game);
+  expect(ping.replies).toMatchObject([{ content: "Pong!", flags: MessageFlags.Ephemeral }]);
 });
 
 /** The model server's answer, in place of the real one. */
@@ -38,14 +46,14 @@ const answering = (content: string) => () => Response.json({ choices: [{ message
 
 async function asked() {
   const ask = interaction("ask");
-  await handle(ask.interaction, db);
+  await handle(ask.interaction, game);
   return ask.replies;
 }
 
 test("ask quotes the question and pings nobody", async () => {
   model(answering(" Because. "));
   expect(await asked()).toStrictEqual([
-    { content: "> why? @everyone\nBECAUSE.", allowedMentions: { parse: [] } },
+    { content: "> why? @everyone\nBECAUSE.", components: [], allowedMentions: { parse: [] } },
   ]);
 });
 
@@ -73,7 +81,7 @@ test("ask takes one question at a time", async () => {
 test("anything else is left alone", async () => {
   for (const name of ["unknown", undefined]) {
     const other = interaction(name);
-    await handle(other.interaction, db);
+    await handle(other.interaction, game);
     expect(other.replies).toStrictEqual([]);
   }
 });
@@ -83,7 +91,7 @@ test("every command listed is answered", async () => {
   // The game's commands are tested in game.test.ts.
   for (const command of commands.filter(({ name }) => ["ping", "ask"].includes(name))) {
     const listed = interaction(command.name);
-    await handle(listed.interaction, db);
+    await handle(listed.interaction, game);
     expect(listed.replies.length, command.name).toBe(1);
   }
 });

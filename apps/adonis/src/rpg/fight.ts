@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/open.ts";
 import { fightRewards } from "../db/schema.ts";
 import { log } from "../log.ts";
+import { mention } from "../protocol.ts";
 import { currentRun } from "./adventure.ts";
 import { addXp, character, type Member, setHealth, tally } from "./character.ts";
 import { duel, type Rng } from "./rules.ts";
@@ -14,7 +15,7 @@ const rewardEvery = 60 * 60_000;
 export function cannotFight(db: Db, a: Member, b: Member, now: number): string | undefined {
   if (a.userId === b.userId) return "You can't fight yourself.";
   for (const member of [a, b]) {
-    const who = `<@${member.userId}>`;
+    const who = mention(member.userId);
     if (currentRun(db, member, now)) return `${who} is away adventuring.`;
     if (character(db, member, now).health < 1) return `${who} is in no state to fight.`;
   }
@@ -27,9 +28,9 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
   const fighters = [character(db, a, now), character(db, b, now)] as const;
   const { winner, left, hits } = duel(rng, ...fighters);
   const loser = winner === 0 ? 1 : 0;
-  const mention = (side: 0 | 1) => `<@${sides[side].userId}>`;
+  const name = (side: 0 | 1) => mention(sides[side].userId);
 
-  const blows = hits.slice(-6).map(({ by, damage }) => `${mention(by)} hits for ${damage}.`);
+  const blows = hits.slice(-6).map(({ by, damage }) => `${name(by)} hits for ${damage}.`);
   if (hits.length > blows.length) blows.unshift("…");
 
   setHealth(db, a, left[0], now);
@@ -61,8 +62,8 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
     xp: earned,
   });
   return [
-    `⚔️ ${mention(0)} vs ${mention(1)}`,
+    `⚔️ ${name(0)} vs ${name(1)}`,
     ...blows,
-    `💀 ${mention(loser)} is dead. ${mention(winner)} wins with ${left[winner]} HP left. ${reward}`,
+    `💀 ${name(loser)} is dead. ${name(winner)} wins with ${left[winner]} HP left. ${reward}`,
   ].join("\n");
 }

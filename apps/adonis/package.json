@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc",
     "check": "tsc --project tsconfig.test.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "play": "node playtest/play.ts"
   },
   "dependencies": {
     "discord.js": "14.29.0",

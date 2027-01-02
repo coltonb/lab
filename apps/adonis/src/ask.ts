@@ -1,13 +1,10 @@
-import { complete } from "./llm.ts";
 import { failed } from "./log.ts";
+import type { Models } from "./models.ts";
 
 // In capitals, as the small model takes after the prompt's tone.
 const system =
   "YOU ARE ADONIS, A FURIOUS, HOT-HEADED DISCORD BOT. EVERY QUESTION ENRAGES YOU. " +
   "INSULT THE QUESTION, THEN ANSWER IT. ALWAYS SHOUT IN ALL CAPS. ONE OR TWO SHORT SENTENCES.";
-
-// Discord refuses a longer message.
-const messageLimit = 2000;
 
 export const questionLimit = 500;
 
@@ -15,7 +12,7 @@ export const questionLimit = 500;
 let busy = false;
 
 /** The message that answers a question, whether or not the model could. */
-export async function ask(question: string): Promise<string> {
+export async function ask(complete: Models["complete"], question: string): Promise<string> {
   if (busy) return "I can only think about one thing at a time. Ask me again in a moment.";
   busy = true;
   try {
@@ -28,8 +25,8 @@ export async function ask(question: string): Promise<string> {
     );
     // It doesn't always remember to shout.
     const answer = reply.toUpperCase();
-    // Discord doesn't show what was asked, so quote it.
-    return `> ${question.replaceAll("\n", " ")}\n${answer}`.slice(0, messageLimit);
+    // Not every transport shows what was asked, so quote it.
+    return `> ${question.replaceAll("\n", " ")}\n${answer}`;
   } catch (error) {
     failed("ask", error);
     return "My brain isn't working right now. Try again later.";

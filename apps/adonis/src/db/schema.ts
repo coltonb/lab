@@ -20,8 +20,6 @@ export const players = sqliteTable(
   {
     ...member,
     xp: integer().notNull().default(0),
-    // Unused. Kept until no deploy that could be rolled back to reads it.
-    fullAt: integer().notNull().default(0),
     // Health lost, rather than left, so that changing the maximum doesn't heal.
     damage: integer().notNull().default(0),
     // When they last rested, in ms, for its cooldown.

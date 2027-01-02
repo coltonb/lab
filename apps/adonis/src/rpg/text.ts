@@ -6,12 +6,6 @@ import { failed, log } from "../log.ts";
 import type { Models } from "../models.ts";
 import type { Rarity, Risk, Slot, Stat } from "./rules.ts";
 
-const voice =
-  "You are Adonis, a hot-headed game master in a Discord RPG who mocks the player. " +
-  "You are loud, petty and funny, and your insults are playground silly. " +
-  // It otherwise says these nearly every time.
-  "Never use the words worthless, filthy or pathetic. ";
-
 type Style = {
   prompt: string;
   examples: [string, string][];
@@ -22,102 +16,163 @@ type Style = {
   temperature?: number;
 };
 
-// A monster's title only: asked for a whole name, it repeats the same few.
-const title: Style = {
+// What lives, or is in the way, somewhere. Asked without a place, it repeats
+// itself.
+const creature: Style = {
   prompt:
-    "You give monsters in a comedy fantasy game their titles. " +
-    "Reply with only the title: THE, then one to three funny words that fit the monster.",
+    "You invent monsters for a comedy fantasy game. " +
+    "Reply with only the kind of monster you would meet in the place, in two or three words.",
   examples: [
-    ["NAME AN ANGRY GOAT.", "THE UNREASONABLE"],
-    ["NAME A SKELETON KNIGHT.", "THE UNDERFED"],
-    ["NAME A GIANT FROG.", "THE MOIST"],
-    ["NAME A FIRE IMP.", "THE MINOR ARSONIST"],
-    ["NAME A HAUNTED ARMCHAIR.", "THE OVERSTUFFED"],
+    ["A dungeon.", "Chain-rattling jailer"],
+    ["A forest.", "Mossy nymph"],
+    ["A bakery.", "Flour golem"],
+    ["A desert.", "Sunburnt scorpion"],
   ],
-  tokens: 12,
-  length: 36,
+  tokens: 10,
+  length: 30,
+  calm: true,
   temperature: 1,
 };
 
-const itemName: Style = {
+const hazard: Style = {
   prompt:
-    "You name loot for a comedy fantasy game. Reply with only one name for the item: " +
-    "THE, then what it is, then a silly boast or flaw. " +
-    "Legendary and epic names sound grand; common ones sound cheap.",
+    "You invent obstacles for a comedy fantasy game. Reply with only one thing in the place " +
+    "that blocks the player's way, in at most five words, starting with A or An.",
   examples: [
-    ["NAME A COMMON WEAPON.", "THE SLIGHTLY BENT STABBER"],
-    ["NAME A UNCOMMON SHIELD.", "THE POT LID OF MODEST HOPES"],
-    ["NAME A RARE CAPE.", "THE CLOAK OF DRAMATIC EXITS"],
-    ["NAME A EPIC HELMET.", "THE CROWN OF THE UNBONKABLE"],
-    ["NAME A LEGENDARY PAIR OF GLOVES.", "THE DIVINE MITTENS OF RUIN"],
+    ["A dungeon.", "A rusted portcullis"],
+    ["A forest.", "A very territorial hedge"],
+    ["A bakery.", "A lake of hot custard"],
+    ["A desert.", "A snoozing sand worm"],
   ],
-  tokens: 16,
-  length: 50,
-  temperature: 0.9,
+  tokens: 14,
+  length: 40,
+  calm: true,
+  temperature: 1,
 };
+
+// The model takes the shape of its examples, so each kind of name has a few
+// shapes, and one is picked for each thing.
+const naming = (prompt: string, examples: Style["examples"]): Style => ({
+  prompt,
+  examples,
+  tokens: 16,
+  length: 40,
+  temperature: 1,
+});
+
+const monsterPrompt =
+  "You name monsters in a comedy fantasy game. " +
+  "Reply with only one name that suits the monster and its home, shaped like the examples.";
+
+const monsterNames: [Style, ...Style[]] = [
+  naming(monsterPrompt, [
+    ["Name a mossy nymph from a forest.", "FAERISSA THE UNBOTHERED"],
+    ["Name a flour golem from a bakery.", "DOUGLAS THE OVERPROOFED"],
+  ]),
+  naming(monsterPrompt, [
+    ["Name a mossy nymph from a forest.", "MADAME BRAMBLETOES"],
+    ["Name a chain-rattling jailer from a dungeon.", "OLD CLANKY PETE"],
+  ]),
+  naming(monsterPrompt, [
+    ["Name a sunburnt scorpion from a desert.", "SIZZLEPINCH"],
+    ["Name a flour golem from a bakery.", "LUMPKIN"],
+  ]),
+];
+
+const itemPrompt =
+  "You name loot for a comedy fantasy game. Reply with only one name for the item, " +
+  "suiting where it was found and shaped like the examples. " +
+  "Legendary and epic names sound grand; common ones sound cheap.";
+
+const itemNames: [Style, ...Style[]] = [
+  naming(itemPrompt, [
+    ["Name an epic shield from a castle.", "THE WALL THAT NEVER CRACKS"],
+    ["Name a common cape from a farm.", "THE SACK THAT SMELLS OF GOAT"],
+  ]),
+  naming(itemPrompt, [
+    ["Name a common weapon from a kitchen.", "GRANDMA'S SECOND-BEST LADLE"],
+    ["Name a legendary helmet from a castle.", "KING OSRIC'S SPARE DIGNITY"],
+  ]),
+  naming(itemPrompt, [
+    ["Name a rare pair of boots from a swamp.", "SQUELCHMASTERS"],
+    ["Name an uncommon ring from a bakery.", "CRUMBLEBAND"],
+  ]),
+  naming(itemPrompt, [
+    ["Name an uncommon shield from a kitchen.", "POT LID OF MODEST HOPES"],
+    ["Name a legendary pair of gloves from a volcano.", "DIVINE MITTENS OF RUIN"],
+  ]),
+];
 
 const description: Style = {
   prompt:
-    `${voice}Describe the thing in one short sentence with one vivid, silly detail about it, ` +
-    "and end with a jab at the player. " +
-    "Call the player something new each time, such as a food or a small animal.",
+    "You describe things in a comedy fantasy game. " +
+    "Write one short sentence with one vivid, silly detail about the thing. " +
+    // A name pulls it off course: a dragon called Spatula became a spatula.
+    "The detail is about what the thing is, not what its name sounds like. " +
+    "Never insult the player or call them names.",
   examples: [
     [
-      "DESCRIBE A RUSTY SWORD.",
-      "IT'S SO RUSTY IT SQUEAKS, AND IT'S STILL SHARPER THAN YOU, WALNUT!",
+      "Describe GRANDMA'S SECOND-BEST LADLE, a common weapon from a kitchen.",
+      "This dented ladle still smells of last winter's soup and has won two food fights.",
     ],
     [
-      "DESCRIBE AN ANGRY GOAT.",
-      "THAT GOAT HAS EATEN THREE HATS TODAY AND YOURS LOOKS DELICIOUS, TURNIP!",
+      "Describe FAERISSA THE UNBOTHERED, a mossy nymph from a forest.",
+      "This drowsy nymph yawns, cracks her mossy knuckles and punches oak trees flat.",
     ],
     [
-      "DESCRIBE A LOCKED GATE IN MY WAY.",
-      "A GATE WITH SEVEN PADLOCKS, AND YOU CAN'T EVEN OPEN A JAR, NOODLE!",
+      "Describe a very territorial hedge in my way.",
+      "It rustles at anyone who comes close and has already eaten three hats.",
     ],
   ],
   tokens: 60,
   length: 180,
+  calm: true,
   temperature: 1,
 };
 
 // What using each ability score looks like, which the model is told with its name.
 const means: Record<Stat, string> = {
-  strength: "MUSCLE AND FORCE",
-  dexterity: "AGILITY AND SNEAKING",
-  constitution: "TOUGHNESS AND ENDURING IT",
-  intelligence: "CLEVERNESS AND KNOWLEDGE",
-  wisdom: "NOTICING THINGS AND PATIENCE",
-  charisma: "TALKING, CHARM AND JOKES",
+  strength: "muscle and force",
+  dexterity: "agility and sneaking",
+  constitution: "toughness and enduring it",
+  intelligence: "cleverness and knowledge",
+  wisdom: "noticing things and patience",
+  charisma: "talking, charm and jokes",
 };
 
 const using = (how: string, stat: Stat, obstacle: string): string =>
-  `HOW DO I ${how} GET PAST ${obstacle} USING ${stat.toUpperCase()} (${means[stat]})?`;
+  `How do I ${how} get past ${obstacle} using ${stat} (${means[stat]})?`;
 
 const action: Style = {
   prompt:
-    `${voice}Reply with only one way past the obstacle, as an order of at most six words. ` +
+    "You write the choices in a comedy fantasy game. " +
+    "Reply with only one way past the obstacle, as an order of at most six words. " +
     "It must be a way of using the ability named, and suit that obstacle. " +
-    "CAREFULLY means slow and safe. BOLDLY means brave and direct. " +
-    "RECKLESSLY means a ridiculous, terrible idea.",
+    "Carefully means slow and safe. Boldly means brave and direct. " +
+    "Recklessly means a ridiculous, terrible idea.",
   examples: [
-    [using("CAREFULLY", "intelligence", "A POOL OF ACID"), "NEUTRALIZE IT WITH BAKING SODA"],
-    [using("BOLDLY", "charisma", "A GRUMPY GUARD"), "COMPLIMENT HIS MAGNIFICENT MOUSTACHE"],
-    [using("RECKLESSLY", "constitution", "A POOL OF ACID"), "BACKSTROKE ACROSS AND WALK IT OFF"],
-    [using("CAREFULLY", "wisdom", "A SLEEPING BEAR"), "WAIT FOR THE DEEPEST SNORE"],
-    [using("BOLDLY", "dexterity", "A SWARM OF BEES"), "WEAVE BETWEEN EVERY LAST STINGER"],
-    [using("RECKLESSLY", "strength", "A LOCKED DOOR"), "HEADBUTT IT OFF ITS HINGES"],
+    [using("carefully", "intelligence", "a pool of acid"), "Neutralize it with baking soda"],
+    [using("boldly", "charisma", "a grumpy guard"), "Compliment his magnificent moustache"],
+    [using("recklessly", "constitution", "a pool of acid"), "Backstroke across and walk it off"],
+    [using("carefully", "wisdom", "a sleeping bear"), "Wait for the deepest snore"],
+    [using("boldly", "dexterity", "a swarm of bees"), "Weave between every last stinger"],
+    [using("recklessly", "strength", "a locked door"), "Headbutt it off its hinges"],
   ],
-  tokens: 20,
-  // Discord's limit for a button's label is 80, and the CR and stat take some.
-  length: 60,
+  tokens: 24,
+  length: 100,
+  calm: true,
 };
 
+// Adonis's own voice. Left to itself, it calls the player names.
 const outburst: Style = {
-  prompt: `${voice}The player made a wish. Scoff at that particular wish in one short sentence.`,
+  prompt:
+    "You are Adonis, a hot-headed game master in a Discord RPG. You are loud, petty and funny. " +
+    "The player made a wish. Scoff at that particular wish in one short sentence. " +
+    "Talk only about the wish. Never insult the player or end by calling them anything.",
   examples: [
-    ["DESCRIBE A PLAYER WISHING FOR A PONY.", "A PONY?! YOU CAN BARELY FEED YOURSELF, TURNIP!"],
-    ["DESCRIBE A PLAYER WISHING FOR A HAT.", "A HAT WON'T HIDE THAT EMPTY HEAD, MUFFIN!"],
-    ["DESCRIBE A PLAYER WISHING FOR FRIENDS.", "FRIENDS?! EVEN YOUR SHADOW WALKS AHEAD OF YOU!"],
+    ["DESCRIBE A PLAYER WISHING FOR A PONY.", "A PONY?! AND WHERE EXACTLY WOULD IT SLEEP?!"],
+    ["DESCRIBE A PLAYER WISHING FOR A HAT.", "A HAT?! I'VE HEARD BETTER WISHES FROM A SOCK!"],
+    ["DESCRIBE A PLAYER WISHING FOR FRIENDS.", "FRIENDS?! I DON'T KEEP THOSE IN STOCK!"],
   ],
   tokens: 40,
   length: 180,
@@ -176,105 +231,92 @@ function clip(text: string, length: number): string {
 }
 
 const things: Record<Slot, string> = {
-  head: "HELMET",
-  cape: "CAPE",
-  neck: "AMULET",
-  ammo: "QUIVER OF ARROWS",
-  weapon: "WEAPON",
-  body: "CHESTPLATE",
-  shield: "SHIELD",
-  legs: "PAIR OF PLATE LEGS",
-  hands: "PAIR OF GLOVES",
-  feet: "PAIR OF BOOTS",
-  ring: "RING",
+  head: "helmet",
+  cape: "cape",
+  neck: "amulet",
+  ammo: "quiver of arrows",
+  weapon: "weapon",
+  body: "chestplate",
+  shield: "shield",
+  legs: "pair of plate legs",
+  hands: "pair of gloves",
+  feet: "pair of boots",
+  ring: "ring",
 };
 
-// What the model is asked about, so that it doesn't write the same every time.
-export const monsters = [
-  "SWAMP TROLL",
-  "GIANT RAT",
-  "SKELETON KNIGHT",
-  "CAVE SPIDER",
-  "GOBLIN CHEF",
-  "MIMIC CHEST",
-  "BOG WITCH",
-  "STONE GOLEM",
-  "FERAL GOOSE",
-  "LESSER DEMON",
+// Where things come from, so that each has something to be about.
+export const places: [string, ...string[]] = [
+  "a forest",
+  "a swamp",
+  "a graveyard",
+  "a kitchen",
+  "a library",
+  "a bakery",
+  "a shipwreck",
+  "an attic",
+  "a farm",
+  "a castle",
+  "a laundry",
+  "a mine",
+  "a circus",
+  "a volcano",
+  "a garden",
+  "a glacier",
+  "a sewer",
+  "a wizard's tower",
 ];
 
-export const obstacles = [
-  "A BROKEN BRIDGE",
-  "A RIVER OF LAVA",
-  "A LOCKED IRON GATE",
-  "A SLEEPING DRAGON",
-  "A FLOODED TUNNEL",
-  "A SHEER CLIFF",
-  "A HALL OF SPIKE TRAPS",
-  "A SUSPICIOUS TOLLKEEPER",
-  "A WALL OF THORNS",
-  "A RICKETY ROPE LADDER",
-];
+// Flavour only, so it takes nothing from the game's dice.
+function any<T>(list: [T, ...T[]] | readonly [T, ...T[]]): T {
+  return list[Math.floor(Math.random() * list.length)] ?? list[0];
+}
 
 export type Named = { name: string; description: string };
 
-async function named(complete: Complete, naming: Style, what: string): Promise<Named> {
-  const [called, about] = await Promise.all([
-    write(complete, naming, `NAME A ${what}.`),
-    write(complete, description, `DESCRIBE A ${what}.`),
-  ]);
-  return { name: called, description: about };
+const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+// Named first, so that the description is of the thing by that name.
+async function named(complete: Complete, names: [Style, ...Style[]], what: string): Promise<Named> {
+  const name = await write(complete, any(names), `Name ${what}.`);
+  const about = await write(complete, description, `Describe ${name}, ${what}.`);
+  // A name is shouted wherever it appears.
+  const written = new RegExp(name.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`), "gi");
+  return { name, description: about.replaceAll(written, () => name) };
 }
 
+const a = (noun: string): string => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
 export const itemText = (complete: Complete, slot: Slot, rarity: Rarity): Promise<Named> =>
-  named(complete, itemName, `${rarity.toUpperCase()} ${things[slot]}`);
+  named(complete, itemNames, `${a(rarity)} ${things[slot]} from ${any(places)}`);
 
-// A monster's first name, which the model is bad at varying.
-const firstNames = [
-  "AGNES",
-  "BARNABY",
-  "BERTHA",
-  "BORIS",
-  "CLIVE",
-  "DOREEN",
-  "EDNA",
-  "FERGUS",
-  "GARY",
-  "GRETA",
-  "HORACE",
-  "IGOR",
-  "MAUDE",
-  "MORTIMER",
-  "NIGEL",
-  "OLGA",
-  "PERCY",
-  "PRUDENCE",
-  "RUPERT",
-  "WILMA",
-];
-
-export async function monsterText(complete: Complete, monster: string): Promise<Named> {
-  const { name, description: about } = await named(complete, title, monster);
-  // Flavour only, so it takes nothing from the game's dice.
-  const first = firstNames[Math.floor(Math.random() * firstNames.length)];
-  return { name: `${first} ${name}`, description: about };
+export async function monsterText(
+  complete: Complete,
+  place: string,
+): Promise<Named & { kind: string }> {
+  const reply = await write(complete, creature, `${sentence(place)}.`);
+  const kind = reply.replace(/^(an?|the) |[.!]+$/gi, "").toLowerCase();
+  return { kind, ...(await named(complete, monsterNames, `${a(kind)} from ${place}`)) };
 }
 
 export type ObstacleText = { scene: string; careful: string; daring: string; reckless: string };
 
 export async function obstacleText(
   complete: Complete,
-  obstacle: string,
+  place: string,
   tied: Record<Risk, Stat>,
 ): Promise<ObstacleText> {
-  const way = (how: string, stat: Stat) => write(complete, action, using(how, stat, obstacle));
+  const reply = await write(complete, hazard, `${sentence(place)}.`);
+  const obstacle = reply.replace(/[.!]+$/, "").toLowerCase();
+  const way = async (how: string, stat: Stat) =>
+    (await write(complete, action, using(how, stat, obstacle))).replace(/[.!]+$/, "");
   const [scene, careful, daring, reckless] = await Promise.all([
-    write(complete, description, `DESCRIBE ${obstacle} IN MY WAY.`),
-    way("CAREFULLY", tied.careful),
-    way("BOLDLY", tied.daring),
-    way("RECKLESSLY", tied.reckless),
+    write(complete, description, `Describe ${obstacle} in my way.`),
+    way("carefully", tied.careful),
+    way("boldly", tied.daring),
+    way("recklessly", tied.reckless),
   ]);
-  return { scene, careful, daring, reckless };
+  // Named by the game, as the description often leaves out what it is.
+  return { scene: `${sentence(obstacle)}. ${scene}`, careful, daring, reckless };
 }
 
 /** Flavour only, so a stock line does when the model can't. */

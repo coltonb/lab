@@ -102,17 +102,12 @@ test("worn equipment raises the odds of its stat's option", async () => {
     .values({ ...item, attack: 0, defence: 0, stat: "strength", statBonus: 4, equipped: true })
     .run();
   const facing = await atObstacle();
-  expect(facing?.buttons.map(({ label }) => label)).toContain("CR 1 · STR · YOU FOOL");
+  expect(facing?.buttons.map(({ label }) => label)).toContain("A · STR");
+  expect(facing?.text).toContain("**A.** you fool\n-# STR · CR 1 · 93%");
   // Would fail at careful's own 85%.
   const won = await act(game(rolls(0.9, 0.5)), ann, facing?.step ?? 0, "careful");
   expect(won?.text).toContain("It works!");
   expect(oddsFor("careful", 100)).toBe(0.95);
-});
-
-test("an obstacle's buttons fit Discord's limit", async () => {
-  models = writing("a".repeat(200));
-  const facing = await atObstacle();
-  for (const { label } of facing?.buttons ?? []) expect(label.length).toBeLessThanOrEqual(80);
 });
 
 test("a duel ends with one dead", () => {
@@ -142,7 +137,7 @@ test("a run's haul is kept on stopping", async () => {
     "daring",
     "reckless",
   ]);
-  expect(facing?.buttons[0]?.label).toContain("YOU FOOL");
+  expect(facing?.text).toContain("**A.** you fool");
 
   // Succeeds, and the reckless option always brings loot.
   const won = await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "reckless");
@@ -165,7 +160,7 @@ const press = (step: number | undefined, move: Move, rng = rolls(0), item?: Cons
 
 test("a monster is fought a turn at a time, to a reward", async () => {
   let shown = await atMonster();
-  expect(shown?.text).toContain("**Fight!** A swamp troll attacks you.");
+  expect(shown?.text).toContain("**Fight!** A you fool attacks you.");
   expect(shown?.text).toContain("(CR 1)");
   expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["attack", "flee", "auto"]);
   shown = press(shown?.step, "attack");

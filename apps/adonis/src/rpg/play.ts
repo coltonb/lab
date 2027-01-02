@@ -213,9 +213,14 @@ async function setOff(game: Game, member: Member, screen: Screen) {
   await screen.wait();
   try {
     const shown = await start(game, member);
-    await screen.show(
-      shown ? message(game, member, shown) : plain("I'm still writing the last one!"),
-    );
+    if (!shown) {
+      await screen.show(plain("I'm still writing the last one!"));
+      return;
+    }
+    const reply = message(game, member, shown);
+    // A refusal to set off has no step.
+    const opening = `${mention(member.userId)} sets off on an adventure.`;
+    await screen.show(shown.step === undefined ? reply : { ...reply, opening });
   } catch (error) {
     failed("adventure", error);
     await screen.show(plain(broken));
@@ -410,7 +415,8 @@ async function playStep(
     await screen.show(shown ? message(game, member, shown) : over);
     return;
   }
-  await screen.wait();
+  // A fight's turns change one message, but each choice between them is kept.
+  await screen.wait({ follows: true });
   try {
     const shown = await act(game, member, run.step, action);
     if (shown) await screen.show(message(game, member, shown));

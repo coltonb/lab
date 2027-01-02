@@ -22,9 +22,6 @@ scrape_configs:
   - job_name: llm
     static_configs:
       - targets: ["llm:8080"]
-  - job_name: babbler
-    static_configs:
-      - targets: ["babbler:8080"]
   - job_name: kev
     static_configs:
       - targets: ["kev:8080"]

@@ -105,52 +105,6 @@ services:
       # Time for the first download.
       start_period: 3m
 
-  # Names adonis's monsters and items. Too small to make sense, which suits them.
-  babbler:
-    image: ghcr.io/ggml-org/llama.cpp:server-b13741@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
-    # The model is downloaded once, to the volume. The URL names a commit, so
-    # that only a merge changes it.
-    command:
-      - --model-url
-      - "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/1c0b5292de5ccd62235595d1557c0d70d46c3d9d/Qwen3.5-0.8B-Q4_0.gguf"
-      - --model
-      - "/models/Qwen3.5-0.8B-Q4_0.gguf"
-      - --ctx-size
-      - "2048"
-      - --parallel
-      - "1"
-      - --threads
-      - "1"
-      # Answers straight away, rather than thinking first.
-      - --reasoning
-      - "off"
-      - --no-ui
-      - --metrics
-      # It would otherwise keep old prompts, up to more than the memory limit.
-      - --cache-ram
-      - "0"
-    volumes:
-      - llm-models:/models
-    # default, for the other services, and metrics, to be scraped.
-    networks: [default, metrics]
-    restart: unless-stopped
-    logging:
-      driver: journald
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 1536m
-    # One core at most, and the other services go first.
-    cpus: 1
-    cpu_shares: 256
-    healthcheck:
-      test: [CMD, curl, -f, "http://127.0.0.1:8080/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      # Time for the first download.
-      start_period: 3m
-
   # Picks adonis's /wish from its options. No ports, like llm.
   kev:
     image: ghcr.io/ggml-org/llama.cpp:server-b13741@sha256:f4f011fbe563d864a1cac994d9f12962c58ce6b2cc62eaf75da758a85e2fb6b2
@@ -263,9 +217,9 @@ services:
       - ./victoriametrics/dashboards/adonis.json:/etc/victoriametrics/dashboards/adonis.json:ro
     labels:
       # The hashes of the two files above, so that a change to them is deployed.
-      scrape: "530af3954997"
+      scrape: "b8a667bd744c"
       dashboard: "d263ea9daee0"
-      adonis-dashboard: "b6bb9b1d5a25"
+      adonis-dashboard: "da2593f9e243"
     restart: unless-stopped
     logging:
       driver: journald

@@ -56,10 +56,7 @@ export const gatewayPing = new Gauge({
 });
 
 /** Runs a call to a model, and records how long it took and whether it worked. */
-export async function timed<T>(
-  model: "llm" | "babbler" | "kev",
-  call: () => Promise<T>,
-): Promise<T> {
+export async function timed<T>(model: "llm" | "kev", call: () => Promise<T>): Promise<T> {
   const stop = modelSeconds.startTimer({ model });
   try {
     const answer = await call();

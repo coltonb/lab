@@ -66,9 +66,8 @@ A wish is sorted into one of a fixed list by `kev`, a
 so that words can't change what it gives or how likely it is. Add wishes in
 [`wishes.ts`](src/rpg/wishes.ts).
 
-The `llm` service writes the descriptions and options, as they
-are needed, so a step takes some seconds. The `babbler` service names monsters and items: its
-model is too small to make sense, which suits them. The code rolls everything that counts: see
+The `llm` service writes all the names, descriptions and options, as they are
+needed, so a step takes some seconds. The code rolls everything that counts: see
 [`rules.ts`](src/rpg/rules.ts).
 
 ## Code
@@ -107,7 +106,7 @@ real ones write, which download a few GB the first time, start them from the rep
 root, then add `--real`:
 
 ```sh
-docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml up -d --wait llm babbler kev
+docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml up -d --wait llm kev
 pnpm --filter adonis run play --real
 docker compose -f deploy/hosts/lab/compose.yaml -f apps/adonis/playtest/models.yaml down
 ```

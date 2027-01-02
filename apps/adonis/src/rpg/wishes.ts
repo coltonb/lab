@@ -56,7 +56,7 @@ const gear = (means: string, thing: string, odds: number, slot?: Slot): Wish => 
   cannot: (me) =>
     me.pack.length >= packSize ? "Your pack is full. Sell or drop something first." : undefined,
   grant: async ({ rng, models }, me) => {
-    const item = await findLoot(models, rng, me.level, slot);
+    const item = await findLoot(models.complete, rng, me.level, slot);
     return {
       event: `${thing.charAt(0)}${thing.slice(1).toLowerCase()} appears before you.`,
       outcome: `${describe(item)} is in your pack.`,

@@ -175,7 +175,7 @@
       "panels": [
         {
           "title": "Scraped (1) or not (0)",
-          "expr": ["up{job=~\"adonis|llm|babbler|kev\"}"],
+          "expr": ["up{job=~\"adonis|llm|kev\"}"],
           "width": 12,
           "showLegend": true,
           "alias": ["{{job}}"]

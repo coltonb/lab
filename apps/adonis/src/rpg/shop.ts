@@ -47,7 +47,7 @@ export async function stockUp(
     while (offers.length < offerCount) {
       const slot = pick(rng, unused);
       unused.splice(unused.indexOf(slot), 1);
-      const item = await findLoot(models, rng, level, slot);
+      const item = await findLoot(models.complete, rng, level, slot);
       offers.push({ item, price: worth(item.rarity, level), sold: false });
     }
     // From now, so that the hour isn't shortened by the writing.

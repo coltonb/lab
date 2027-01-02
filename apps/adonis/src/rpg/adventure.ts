@@ -215,13 +215,13 @@ function die(db: Db, member: Member, run: Run, story: string, now: number): View
 const found = (item: Loot): string => `💰 ${describe(item)}\n> ${item.description}`;
 
 export async function findLoot(
-  models: Models,
+  complete: Models["complete"],
   rng: Rng,
   challenge: number,
   slot?: Slot,
 ): Promise<Loot> {
   const gear = rollGear(rng, challenge, slot);
-  return { ...gear, ...(await itemText(models, gear.slot, gear.rarity)) };
+  return { ...gear, ...(await itemText(complete, gear.slot, gear.rarity)) };
 }
 
 /** Writes the next encounter and, if it needs no choice, plays it out. */
@@ -244,7 +244,7 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
   const met = (more: Record<string, unknown> = {}) =>
     log("encounter", { ...member, kind, cr: challenge, ms: now() - began, ...more });
   if (kind === "treasure") {
-    const loot = await findLoot(models, rng, challenge);
+    const loot = await findLoot(models.complete, rng, challenge);
     met({ rarity: loot.rarity });
     Object.assign(next, { story: found(loot), loot: [...run.loot, loot], depth: run.depth + 1 });
     return save(db, member, next, now());
@@ -269,7 +269,7 @@ async function encounter({ db, now, rng, models }: Game, member: Member, run: Ru
     return save(db, member, next, now());
   }
   const kindOfMonster = pick(rng, monsters);
-  const monster = await monsterText(models, kindOfMonster);
+  const monster = await monsterText(models.complete, kindOfMonster);
   const player = character(db, member, now());
   const enemy = rollEnemy(rng, challenge);
   const battle: Battle = {
@@ -531,7 +531,7 @@ async function attempt(
     setHealth(db, member, left, now());
     return save(db, member, { ...next, story }, now());
   }
-  const item = rng() < loot ? await findLoot(models, rng, challenge) : undefined;
+  const item = rng() < loot ? await findLoot(models.complete, rng, challenge) : undefined;
   const won = { xp: xp * challenge, gold: gold * challenge };
   chose({ ...won, rarity: item?.rarity });
   const story = [

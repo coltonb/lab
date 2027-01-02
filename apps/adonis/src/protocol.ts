@@ -72,6 +72,8 @@ export type Reply = {
    * announced with this. Written like the text.
    */
   opening?: string;
+  /** Told where it was shown, by a transport whose messages have links. */
+  onShown?: (link: string) => void;
   /** The one person to draw the attention of. Nobody else is. */
   notify?: string;
 };

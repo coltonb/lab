@@ -89,14 +89,12 @@ export function settle(
   ].join("\n");
 }
 
-const find = (db: Db, { guildId, userId }: Member): Duel | undefined =>
-  db
-    .select()
-    .from(duels)
-    .where(
-      and(eq(duels.guildId, guildId), or(eq(duels.challenger, userId), eq(duels.opponent, userId))),
-    )
-    .get();
+/** The rows of the duels that a member is in. */
+export const inDuel = ({ guildId, userId }: Member) =>
+  and(eq(duels.guildId, guildId), or(eq(duels.challenger, userId), eq(duels.opponent, userId)));
+
+const find = (db: Db, member: Member): Duel | undefined =>
+  db.select().from(duels).where(inDuel(member)).get();
 
 /**
  * Ends the member's duel if it was left too long, and says so. Whoever's turn it
@@ -128,6 +126,7 @@ export function startDuel({ db, now, rng }: Game, a: Member, b: Member): View {
     step: now(),
     effects: {},
     story: "",
+    link: null,
     updatedAt: now(),
   };
   db.insert(duels).values(duel).run();

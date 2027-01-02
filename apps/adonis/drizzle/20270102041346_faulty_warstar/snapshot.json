@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "fc1d2222-481f-4fb7-811b-8c8164035153",
+  "id": "a302c06e-a54e-4fd5-87a5-589dbd914b94",
   "prevIds": [
     "a9e0a26d-beec-4b6d-a059-dfe270ca72b4"
   ],
@@ -147,6 +147,16 @@
       "name": "story",
       "type": "text",
       "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "duels",
+      "name": "link",
+      "type": "text",
+      "notNull": false,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -615,6 +625,16 @@
     {
       "table": "runs",
       "name": "battle",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "runs",
+      "name": "link",
       "type": "text",
       "notNull": false,
       "autoincrement": false,

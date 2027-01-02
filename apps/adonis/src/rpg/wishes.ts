@@ -157,7 +157,7 @@ export const wishDamage = (maxHealth: number): number => Math.ceil(maxHealth / 2
 /** Why the member can't wish now, if they can't. */
 export function cannotWish(db: Db, member: Member, now: number): string | undefined {
   const doing = busyWith(db, member, now);
-  if (doing) return busy(doing);
+  if (doing) return busy(db, member, doing);
   const next = character(db, member).wishedAt + wishEvery;
   if (now < next) return `You can wish again ${when(next)}.`;
   return undefined;
@@ -183,7 +183,7 @@ export async function makeWish(game: Game, member: Member, words: string): Promi
   if (refused) return refused;
   // Nothing else can be done with them until it is over.
   const said = await hold(member, "wishing", () => grant(game, member, words));
-  return said ?? busy("wishing");
+  return said ?? busy(db, member, "wishing");
 }
 
 async function grant(game: Game, member: Member, words: string): Promise<string> {

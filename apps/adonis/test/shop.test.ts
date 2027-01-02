@@ -101,7 +101,8 @@ test("there is no trading on an adventure", async () => {
   const player = "ann";
   await perform(game(), actor, { name: "buy", player, stock: stockedAt, offer: 0 }, screen);
   await perform(game(), actor, { name: "sold", player, value: "1" }, screen);
-  expect(said).toStrictEqual([busy("adventuring"), busy("adventuring")]);
+  const refused = busy(db, ann, "adventuring");
+  expect(said).toStrictEqual([refused, refused]);
   expect(character(db, ann)).toMatchObject({ gold: 1000, pack: { length: 1 } });
 });
 

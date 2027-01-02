@@ -157,6 +157,14 @@ test("equipment and points stay put during an adventure", async () => {
   expect(bag?.components?.map((row: any) => row.components[0].disabled)).toStrictEqual([true]);
 });
 
+test("whoever is busy is sent to what they are doing", async () => {
+  dice = () => 0.9;
+  const url = "https://discord.com/channels/g/c/1";
+  await send("liv", { commandName: "adventure", editReply: async () => ({ url }) });
+  const [refused] = await send("liv", { commandName: "shop" });
+  expect(refused?.content).toContain(`Finish this first: ${url}`);
+});
+
 test("an adventure's buttons are its player's", async () => {
   dice = () => 0.9;
   const shown = (await send("dee", { commandName: "adventure" })).at(-1);

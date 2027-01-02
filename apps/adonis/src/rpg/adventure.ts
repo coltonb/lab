@@ -569,7 +569,7 @@ export async function start(game: Game, member: Member) {
   const { db, now } = game;
   // Checked here too, as something may have begun since the command arrived.
   const doing = busyWith(db, member, now());
-  if (doing && doing !== "adventuring") return refusal(busy(doing));
+  if (doing && doing !== "adventuring") return refusal(busy(db, member, doing));
   const shown = await hold(member, "adventuring", async () => {
     const existing = currentRun(db, member);
     if (existing) return view(db, member, existing);
@@ -588,6 +588,7 @@ export async function start(game: Game, member: Member) {
       story: "",
       encounter: null,
       battle: null,
+      link: null,
       updatedAt: now(),
     };
     const first = await encounter(game, member, run);

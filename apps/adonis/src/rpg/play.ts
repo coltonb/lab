@@ -12,7 +12,7 @@ import {
   type Screen,
   when,
 } from "../protocol.ts";
-import { busy, busyWith } from "./activity.ts";
+import { busy, busyWith, keepLink } from "./activity.ts";
 import {
   act,
   actions,
@@ -112,7 +112,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
   const me = () => memberOf(actor.guildId, actor.userId);
   const doing = needsIdle.has(command.name) ? busyWith(db, me(), now()) : undefined;
   if (doing) {
-    await screen.show(refusal(busy(doing)));
+    await screen.show(refusal(busy(db, me(), doing)));
     return;
   }
   switch (command.name) {
@@ -201,7 +201,9 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       if (!move) break;
       const member = me();
       const played = duelTurn(game, member, command.step, move, command.value);
-      await screen.show("view" in played ? duelReply(played.view) : refusal(played.refused));
+      await screen.show(
+        "view" in played ? duelReply(db, member, played.view) : refusal(played.refused),
+      );
       break;
     }
     case "step":
@@ -286,7 +288,7 @@ async function openShop(game: Game, member: Member, screen: Screen) {
   }
   // Something else may have begun while it waited.
   const doing = stock ? undefined : busyWith(db, member, now());
-  const failure = doing ? refusal(busy(doing)) : plain(broken);
+  const failure = doing ? refusal(busy(db, member, doing)) : plain(broken);
   await screen.show(stock ? shop(db, member, stock, now()) : failure);
 }
 
@@ -389,6 +391,11 @@ async function challenge(
   bot: boolean,
   screen: Screen,
 ) {
+  const doing = busyWith(db, member, now());
+  if (doing) {
+    await screen.show(refusal(busy(db, member, doing)));
+    return;
+  }
   const why = bot ? "Bots don't bleed." : cannotDuel(db, member, opponent, now());
   if (why) {
     await screen.show(refusal(why));
@@ -438,16 +445,18 @@ async function answerChallenge(
   const a = memberOf(actor.guildId, challenger);
   const b = memberOf(actor.guildId, opponent);
   // Nothing is awaited between the check and the duel, so it happens once.
-  const why = cannotDuel(db, a, b, now());
+  const doing = busyWith(db, b, now());
+  const why = doing ? busy(db, b, doing) : cannotDuel(db, a, b, now());
   if (why) {
     await screen.show(refusal(why));
     return;
   }
-  await screen.show(duelReply(startDuel(game, a, b)));
+  await screen.show(duelReply(db, b, startDuel(game, a, b)));
 }
 
 /** A duel's message, which is both players'. Only whose turn it is can use it. */
-function duelReply({ text, step, buttons, bag, castable = [] }: View): Reply {
+function duelReply(db: Db, member: Member, view: View): Reply {
+  const { text, step, buttons, bag, castable = [] } = view;
   if (step === undefined) return plain(text);
   const command = (action: string) => ({ name: "move" as const, step, action });
   const parts = buttons.map(({ action, label }): Control => ({
@@ -457,6 +466,7 @@ function duelReply({ text, step, buttons, bag, castable = [] }: View): Reply {
   }));
   return {
     text,
+    onShown: (link) => keepLink(db, member, link),
     controls: [
       ...fightRows(command("item"), parts, bag ?? []),
       spellRow(command("cast"), castable),
@@ -549,6 +559,7 @@ function message({ db, now }: Game, member: Member, view: View): Reply {
   }
   return {
     text: `${mention(userId)}\n${text}`,
+    onShown: (link) => keepLink(db, member, link),
     // A fight's moves sit side by side. An obstacle's options each need the
     // whole width to be read.
     controls: bag
@@ -633,7 +644,7 @@ function sheet(db: Db, member: Member, now: number): Reply {
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
   ];
   if (me.points > 0) lines.push(`**Points to spend** ${me.points}`);
-  if (out && (me.points > 0 || spent)) lines.push(`Points stay put while you're ${out}.`);
+  if (out && (me.points > 0 || spent)) lines.push(busy(db, member, out));
 
   const controls: Control[][] = [];
   if (!out && me.points > 0) {
@@ -700,8 +711,7 @@ function inventory(db: Db, member: Member, now: number): Reply {
       "",
       "**Pack**",
       ...(carried.length ? carried : ["Empty."]),
-      ...(out ? ["", `You can't use or change anything while you're ${out}.`] : []),
-      ...(out && me.bag.length ? ["In a fight, use items from its Item menu."] : []),
+      ...(out ? ["", busy(db, member, out)] : []),
     ].join("\n"),
     controls: [
       ...(wearable.length && !out ? [menu("equip")] : []),
@@ -770,7 +780,7 @@ function spellbook(db: Db, member: Member, now: number): Reply {
       "",
       "Cast spells from the Cast menu in a fight. Sell scrolls with /sell.",
       ...(full ? ["Your spellbook is full. Forget a spell to learn another."] : []),
-      ...(out ? [`You can't learn or forget while you're ${out}.`] : []),
+      ...(out ? [busy(db, member, out)] : []),
     ].join("\n"),
     controls,
   };

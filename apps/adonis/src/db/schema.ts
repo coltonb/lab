@@ -127,6 +127,8 @@ export const runs = sqliteTable(
     encounter: text({ mode: "json" }).$type<Encounter>(),
     // The monster being fought, or null.
     battle: text({ mode: "json" }).$type<Battle>(),
+    // Where it was last shown, to send its player back to.
+    link: text(),
     updatedAt: integer().notNull(),
   },
   (table) => [
@@ -180,6 +182,8 @@ export const duels = sqliteTable(
     effects: text({ mode: "json" }).$type<Record<string, Effect[]>>().notNull(),
     // What happened last, to show again.
     story: text().notNull(),
+    // Where it was last shown, to send its players back to.
+    link: text(),
     updatedAt: integer().notNull(),
   },
   (table) => [

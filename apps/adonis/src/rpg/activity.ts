@@ -1,9 +1,9 @@
 // A character does one thing at a time. Anything that would change them, or start
 // something else, asks this first.
 import type { Db } from "../db/open.ts";
-import { runs } from "../db/schema.ts";
+import { duels, runs } from "../db/schema.ts";
 import { type Member, ofMember } from "./character.ts";
-import { currentDuel } from "./duel.ts";
+import { currentDuel, inDuel } from "./duel.ts";
 
 export type Activity = "adventuring" | "duelling" | "wishing" | "shopping";
 
@@ -35,8 +35,17 @@ export function busyWith(db: Db, member: Member, now: number): Activity | undefi
   return currentDuel(db, member, now) ? "duelling" : undefined;
 }
 
-export const busy = (activity: Activity): string => {
-  // It waits for them for good, and its message may be far up by now.
-  const back = activity === "adventuring" ? " /adventure takes you back to it." : "";
-  return `You're busy ${activity}. Finish that first.${back}`;
-};
+/** Notes where what they are doing was shown. */
+export function keepLink(db: Db, member: Member, link: string): void {
+  db.update(runs).set({ link }).where(ofMember(runs, member)).run();
+  db.update(duels).set({ link }).where(inDuel(member)).run();
+}
+
+/** Why they can't do something else, and where to finish what they are doing. */
+export function busy(db: Db, member: Member, activity: Activity): string {
+  const link =
+    db.select().from(runs).where(ofMember(runs, member)).get()?.link ??
+    db.select().from(duels).where(inDuel(member)).get()?.link;
+  const refusal = `You're busy ${activity}, so you can't do that yet.`;
+  return link ? `${refusal} Finish this first: ${link}` : refusal;
+}

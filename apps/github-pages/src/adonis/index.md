@@ -37,9 +37,7 @@ Every score helps with obstacles that use it. Some do more:
 
 ## One thing at a time
 
-You're **busy** while you're on an adventure or in a duel, and while you wait for a wish or new shop stock.
-
-You can still look at `/stats`, `/inventory`, `/spells` and `/leaderboard`, but you can't change your character: no resting, trading, drinking from `/inventory`, spending points or swapping gear or spells. Nor can you start anything else that keeps you busy.
+You're **busy** while you're on an adventure or in a duel, and while you wait for a wish or new shop stock. Until that's over, Adonis turns down whatever would get in its way, and links you to what needs finishing.
 
 ## Adventures
 
@@ -54,7 +52,7 @@ The **challenge** of an encounter is your level plus your depth, which is how ma
 
 You can't set off with no health or a full pack.
 
-An adventure waits for you as long as you like. `/adventure` takes you back to it.
+An adventure waits for you as long as you like.
 
 ## Obstacles
 

@@ -1,6 +1,6 @@
-//! The shared sandbox. One thread moves the world on, and one for each player
-//! takes their requests, sends them the world, and then what was poured in it
-//! and where the others are looking.
+//! The shared sandbox. One thread moves the world on while anyone is there, and
+//! one for each player takes their requests, sends them the world, and then what
+//! was poured in it and where the others are looking.
 
 // A panic takes the shared world away from everyone, so handle the error.
 #![warn(clippy::unwrap_used, clippy::indexing_slicing)]
@@ -15,10 +15,11 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Result, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{process, thread};
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -398,21 +399,31 @@ fn keep(world: Shared, file: PathBuf, metrics: Metrics) {
     thread::spawn(move || {
         // Kept from one save to the next, so as not to allocate it each time.
         let mut frozen = Frozen::default();
+        // The tick and the pours as last saved.
+        let mut kept = None;
         loop {
             thread::sleep(SAVE_EVERY);
+            let now = {
+                let game = lock(&world);
+                (game.world.tick(), game.all_pours())
+            };
+            if kept == Some(now) {
+                continue;
+            }
             let started = Instant::now();
             let saved = write(&world, &mut frozen, &file);
             metrics.saved(started.elapsed(), saved.is_ok());
-            if let Err(error) = saved {
-                eprintln!("could not save to {}: {error}", file.display());
+            match saved {
+                Ok(()) => kept = Some(now),
+                Err(error) => eprintln!("could not save to {}: {error}", file.display()),
             }
         }
     });
 }
 
 fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared, metrics: &Metrics) {
-    simulate(Arc::clone(world), metrics.clone());
     let players = Arc::new(AtomicUsize::new(0));
+    let simulation = simulate(Arc::clone(world), Arc::clone(&players), metrics.clone());
     let roster = Roster::default();
     for stream in listener.incoming().flatten() {
         // The healthcheck connects from this machine, and says nothing.
@@ -426,7 +437,7 @@ fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared, metrics: 
         };
         let (world, origin) = (Arc::clone(world), origin.map(String::from));
         let (players, roster) = (Arc::clone(&players), Arc::clone(&roster));
-        let metrics = metrics.clone();
+        let (metrics, simulation) = (metrics.clone(), simulation.clone());
         thread::spawn(move || {
             let _seat = seat;
             let socket = match accept(stream, origin.as_deref()) {
@@ -439,6 +450,7 @@ fn serve(listener: &TcpListener, origin: Option<&str>, world: &Shared, metrics: 
                     return;
                 }
             };
+            simulation.unpark();
             eprintln!("a player joined, making {}", players.load(Ordering::SeqCst));
             let _playing = metrics.playing();
             // A player leaving, or sending nonsense, only ends their thread.
@@ -550,11 +562,18 @@ impl Late {
     }
 }
 
-fn simulate(world: Shared, metrics: Metrics) {
+/// Move the world on while any seat is taken. With no one there it stands still,
+/// to spare the CPU, until the thread returned is unparked.
+fn simulate(world: Shared, players: Arc<AtomicUsize>, metrics: Metrics) -> Thread {
     let simulation = thread::spawn(move || {
         let mut next = Instant::now();
         let mut late = Late::new();
         loop {
+            while players.load(Ordering::SeqCst) == 0 {
+                thread::park();
+                // The time asleep isn't to be caught up on.
+                next = Instant::now();
+            }
             let took = lock(&world).step();
             metrics.ticked(took);
             next += TICK;
@@ -573,12 +592,14 @@ fn simulate(world: Shared, metrics: Metrics) {
             }
         }
     });
+    let handle = simulation.thread().clone();
     // It only ends by panicking. A frozen world would still look healthy, so
     // exit, and let the container be restarted.
     thread::spawn(move || {
         let _ = simulation.join();
         process::exit(1);
     });
+    handle
 }
 
 /// The connection as a WebSocket, or why not.
@@ -841,6 +862,38 @@ mod tests {
             if seen {
                 break;
             }
+        }
+    }
+
+    #[test]
+    fn the_world_waits_for_players() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let world = Arc::new(Mutex::new(Game::new(generate(0))));
+        let served = Arc::clone(&world);
+        thread::spawn(move || serve(&listener, None, &served, &Metrics::new()));
+        let tick = || lock(&world).world.tick();
+        // Long enough for several ticks, were any made.
+        let stands_still = || {
+            let from = tick();
+            thread::sleep(TICK * 6);
+            tick() == from
+        };
+        let until = |done: &dyn Fn() -> bool| {
+            let started = Instant::now();
+            while !done() {
+                assert!(started.elapsed() < Duration::from_secs(5));
+                thread::sleep(TICK);
+            }
+        };
+        assert!(stands_still());
+        // The second time, to see that it wakes again.
+        for _ in 0..2 {
+            let socket = join(&address, "a").unwrap();
+            let joined_at = tick();
+            until(&|| tick() > joined_at + 1);
+            drop(socket);
+            until(&stands_still);
         }
     }
 

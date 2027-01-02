@@ -80,7 +80,8 @@ it is TypeScript:
 
 **Play online** connects to `wss://lab.coltonb.net/sand`, which
 [nginx on `lab`](../../deploy/hosts/lab/nginx/default.conf) passes to the server.
-[`server/`](server/src/main.rs) simulates one world.
+[`server/`](server/src/main.rs) simulates one world, which stands still while no one
+is connected, to spare the CPU.
 The page gets all of it when it joins, then runs the same simulation a little
 behind the server, so it moves as smoothly as the solo world
 ([`src/remote.rs`](src/remote.rs)). Over WebSockets, as in

@@ -10,6 +10,12 @@ bin=$HOME/.local/bin
 # attestations. CI checks them, and the committed checksums are still required.
 export AQUA_DISABLE_GITHUB_ARTIFACT_ATTESTATION=true
 
+# moon needs the history to tell what a change affects, and tests everything
+# without it. Old files are fetched as it goes.
+if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+  git fetch --quiet --unshallow --filter=blob:none
+fi
+
 bash deploy/agent/install-aqua.sh "$bin"
 export PATH="$bin:$PATH"
 bash deploy/agent/retry.sh aqua install

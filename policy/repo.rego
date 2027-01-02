@@ -12,6 +12,18 @@ deny contains msg if {
 	msg := sprintf("%s has a page, so it needs a browser test in %s", [app, test])
 }
 
+# So that whoever opens a folder learns what it is for. Hidden ones are left out:
+# GitHub would show .github/README.md in place of the repo's own.
+deny contains msg if {
+	some file in data.files
+	parts := split(file, "/")
+	count(parts) > 1
+	folder := parts[0]
+	not startswith(folder, ".")
+	not concat("/", [folder, "README.md"]) in data.files
+	msg := sprintf("%s/ needs a README.md that says what it is for", [folder])
+}
+
 # The paths that a push to main must touch to run a workflow. The YAML parser
 # reads the key `on` as true.
 filters[document.path] := document.contents["true"].push.paths if {

@@ -2,7 +2,8 @@
 import init, { clean_name, Sandbox } from "./sand.js";
 
 import { disk, hammer, speckle } from "./cells.ts";
-import { element, openDialog, setUpDialogs, toast } from "./dom.ts";
+import { element } from "page";
+import { openDialog, setUpDialogs, toast } from "./overlays.ts";
 import { drawIcon } from "./icons.ts";
 import { Fingers, type Pinch } from "./input.ts";
 import { Inspector } from "./inspect.ts";

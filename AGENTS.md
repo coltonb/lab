@@ -49,7 +49,7 @@ Rules of our own are conftest policies in `policy/`, each with a test.
 TypeScript tests use Vitest. A browser is slow, so test in one only what needs
 it, such as layout, touch, drawing and a real server.
 
-Every UI has a browser test, `test/ui.ts`, on `tools/ui-test`, run by its
+Every UI has a browser test, `test/ui.ts`, on `packages/ui-test`, run by its
 module's `ui` task. `just check` doesn't run it; CI does. After
 changing a UI or what it talks to, run `moon run <module>:ui`, look at the screenshots, show the owner, and say what
 wasn't tried.

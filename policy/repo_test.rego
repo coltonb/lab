@@ -6,12 +6,14 @@ files := [
 	".dockerignore",
 	".github/workflows/a.yml",
 	".github/workflows/publish.yml",
+	"apps/README.md",
 	"apps/a/Dockerfile",
 	"apps/a/index.html",
 	"apps/a/package.json",
 	"apps/a/test/ui.ts",
 	"apps/a/src/main.ts",
 	"lock",
+	"packages/README.md",
 	"packages/p/package.json",
 ]
 
@@ -60,7 +62,12 @@ test_stale_path if {
 }
 
 test_page_without_browser_test if {
-	count(repo.deny) == 1 with input as [] with data.files as ["apps/b/web/index.html"]
+	count(repo.deny) == 1 with input as [] with data.files as ["apps/README.md", "apps/b/web/index.html"]
+}
+
+test_folder_without_readme if {
+	count(repo.deny) == 1 with input as [] with data.files as ["a/b/c", "a/d", "lock"]
+	count(repo.deny) == 0 with input as [] with data.files as ["a/README.md", "a/b/c", ".hidden/d"]
 }
 
 test_triggers_that_run_as_main if {

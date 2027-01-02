@@ -1,4 +1,4 @@
-import { element } from "dom";
+import { element } from "page";
 
 import { encryptSecret } from "./encrypt.ts";
 

@@ -2,7 +2,7 @@
 // it.
 import type { Reading, Sandbox } from "./sand.js";
 
-import { element } from "./dom.ts";
+import { element } from "page";
 import { compact, warmth } from "./readout.ts";
 import { screenAt, type View } from "./view.ts";
 

@@ -1,7 +1,8 @@
 // This page's own world: made, or taken up from where it was left, and kept.
 import type { Sandbox } from "./sand.js";
 
-import { element, toast } from "./dom.ts";
+import { element } from "page";
+import { toast } from "./overlays.ts";
 import { forgetWorld, loadWorld, saveWorld } from "./store.ts";
 
 // How often it is saved while open, and how long to spend settling a new one

@@ -1,14 +1,16 @@
-// Everything Adonis writes for the game. The model is very small: it takes
-// after the prompt's tone and one or two examples, and follows little else, so
-// each kind of text has its own.
+// Everything Adonis writes for the game. The model is small: it takes after the
+// examples, and does better with one job at a time, so each kind of text has its
+// own.
 import type { Message } from "../llm.ts";
 import { failed, log } from "../log.ts";
 import type { Models } from "../models.ts";
 import type { Rarity, Slot } from "./rules.ts";
 
 const voice =
-  "YOU ARE ADONIS, A FURIOUS, HOT-HEADED DISCORD BOT. EVERY QUESTION ENRAGES YOU. " +
-  "ALWAYS SHOUT IN ALL CAPS. ";
+  "You are Adonis, a hot-headed game master in a Discord RPG who mocks the player. " +
+  "You are loud, petty and funny, and your insults are playground silly. " +
+  // It otherwise says these nearly every time.
+  "Never use the words worthless, filthy or pathetic. ";
 
 type Style = {
   prompt: string;
@@ -20,30 +22,77 @@ type Style = {
   temperature?: number;
 };
 
-const name: Style = {
-  prompt: `${voice}REPLY WITH ONLY A SHORT INSULTING NAME.`,
+// A monster's title only: asked for a whole name, it repeats the same few.
+const title: Style = {
+  prompt:
+    "You give monsters in a comedy fantasy game their titles. " +
+    "Reply with only the title: THE, then one to three funny words that fit the monster.",
   examples: [
-    ["NAME A RUSTY SWORD.", "THE IDIOT'S TOOTHPICK"],
-    ["NAME AN ANGRY GOAT.", "SIR HEADBUTT THE STUPID"],
+    ["NAME AN ANGRY GOAT.", "THE UNREASONABLE"],
+    ["NAME A SKELETON KNIGHT.", "THE UNDERFED"],
+    ["NAME A GIANT FROG.", "THE MOIST"],
+    ["NAME A FIRE IMP.", "THE MINOR ARSONIST"],
+    ["NAME A HAUNTED ARMCHAIR.", "THE OVERSTUFFED"],
+  ],
+  tokens: 12,
+  length: 36,
+  temperature: 1,
+};
+
+const itemName: Style = {
+  prompt:
+    "You name loot for a comedy fantasy game. Reply with only one name for the item: " +
+    "THE, then what it is, then a silly boast or flaw. " +
+    "Legendary and epic names sound grand; common ones sound cheap.",
+  examples: [
+    ["NAME A COMMON WEAPON.", "THE SLIGHTLY BENT STABBER"],
+    ["NAME A UNCOMMON SHIELD.", "THE POT LID OF MODEST HOPES"],
+    ["NAME A RARE CAPE.", "THE CLOAK OF DRAMATIC EXITS"],
+    ["NAME A EPIC HELMET.", "THE CROWN OF THE UNBONKABLE"],
+    ["NAME A LEGENDARY PAIR OF GLOVES.", "THE DIVINE MITTENS OF RUIN"],
   ],
   tokens: 16,
   length: 50,
+  temperature: 0.9,
 };
 
 const description: Style = {
-  prompt: `${voice}INSULT THE PLAYER WHILE DESCRIBING IT. ONE SHORT SENTENCE.`,
+  prompt:
+    `${voice}Describe the thing in one short sentence with one vivid, silly detail about it, ` +
+    "and end with a jab at the player. " +
+    "Call the player something new each time, such as a food or a small animal.",
   examples: [
-    ["DESCRIBE A RUSTY SWORD.", "IT'S A RUSTY SWORD, YOU WALNUT, AND IT'S STILL SHARPER THAN YOU!"],
+    [
+      "DESCRIBE A RUSTY SWORD.",
+      "IT'S SO RUSTY IT SQUEAKS, AND IT'S STILL SHARPER THAN YOU, WALNUT!",
+    ],
+    [
+      "DESCRIBE AN ANGRY GOAT.",
+      "THAT GOAT HAS EATEN THREE HATS TODAY AND YOURS LOOKS DELICIOUS, TURNIP!",
+    ],
+    [
+      "DESCRIBE A LOCKED GATE IN MY WAY.",
+      "A GATE WITH SEVEN PADLOCKS, AND YOU CAN'T EVEN OPEN A JAR, NOODLE!",
+    ],
   ],
   tokens: 60,
   length: 180,
+  temperature: 1,
 };
 
 const action: Style = {
-  prompt: `${voice}REPLY WITH ONLY THE ACTION, IN A FEW WORDS.`,
+  prompt:
+    `${voice}Reply with only one way past the obstacle, as an order of at most six words. ` +
+    "Use the obstacle and what might be lying near it. " +
+    "CAREFULLY means slow, sneaky or clever, never jumping or fighting. " +
+    "BOLDLY means brave and direct. RECKLESSLY means a ridiculous, terrible idea.",
   examples: [
-    ["HOW DO I CAREFULLY GET PAST A LOCKED DOOR?", "PICK THE LOCK, BUTTERFINGERS"],
-    ["HOW DO I RECKLESSLY GET PAST A SLEEPING BEAR?", "KICK IT IN THE FACE, GENIUS"],
+    ["HOW DO I CAREFULLY GET PAST A POOL OF ACID?", "LAY PLANKS AND TIPTOE ACROSS"],
+    ["HOW DO I BOLDLY GET PAST A POOL OF ACID?", "SWING OVER ON A VINE"],
+    ["HOW DO I RECKLESSLY GET PAST A POOL OF ACID?", "BACKSTROKE, WHAT COULD GO WRONG"],
+    ["HOW DO I CAREFULLY GET PAST A SLEEPING BEAR?", "SNEAK BY IN YOUR SOCKS"],
+    ["HOW DO I BOLDLY GET PAST A SWARM OF BEES?", "MARCH THROUGH UNDER YOUR CLOAK"],
+    ["HOW DO I RECKLESSLY GET PAST A LOCKED DOOR?", "HEADBUTT IT UNTIL SOMETHING BREAKS"],
   ],
   tokens: 20,
   // Discord's limit for a button's label is 80, and the CR and stat take some.
@@ -51,12 +100,15 @@ const action: Style = {
 };
 
 const outburst: Style = {
-  prompt: `${voice}INSULT THE PLAYER. ONE SHORT SENTENCE.`,
+  prompt: `${voice}The player made a wish. Scoff at that particular wish in one short sentence.`,
   examples: [
     ["DESCRIBE A PLAYER WISHING FOR A PONY.", "A PONY?! YOU CAN BARELY FEED YOURSELF, TURNIP!"],
+    ["DESCRIBE A PLAYER WISHING FOR A HAT.", "A HAT WON'T HIDE THAT EMPTY HEAD, MUFFIN!"],
+    ["DESCRIBE A PLAYER WISHING FOR FRIENDS.", "FRIENDS?! EVEN YOUR SHADOW WALKS AHEAD OF YOU!"],
   ],
   tokens: 40,
   length: 180,
+  temperature: 1,
 };
 
 // A fairy tale, as it refuses much that sounds like harm or wishing.
@@ -153,19 +205,47 @@ export const obstacles = [
 
 export type Named = { name: string; description: string };
 
-async function named(complete: Complete, what: string): Promise<Named> {
-  const [title, about] = await Promise.all([
-    write(complete, name, `NAME A ${what}.`),
+async function named(complete: Complete, naming: Style, what: string): Promise<Named> {
+  const [called, about] = await Promise.all([
+    write(complete, naming, `NAME A ${what}.`),
     write(complete, description, `DESCRIBE A ${what}.`),
   ]);
-  return { name: title, description: about };
+  return { name: called, description: about };
 }
 
 export const itemText = (complete: Complete, slot: Slot, rarity: Rarity): Promise<Named> =>
-  named(complete, `${rarity.toUpperCase()} ${things[slot]}`);
+  named(complete, itemName, `${rarity.toUpperCase()} ${things[slot]}`);
 
-export const monsterText = (complete: Complete, monster: string): Promise<Named> =>
-  named(complete, monster);
+// A monster's first name, which the model is bad at varying.
+const firstNames = [
+  "AGNES",
+  "BARNABY",
+  "BERTHA",
+  "BORIS",
+  "CLIVE",
+  "DOREEN",
+  "EDNA",
+  "FERGUS",
+  "GARY",
+  "GRETA",
+  "HORACE",
+  "IGOR",
+  "MAUDE",
+  "MORTIMER",
+  "NIGEL",
+  "OLGA",
+  "PERCY",
+  "PRUDENCE",
+  "RUPERT",
+  "WILMA",
+];
+
+export async function monsterText(complete: Complete, monster: string): Promise<Named> {
+  const { name, description: about } = await named(complete, title, monster);
+  // Flavour only, so it takes nothing from the game's dice.
+  const first = firstNames[Math.floor(Math.random() * firstNames.length)];
+  return { name: `${first} ${name}`, description: about };
+}
 
 export type ObstacleText = { scene: string; careful: string; daring: string; reckless: string };
 

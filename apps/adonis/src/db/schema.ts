@@ -10,7 +10,7 @@ import {
 
 import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
 import type { Written } from "../rpg/ahead.ts";
-import type { Effect } from "../rpg/combat.ts";
+import type { Effect } from "../rpg/battle.ts";
 import type { Abilities, Consumable, LootKind, Rarity, Spell, Stat } from "../rpg/rules.ts";
 import type { Offer } from "../rpg/shop.ts";
 

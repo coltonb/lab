@@ -1,27 +1,30 @@
 import { beforeEach, expect, test } from "vitest";
 
 import { open, type Db } from "../src/db/open.ts";
-import { items, players, runs } from "../src/db/schema.ts";
+import { items, learned, runs } from "../src/db/schema.ts";
 import type { Game } from "../src/game.ts";
 import type { Models } from "../src/models.ts";
-import { mention } from "../src/protocol.ts";
+import { act, currentRun, drink, type Move, rest, start, turn } from "../src/rpg/adventure.ts";
 import {
-  act,
-  currentRun,
-  drink,
-  idleLimit,
-  type Move,
-  rest,
-  start,
-  turn,
-} from "../src/rpg/adventure.ts";
-import { addXp, character, equip, give, respec, setHealth, spend } from "../src/rpg/character.ts";
-import { cannotFight, fight } from "../src/rpg/fight.ts";
+  addGold,
+  addXp,
+  character,
+  equip,
+  give,
+  respec,
+  setHealth,
+  spend,
+} from "../src/rpg/character.ts";
+import { busyWith } from "../src/rpg/activity.ts";
+import { currentDuel } from "../src/rpg/duel.ts";
+import { duelTurn, startDuel } from "../src/rpg/duel.ts";
+import { cannotDuel } from "../src/rpg/play.ts";
+import { makeWish } from "../src/rpg/wishes.ts";
 import { stub } from "../playtest/stub.ts";
 import {
   type Consumable,
-  duel,
   fleeOdds,
+  turnLimit,
   levelFor,
   oddsFor,
   rarities,
@@ -70,7 +73,7 @@ test("health comes back by resting, at most every so often", () => {
 test("there is no resting on an adventure", async () => {
   setHealth(db, ann, 40);
   await atObstacle();
-  expect(rest(db, ann, time)).toContain("adventuring");
+  expect(busyWith(db, ann, time)).toBe("adventuring");
   expect(character(db, ann).health).toBe(40);
 });
 
@@ -132,21 +135,90 @@ test("worn equipment raises the odds of its stat's option", async () => {
   expect(oddsFor("careful", 100)).toBe(0.95);
 });
 
-test("a duel ends with one dead", () => {
-  const fighter = { health: 100, attack: 11, defence: 1 };
-  const { winner, left } = duel(Math.random, fighter, fighter);
-  expect(left[winner]).toBeGreaterThan(0);
-  expect(left[winner === 0 ? 1 : 0]).toBe(0);
+/** Takes turns at attacking until one of the two is dead. */
+function duelToDeath() {
+  const first = startDuel(game(rolls(0)), ann, bob);
+  let step = first.step ?? 0;
+  let last = first.text;
+  for (let turns = 0; currentDuel(db, ann, time); turns++) {
+    const who = turns % 2 ? bob : ann;
+    const played = duelTurn(game(rolls(0)), who, step++, "attack", undefined);
+    if ("view" in played) last = played.view.text;
+  }
+  return last;
+}
+
+test("losing a duel resets the character, and the winner earns XP once an hour", () => {
+  addGold(db, bob, 50);
+  give(db, bob, "potion");
+  expect(duelToDeath()).toContain("+25 XP");
+  expect(character(db, ann)).toMatchObject({ xp: 25 });
+  expect(character(db, bob)).toMatchObject({ xp: 0, gold: 0, health: 100, bag: [] });
+  rest(db, ann, time);
+  expect(duelToDeath()).toContain("No XP");
 });
 
-test("the winner of a fight earns XP, but not twice in an hour", () => {
-  expect(fight(db, ann, bob, time, rolls(0))).toContain("+25 XP");
-  expect(character(db, ann).xp).toBe(25);
-  expect(cannotFight(db, ann, bob, time)).toContain(mention("bob"));
-  rest(db, ann, time);
-  rest(db, bob, time);
-  expect(cannotFight(db, ann, bob, time)).toBeUndefined();
-  expect(fight(db, ann, bob, time, rolls(0))).toContain("No XP");
+test("a duel is taken in turns, and holds its players until it ends", () => {
+  const { step = 0, buttons } = startDuel(game(rolls(0)), ann, bob);
+  expect(buttons.map(({ action }) => action)).toStrictEqual(["attack"]);
+  expect(duelTurn(game(rolls(0)), bob, step, "attack", undefined)).toStrictEqual({
+    refused: "It isn't your turn.",
+  });
+  expect(busyWith(db, ann, time)).toBe("duelling");
+  expect(cannotDuel(db, ann, bob, time)).toContain("busy duelling");
+  expect(duelTurn(game(rolls(0)), ann, step, "attack", undefined)).toHaveProperty("view");
+  // The same press again is a turn old.
+  expect(duelTurn(game(rolls(0)), ann, step, "attack", undefined)).toHaveProperty("refused");
+});
+
+test("walking away from a duel on your turn is death", () => {
+  addGold(db, ann, 50);
+  addGold(db, bob, 50);
+  startDuel(game(rolls(0)), ann, bob);
+  time += turnLimit - 1;
+  expect(currentDuel(db, bob, time)).toBeDefined();
+  time += 1;
+  expect(currentDuel(db, bob, time)).toBeUndefined();
+  expect(character(db, ann).gold).toBe(0);
+  expect(character(db, bob)).toMatchObject({ gold: 50, xp: 25 });
+});
+
+test("there is no escaping a duel", () => {
+  character(db, ann);
+  const spell = { kind: "escape" as const, power: 100 };
+  const words = { name: "BYE", description: "Words." };
+  const { id } = db
+    .insert(learned)
+    .values({ ...ann, ...words, rarity: "common", spell })
+    .returning()
+    .get();
+  addXp(db, ann, xpFor(3));
+  spend(db, ann, "wisdom");
+  spend(db, ann, "wisdom");
+  const { step = 0, castable = [] } = startDuel(game(rolls(0)), ann, bob);
+  expect(castable.map(({ name }) => name)).toStrictEqual(["SPARK"]);
+  const forced = duelTurn(game(rolls(0)), ann, step, "cast", String(id));
+  expect(forced).toMatchObject({ view: { step } });
+  expect(character(db, ann).mana).toBe(character(db, ann).maxMana);
+});
+
+test("a wish being granted holds off everything else", async () => {
+  let grant: (picked: { choice: string; probability: number }) => void = () => {};
+  const slow = {
+    ...game(rolls(0)),
+    models: {
+      ...stub,
+      choose: () =>
+        new Promise<{ choice: string; probability: number }>((resolve) => (grant = resolve)),
+    },
+  };
+  const wishing = makeWish(slow, ann, "gold");
+  expect(busyWith(db, ann, time)).toBe("wishing");
+  expect(cannotDuel(db, ann, bob, time)).toContain("busy wishing");
+  expect((await start(game(rolls(0)), ann))?.text).toContain("busy wishing");
+  grant({ choice: "gold", probability: 1 });
+  await wishing;
+  expect(busyWith(db, ann, time)).toBeUndefined();
 });
 
 // An obstacle first: the roll picks the second of the two kinds.
@@ -214,7 +286,6 @@ test("auto battle fights to the end", async () => {
 test("a fight's damage counts before it ends", async () => {
   const facing = await atMonster();
   press(facing?.step, "attack");
-  time += idleLimit - 1;
   expect(character(db, ann).health).toBe(98);
 });
 
@@ -258,31 +329,20 @@ test("a potion at full health is kept, and so is the turn", async () => {
   expect(character(db, ann).bag).toStrictEqual([{ kind: "potion", count: 1 }]);
 });
 
-test("a potion is drunk outside a fight only, and not for nothing", async () => {
+test("a potion is not drunk for nothing", () => {
   character(db, ann);
   give(db, ann, "potion", 2);
-  drink(db, ann, "potion", time);
+  drink(db, ann, "potion");
   expect(character(db, ann).bag[0]?.count).toBe(2);
   setHealth(db, ann, 40);
-  drink(db, ann, "potion", time);
+  drink(db, ann, "potion");
   expect(character(db, ann)).toMatchObject({ health: 90, bag: [{ count: 1 }] });
-  await atMonster();
-  drink(db, ann, "potion", time);
-  expect(character(db, ann).bag[0]?.count).toBe(1);
 });
 
 test("an old turn button does nothing", async () => {
   const facing = await atMonster();
   press(facing?.step, "attack");
   expect(press(facing?.step, "attack")).toBeUndefined();
-});
-
-test("leaving a fight is a death, as of when the time ran out", async () => {
-  await atMonster();
-  time += idleLimit;
-  expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann).health).toBe(0);
-  expect(db.select().from(players).get()?.deaths).toBe(1);
 });
 
 test("dying loses the haul", async () => {
@@ -301,19 +361,11 @@ test("an old button does nothing", async () => {
   expect(await act(game(rolls(0)), ann, step, "careful")).toBeUndefined();
 });
 
-test("waiting does not get out of an obstacle", async () => {
-  await atObstacle();
-  time += idleLimit;
-  expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann).xp).toBe(0);
-});
-
-test("a run left between encounters is banked", async () => {
-  const facing = await atObstacle();
-  await act(game(rolls(0, 0.5)), ann, facing?.step ?? 0, "careful");
-  time += idleLimit;
-  expect(currentRun(db, ann, time)).toBeUndefined();
-  expect(character(db, ann).xp).toBe(10);
+test("an adventure waits for its player", async () => {
+  const facing = await atMonster();
+  time += 365 * 24 * 60 * 60_000;
+  expect(busyWith(db, ann, time)).toBe("adventuring");
+  expect(press(facing?.step, "attack")).toBeDefined();
 });
 
 test("a step the model can't write changes nothing", async () => {
@@ -322,6 +374,6 @@ test("a step the model can't write changes nothing", async () => {
     throw new Error("the model said 503");
   };
   await expect(act(game(rolls(0)), ann, facing?.step ?? 0, "reckless")).rejects.toThrow("503");
-  expect(currentRun(db, ann, time)?.step).toBe(facing?.step);
+  expect(currentRun(db, ann)?.step).toBe(facing?.step);
   expect(db.select().from(items).all()).toHaveLength(0);
 });

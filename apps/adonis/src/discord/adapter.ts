@@ -43,9 +43,9 @@ ask.addStringOption((option) =>
     .setRequired(true),
 );
 
-const fight = inServer("fight", "Fight someone to the death");
-fight.addUserOption((option) =>
-  option.setName("opponent").setDescription("Who to fight").setRequired(true),
+const duel = inServer("duel", "Challenge someone to a duel to the death");
+duel.addUserOption((option) =>
+  option.setName("opponent").setDescription("Who to duel").setRequired(true),
 );
 
 const wish = inServer("wish", "Ask for something, at your own risk");
@@ -66,7 +66,7 @@ export const commands = [
   inServer("adventure", "Go looking for trouble"),
   inServer("rest", "Restore health and mana, at most hourly"),
   inServer("spells", "Your spells, and learn scrolls"),
-  fight,
+  duel,
   wish,
   inServer("shop", "Gear for your level, restocked at most hourly"),
   inServer("sell", "Sell what is in your pack"),
@@ -91,7 +91,7 @@ function slash(interaction: ChatInputCommandInteraction): Command | undefined {
       return { name, question: options.getString("question", true) };
     case "wish":
       return { name, wish: options.getString("wish", true) };
-    case "fight": {
+    case "duel": {
       const user = options.getUser("opponent", true);
       return { name, opponent: user.id, bot: user.bot };
     }
@@ -163,19 +163,19 @@ async function openThread(
   { user }: Interaction,
   sent: Message,
   first: ReturnType<typeof message>,
-): Promise<boolean> {
+): Promise<{ url?: string } | undefined> {
   try {
     const thread = await sent.startThread({
       name: `${user.displayName}'s adventure`.slice(0, 100),
       autoArchiveDuration: ThreadAutoArchiveDuration.OneHour,
     });
-    await thread.send(first);
+    const posted = await thread.send(first);
     // Puts it in their sidebar, which the adventure can do without.
     await thread.members.add(user.id).catch((error) => failed("thread", error));
-    return true;
+    return { url: posted?.url };
   } catch (error) {
     failed("thread", error);
-    return false;
+    return undefined;
   }
 }
 
@@ -245,25 +245,31 @@ export async function handle(interaction: Interaction, game: Game): Promise<void
     show: async (reply) => {
       unfinished.delete(giveUp);
       if (abandoned) return;
-      const shown = message(reply);
-      if (following) await interaction.followUp(shown);
-      else if (waited) {
-        const { opening } = reply;
-        if (opening === undefined || channel?.isThread()) {
-          await interaction.editReply(shown);
-          return;
-        }
-        const header = { content: filled(opening), components: [], allowedMentions: { parse: [] } };
-        const sent = await interaction.editReply(header);
-        // Back to the one message, if there is to be no thread.
-        if (!(await openThread(interaction, sent, shown))) {
-          await interaction.editReply(shown);
-        }
-      } else if (reply.private) {
-        await interaction.reply({ ...shown, flags: MessageFlags.Ephemeral });
-      } else if (pressed) await interaction.update(shown);
-      else await interaction.reply(shown);
+      const url = await send(reply);
+      if (url) reply.onShown?.(url);
     },
+  };
+  /** Shows a reply, and says where, if others can go there. */
+  const send = async (reply: Reply): Promise<string | undefined> => {
+    const shown = message(reply);
+    if (following) return (await interaction.followUp(shown))?.url;
+    if (waited) {
+      const { opening } = reply;
+      if (opening === undefined || channel?.isThread()) {
+        return (await interaction.editReply(shown))?.url;
+      }
+      const header = { content: filled(opening), components: [], allowedMentions: { parse: [] } };
+      const sent = await interaction.editReply(header);
+      const posted = await openThread(interaction, sent, shown);
+      // Back to the one message, if there is to be no thread.
+      return posted ? posted.url : (await interaction.editReply(shown))?.url;
+    }
+    if (reply.private) await interaction.reply({ ...shown, flags: MessageFlags.Ephemeral });
+    else if (pressed) {
+      await interaction.update(shown);
+      return interaction.message?.url;
+    } else await interaction.reply(shown);
+    return undefined;
   };
   try {
     await perform(game, { guildId, userId: user.id }, asked, screen);

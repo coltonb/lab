@@ -14,7 +14,7 @@ A fantasy RPG played in a Discord server. Fight monsters, get past obstacles, co
 | `/shop`        | Buy gear.                                                                            |
 | `/sell`        | Sell what is in your pack.                                                           |
 | `/wish`        | Ask for something, at your own risk.                                                 |
-| `/fight`       | Challenge another player to a fight to the death.                                    |
+| `/duel`        | Challenge another player to a fight to the death.                                    |
 | `/leaderboard` | The server's ten best.                                                               |
 | `/help`        | A link to this wiki.                                                                 |
 | `/ask`         | Not part of the game: ask Adonis's very small brain anything. Expect it to be wrong. |
@@ -24,7 +24,7 @@ A fantasy RPG played in a Discord server. Fight monsters, get past obstacles, co
 
 You start at level 1 with 100 health and 10 in each ability score. Reaching level _n_ takes 50 × _n_ × (_n_ − 1) XP in all: 100 for level 2, 300 for level 3, 600 for level 4.
 
-Each level gives one point to spend on an ability score, from `/stats`. You can take your points back for free, but not change them during an adventure.
+Each level gives one point to spend on an ability score, from `/stats`. You can take your points back for free, but not change them while [busy](#one-thing-at-a-time).
 
 Every score helps with obstacles that use it. Some do more:
 
@@ -34,6 +34,10 @@ Every score helps with obstacles that use it. Some do more:
 - **Charisma** gets you more gold for what you sell.
 - **Intelligence** strengthens your spells.
 - **Wisdom** gives 3 max mana for each point above 10, and lets you read and learn scrolls.
+
+## One thing at a time
+
+You're **busy** while you're on an adventure or in a duel, and while you wait for a wish or new shop stock. Until that's over, Adonis turns down whatever would get in its way, and links you to what needs finishing.
 
 ## Adventures
 
@@ -48,11 +52,7 @@ The **challenge** of an encounter is your level plus your depth, which is how ma
 
 You can't set off with no health or a full pack.
 
-Don't wander off. After 10 minutes without a move:
-
-- between encounters, you go home with your haul;
-- at an obstacle, the haul is lost;
-- in a fight, you die.
+An adventure waits for you as long as you like.
 
 ## Obstacles
 
@@ -84,7 +84,7 @@ A strike hits with a chance of attack ÷ (attack + the other's defence + 1), for
 
 ## Spells and scrolls
 
-You have 40 mana, and 3 more for each point of Wisdom above 10. Only resting restores it. Spells are cast in monster fights, and not in `/fight`. Everyone knows **Spark**, a small bolt.
+You have 40 mana, and 3 more for each point of Wisdom above 10. Only resting restores it. Spells are cast in fights. Everyone knows **Spark**, a small bolt.
 
 Other spells come on **scrolls**, found as loot or bought in the shop. Each one's numbers are rolled within its rarity's range. Your Wisdom decides what you can do with one:
 
@@ -105,15 +105,15 @@ Each point of Intelligence above 10 makes a spell 5% stronger. Percentages stop 
 | Bolt    | 8    | Damage that never misses.                                                    |
 | Drain   | 12   | Damage, healing you half of it.                                              |
 | Mend    | 12   | Heals you.                                                                   |
-| Ward    | 15   | Monster hits do less. At least 1 gets through.                               |
+| Ward    | 15   | Hits on you do less. At least 1 gets through.                                |
 | Leech   | 15   | Your hits heal you.                                                          |
 | Enchant | 15   | Your hits do more.                                                           |
-| Thorns  | 12   | A monster that hits you is hurt too.                                         |
-| Blur    | 15   | Monster hits may miss.                                                       |
-| Hex     | 15   | Monster hits are weaker by a percentage.                                     |
+| Thorns  | 12   | Whoever hits you is hurt too.                                                |
+| Blur    | 15   | Hits on you may miss.                                                        |
+| Hex     | 15   | Hits on you are weaker by a percentage.                                      |
 | Surge   | 10   | Anything from nothing to a huge blast. One time in six it hurts you instead. |
-| Execute | 12   | Heavy damage to a monster at 40% health or less, else a third of it.         |
-| Escape  | 5–35 | Gets you away, keeping your haul.                                            |
+| Execute | 12   | Heavy damage to a foe at 40% health or less, else a third of it.             |
+| Escape  | 5–35 | Gets you away from a monster, keeping your haul.                             |
 
 Ward, leech, enchant, thorns, blur and hex last for three turns after the one you cast them on. Casting one again starts it over.
 
@@ -121,7 +121,7 @@ Ward, leech, enchant, thorns, blur and hex last for three turns after the one yo
 
 Health does not come back with time. Heal with `/rest`, a potion, a spell or a wish. Resting is also offered before and after an adventure.
 
-Dying leaves you at no health and loses the haul. You keep your level, your banked XP and gold, your gear and your potions.
+Dying on an adventure leaves you at no health and loses the haul. You keep your level, your banked XP and gold, your gear and your potions. Dying in a duel is [permanent](#duels).
 
 Changing equipment or points can change your max health, but health you have lost stays lost.
 
@@ -139,8 +139,8 @@ There are slots for head, cape, neck, ammo, weapon, body, shield, legs, hands, f
 
 - Higher challenges make rarer gear likelier.
 - Your pack holds 25 unworn items. A haul's rarest go in first.
-- You can't change what you wear during an adventure.
-- A **health potion** heals 50. Drink it from `/inventory`, or from the Item menu in a fight.
+- You can't change what you wear, or drop anything, while [busy](#one-thing-at-a-time).
+- A **health potion** heals 50. Drink it from `/inventory` when you're not [busy](#one-thing-at-a-time), or from the Item menu in a fight.
 
 ## Shop and selling
 
@@ -148,11 +148,11 @@ There are slots for head, cape, neck, ammo, weapon, body, shield, legs, hands, f
 
 `/sell` buys what is in your pack for 25% of that, plus 2% for each point of Charisma above 10, up to 75%. What you are wearing isn't for sale.
 
-There is no trading during an adventure.
+There is no trading while [busy](#one-thing-at-a-time).
 
 ## Wishes
 
-Once an hour, and not during an adventure, `/wish` for something in your own words. Adonis works out which of these you mean. How you ask doesn't change the odds.
+Once an hour, when you're not [busy](#one-thing-at-a-time), `/wish` for something in your own words. Adonis works out which of these you mean. How you ask doesn't change the odds.
 
 | Wish                  | Odds  | You get               |
 | --------------------- | ----- | --------------------- |
@@ -167,8 +167,13 @@ Once an hour, and not during an adventure, `/wish` for something in your own wor
 
 A failed wish takes half your max health. A wish that would be wasted, such as healing at full health, costs nothing.
 
-## Fighting players
+## Duels
 
-`/fight` someone, and they have 5 minutes to accept. Neither of you may be adventuring or at no health. The fight plays out at once, with your current health and gear, until one of you dies.
+`/duel` someone, and they have 5 minutes to accept. Neither of you may be [busy](#one-thing-at-a-time) or at no health.
 
+> **Death is permanent. The loser's character is reset:** level, XP, gold, gear, scrolls, spells, potions, points and leaderboard record are all gone.
+
+You take turns, starting from your current health, mana and gear, and who goes first is chance. On yours, **attack**, use an **item** or **cast** a spell, as in a [monster fight](#monster-fights), with double damage. Spells work against a player as they do against a monster.
+
+There is no fleeing: no Flee, no Auto battle and no Escape spell. **If you don't move within 20 minutes on your turn, you die.**
 The winner keeps the health left and gets 25 XP × the loser's level, at most once an hour between the same two. No gold or gear changes hands.

@@ -2,10 +2,13 @@ import { beforeEach, expect, test } from "vitest";
 
 import { stub } from "../playtest/stub.ts";
 import { type Db, open } from "../src/db/open.ts";
+import { perform } from "../src/commands.ts";
 import { items } from "../src/db/schema.ts";
 import type { Game } from "../src/game.ts";
+import type { Reply } from "../src/protocol.ts";
 import { start } from "../src/rpg/adventure.ts";
 import { addGold, addXp, character, equip, packSize } from "../src/rpg/character.ts";
+import { busy } from "../src/rpg/activity.ts";
 import { sellPercent, sellPrice, worth, xpFor } from "../src/rpg/rules.ts";
 import { buy, restockEvery, sell, stockUp } from "../src/rpg/shop.ts";
 
@@ -92,8 +95,14 @@ test("there is no trading on an adventure", async () => {
   addGold(db, ann, 1000);
   db.insert(items).values(hat).run();
   await start(game(), ann);
-  expect(buy(db, ann, stockedAt, 0, time).done).toBe(false);
-  expect(sell(db, ann, 1, time).done).toBe(false);
+  const said: string[] = [];
+  const screen = { wait: async () => {}, show: async ({ text }: Reply) => void said.push(text) };
+  const actor = { guildId: "g", userId: "ann" };
+  const player = "ann";
+  await perform(game(), actor, { name: "buy", player, stock: stockedAt, offer: 0 }, screen);
+  await perform(game(), actor, { name: "sold", player, value: "1" }, screen);
+  const refused = busy(db, ann, "adventuring");
+  expect(said).toStrictEqual([refused, refused]);
   expect(character(db, ann)).toMatchObject({ gold: 1000, pack: { length: 1 } });
 });
 
@@ -103,9 +112,9 @@ test("an item in the pack is sold once, and a worn one not at all", () => {
     .values([{ ...hat, level: 5 }, hat])
     .run();
   equip(db, ann, 2);
-  expect(sell(db, ann, 2, time).done).toBe(false);
-  expect(sell(db, ann, 1, time).done).toBe(true);
-  expect(sell(db, ann, 1, time).done).toBe(false);
+  expect(sell(db, ann, 2).done).toBe(false);
+  expect(sell(db, ann, 1).done).toBe(true);
+  expect(sell(db, ann, 1).done).toBe(false);
   // A quarter of a level 5 rare's 600.
   expect(character(db, ann).gold).toBe(150);
 });

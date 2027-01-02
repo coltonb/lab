@@ -209,7 +209,7 @@ export const spells = {
       legendary: [100, 140],
     },
   },
-  // What it does to a badly hurt monster.
+  // What it does to a badly hurt foe.
   execute: {
     mana: 12,
     turns: 0,
@@ -258,7 +258,7 @@ export const spellCost = ({ kind, power }: Spell, intelligence: number): number 
     ? Math.max(leastEscapeMana, Math.round((spells.escape.mana - power) / boosted(intelligence)))
     : spells[kind].mana;
 
-/** An execute does its full damage to a monster with this share of health or less. */
+/** An execute does its full damage to a foe with this share of health or less. */
 export const executeBelow = 0.4;
 /** The chance that a surge goes off in your face, for a quarter of its base power. */
 export const backfireChance = 1 / 6;
@@ -271,14 +271,14 @@ export function effect(spell: Spell, intelligence: number): string {
     bolt: `${power} damage, never misses`,
     drain: `${power} damage, healing you half`,
     mend: `heals ${power}`,
-    ward: `monster hits do ${power} less for ${turns} turns`,
+    ward: `hits on you do ${power} less for ${turns} turns`,
     leech: `your hits heal ${power} for ${turns} turns`,
     enchant: `your hits do ${power} more for ${turns} turns`,
-    thorns: `a monster that hits you takes ${power} for ${turns} turns`,
-    blur: `${power}% of monster hits miss for ${turns} turns`,
-    hex: `monster hits are ${power}% weaker for ${turns} turns`,
+    thorns: `whoever hits you takes ${power} for ${turns} turns`,
+    blur: `${power}% of hits on you miss for ${turns} turns`,
+    hex: `hits on you are ${power}% weaker for ${turns} turns`,
     surge: `anything up to ${power} damage, and it may backfire`,
-    execute: `${power} damage to a badly hurt monster, else a third`,
+    execute: `${power} damage to a badly hurt foe, else a third`,
     escape: "gets you away, without fail",
   }[spell.kind];
 }
@@ -434,9 +434,12 @@ export function strike(rng: Rng, { attack }: Bonus, { defence }: Bonus): number 
   return roll(rng, 1, 2 + Math.floor(attack / 2));
 }
 
-// Both sides of a monster fight hit this much harder than in /fight, as each of
-// its turns takes a press.
-export const monsterFightDamage = 2;
+// Both sides of a fight hit this much harder than a strike, as each turn takes a
+// press.
+export const fightDamage = 2;
+
+/** How long a duel waits for a move, as it holds the other up. */
+export const turnLimit = 20 * 60_000;
 
 // Fleeing is Dexterity against the monster's CR. A level's point spent on it
 // more than keeps up with monsters a CR harder, and it is never hopeless.
@@ -454,25 +457,6 @@ export const consumableNames = Object.keys(consumables).filter(isConsumable);
 
 /** The chance that a beaten monster drops a health potion. */
 export const potionChance = 0.3;
-
-/** Takes turns until one is dead. Returns the winner and what each has left. */
-export function duel(rng: Rng, first: Fighter, second: Fighter) {
-  const fighters = [first, second] as const;
-  const left: [number, number] = [first.health, second.health];
-  const hits: { by: 0 | 1; damage: number }[] = [];
-  let by: 0 | 1 = rng() < 0.5 ? 0 : 1;
-  while (left[0] > 0 && left[1] > 0) {
-    const other = by === 0 ? 1 : 0;
-    const damage = Math.min(left[other], strike(rng, fighters[by], fighters[other]));
-    if (damage > 0) {
-      left[other] -= damage;
-      hits.push({ by, damage });
-    }
-    by = other;
-  }
-  const winner: 0 | 1 = left[0] > 0 ? 0 : 1;
-  return { winner, left, hits };
-}
 
 // An obstacle's three options. A button shows cr above the challenge rating,
 // in place of the odds: higher is harder and pays more. Reward is XP and gold per challenge rating, and

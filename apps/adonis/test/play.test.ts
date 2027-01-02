@@ -60,15 +60,33 @@ test("stats", async () => {
   expect(reply?.content).toContain("**Charisma** 10");
 });
 
-test("a challenge is only the challenged's to accept, and only once", async () => {
-  const [challenge] = await send("ann", { commandName: "fight" });
+/** Presses Attack, as whoever's turn it is, until the duel is over. */
+async function fightOut(a: string, b: string, message: Sent | undefined) {
+  let last = message;
+  while (ids(last).length) {
+    const [attack] = ids(last);
+    const [reply] = await send(a, { button: attack });
+    const taken =
+      reply?.flags === MessageFlags.Ephemeral ? (await send(b, { button: attack }))[0] : reply;
+    last = taken;
+  }
+  return last;
+}
+
+test("a challenge is only the challenged's to accept, and the duel is played out", async () => {
+  const [challenge] = await send("ann", { commandName: "duel" });
+  expect(challenge?.content).toContain("death is permanent");
   const [accept] = ids(challenge);
   const [own] = await send("ann", { button: accept });
   expect(own?.flags).toBe(MessageFlags.Ephemeral);
-  const [fought] = await send("bob", { button: accept });
-  expect(fought?.content).toContain("is dead");
+  const [duel] = await send("bob", { button: accept });
   const [again] = await send("bob", { button: accept });
-  expect(again?.content).toContain("no state to fight");
+  expect(again?.content).toContain("busy duelling");
+  const [attack] = ids(duel);
+  expect(attack).toMatch(/^duel:move:\d+:attack$/);
+  const [other] = await send("eve", { button: attack });
+  expect(other?.flags).toBe(MessageFlags.Ephemeral);
+  expect((await fightOut("ann", "bob", duel))?.content).toContain("gone for good");
 });
 
 test("the inventory equips and drops", async () => {
@@ -125,12 +143,26 @@ test("equipment and points stay put during an adventure", async () => {
   await send("gus", { commandName: "adventure" });
 
   // Menus from before it began do nothing.
-  const [bag] = await send("gus", { menu: "inventory:equip", values: [value] });
+  const [equipped] = await send("gus", { menu: "inventory:equip", values: [value] });
+  expect(equipped?.content).toContain("busy adventuring");
+  const [spent] = await send("gus", { menu: ids(sheet)[0], values: ["wisdom"] });
+  expect(spent?.content).toContain("busy adventuring");
+  // Nor can a potion be slipped in from the inventory.
+  give(db, gus, "potion");
+  setHealth(db, gus, 10);
+  const [drunk] = await send("gus", { button: "inventory:drink:potion" });
+  expect(drunk?.content).toContain("busy adventuring");
+  const [bag] = await send("gus", { commandName: "inventory" });
   expect(bag?.embeds?.[0].description).toContain("**head**: —");
-  expect(ids(bag)).toStrictEqual(["inventory:drop"]);
-  const [after] = await send("gus", { menu: ids(sheet)[0], values: ["wisdom"] });
-  expect(after?.content).toContain("**Wisdom** 10");
-  expect(after?.components).toStrictEqual([]);
+  expect(bag?.components?.map((row: any) => row.components[0].disabled)).toStrictEqual([true]);
+});
+
+test("whoever is busy is sent to what they are doing", async () => {
+  dice = () => 0.9;
+  const url = "https://discord.com/channels/g/c/1";
+  await send("liv", { commandName: "adventure", editReply: async () => ({ url }) });
+  const [refused] = await send("liv", { commandName: "shop" });
+  expect(refused?.content).toContain(`Finish this first: ${url}`);
 });
 
 test("an adventure's buttons are its player's", async () => {
@@ -142,17 +174,20 @@ test("an adventure's buttons are its player's", async () => {
   expect(other?.content).toContain("your own");
 });
 
-test("the leaderboard counts fights, in order of level", async () => {
+test("the leaderboard counts duels, in order of level", async () => {
   // Someone no earlier test has fought.
   const ivy = { getUser: () => ({ id: "ivy", bot: false }) };
-  const [challenge] = await send("hal", { commandName: "fight", options: ivy });
+  const [challenge] = await send("hal", { commandName: "duel", options: ivy });
   addXp(db, { guildId: "g", userId: "hal" }, xpFor(9));
-  await send("ivy", { button: ids(challenge)[0] });
+  // The challenger moves first and every blow lands, so hal wins.
+  dice = () => 0;
+  const [duel] = await send("ivy", { button: ids(challenge)[0] });
+  await fightOut("hal", "ivy", duel);
   const [board] = await send("hal", { commandName: "leaderboard" });
   expect(board?.content).toMatch(/1\. <@hal> · \*\*Level 9/);
-  // Either may win.
+  // The loser is gone from it.
   expect(board?.content).toMatch(/⚔️ 1 · 💀 0/);
-  expect(board?.content).toMatch(/⚔️ 0 · 💀 1/);
+  expect(board?.content).not.toContain("<@ivy>");
 });
 
 test("a fight is played through Discord", async () => {

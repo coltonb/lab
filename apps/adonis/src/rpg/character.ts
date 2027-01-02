@@ -57,7 +57,6 @@ export function character(db: Db, member: Member) {
     level,
     maxHealth: max,
     health: battle?.hp ?? Math.max(0, max - player.damage),
-    fighting: Boolean(battle),
     bag: consumableNames.flatMap((kind) => {
       const count = carried.find((held) => held.kind === kind)?.count ?? 0;
       return count > 0 ? [{ kind, count }] : [];

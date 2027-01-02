@@ -10,6 +10,7 @@ import {
 
 import type { Battle, Encounter, Loot } from "../rpg/adventure.ts";
 import type { Written } from "../rpg/ahead.ts";
+import type { Effect } from "../rpg/combat.ts";
 import type { Abilities, Consumable, LootKind, Rarity, Spell, Stat } from "../rpg/rules.ts";
 import type { Offer } from "../rpg/shop.ts";
 
@@ -126,6 +127,8 @@ export const runs = sqliteTable(
     encounter: text({ mode: "json" }).$type<Encounter>(),
     // The monster being fought, or null.
     battle: text({ mode: "json" }).$type<Battle>(),
+    // Where it was last shown, to send its player back to.
+    link: text(),
     updatedAt: integer().notNull(),
   },
   (table) => [
@@ -163,6 +166,38 @@ export const spares = sqliteTable("spares", {
   key: text().notNull(),
   value: text({ mode: "json" }).$type<Written>().notNull(),
 });
+
+// A duel under way. A member is in one at most.
+export const duels = sqliteTable(
+  "duels",
+  {
+    guildId: text().notNull(),
+    // The two user IDs, and whose turn it is.
+    challenger: text().notNull(),
+    opponent: text().notNull(),
+    turn: text().notNull(),
+    // Goes up with every turn, so that an old message's buttons do nothing.
+    step: integer().notNull(),
+    // Spells at work, by who cast them.
+    effects: text({ mode: "json" }).$type<Record<string, Effect[]>>().notNull(),
+    // What happened last, to show again.
+    story: text().notNull(),
+    // Where it was last shown, to send its players back to.
+    link: text(),
+    updatedAt: integer().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guildId, table.challenger] }),
+    foreignKey({
+      columns: [table.guildId, table.challenger],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.guildId, table.opponent],
+      foreignColumns: [players.guildId, players.userId],
+    }).onDelete("cascade"),
+  ],
+);
 
 // The last XP each pair of fighters gave, to limit farming.
 export const fightRewards = sqliteTable(

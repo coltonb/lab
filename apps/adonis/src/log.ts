@@ -18,7 +18,7 @@ const counted: Record<string, [what: string, outcome: string]> = {
   purchase: ["rarity", "outcome"],
   sale: ["rarity", ""],
   run_end: ["how", "how"],
-  fight: ["", ""],
+  duel: ["", ""],
   model_refusal: ["", ""],
   error: ["where", ""],
 };

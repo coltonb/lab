@@ -34,7 +34,7 @@ services:
 
   # Source in apps/adonis. No ports: it only connects out to Discord.
   adonis:
-    image: ghcr.io/coltonb/adonis:92f4d421f01622aa722b834e1b225e943e223f67@sha256:7f36156f5d6bd4806f408c09a249c1ad9e7fa9be84e37e0a698ac4ec7104e441
+    image: ghcr.io/coltonb/adonis:5c1e9e5318e2dfd72983ecea1a6fb8a1a3110a87@sha256:4ef90b53333847741eb4d51e73f6b386f121c86d06b7942efc9592b94f8096de
     # Assembled by the poller from secrets/adonis/. Optional, so that a box
     # without it still gets its other apps.
     env_file:

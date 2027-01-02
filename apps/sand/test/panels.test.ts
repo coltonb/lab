@@ -2,7 +2,7 @@
 // What is drawn over the sandbox: players, the inspector's bubble, and dialogs.
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { setUpDialogs, toast } from "../web/src/dom.ts";
+import { setUpDialogs, toast } from "../web/src/overlays.ts";
 import { Inspector } from "../web/src/inspect.ts";
 import { colour, Players } from "../web/src/players.ts";
 import { playerId, saveName, savedName } from "../web/src/profile.ts";

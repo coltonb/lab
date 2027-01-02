@@ -1,6 +1,4 @@
-import { element } from "dom";
-
-export { element };
+import { element } from "page";
 
 export function openDialog(id: string): void {
   element(id, HTMLDialogElement).showModal();

@@ -11,6 +11,5 @@ tasks:
       - "!/deploy/**/*"
       - "!/packages/**/*"
       - "!/terraform/**/*"
-      - "!/tools/**/*"
       - /deploy/agent/aqua.yaml
       - /deploy/agent/aqua-checksums.json

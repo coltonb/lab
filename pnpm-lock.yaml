@@ -81,9 +81,9 @@ importers:
       age-encryption:
         specifier: 0.4.0
         version: 0.4.0
-      dom:
+      page:
         specifier: workspace:*
-        version: link:../../packages/dom
+        version: link:../../packages/page
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -96,16 +96,16 @@ importers:
         version: 7.1.2
       ui-test:
         specifier: workspace:*
-        version: link:../../tools/ui-test
+        version: link:../../packages/ui-test
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   apps/sand:
     dependencies:
-      dom:
+      page:
         specifier: workspace:*
-        version: link:../../packages/dom
+        version: link:../../packages/page
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -121,14 +121,14 @@ importers:
         version: 7.1.2
       ui-test:
         specifier: workspace:*
-        version: link:../../tools/ui-test
+        version: link:../../packages/ui-test
       vitest:
         specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  packages/dom: {}
+  packages/page: {}
 
-  tools/ui-test:
+  packages/ui-test:
     dependencies:
       '@playwright/test':
         specifier: 1.66.1
@@ -4178,28 +4178,6 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
-      '@types/node': 26.6.12
-      happy-dom: 21.0.4
-    transitivePeerDependencies:
-      - msw
-
-  vitest@5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.5.3
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.6
-      tinyexec: 1.6.0
-      tinyglobby: 0.2.17
-      vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-      why-is-node-running: 3.2.1
-    optionalDependencies:
       '@types/node': 26.6.12
       happy-dom: 21.0.4
     transitivePeerDependencies:

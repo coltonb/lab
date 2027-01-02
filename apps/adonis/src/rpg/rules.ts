@@ -165,6 +165,10 @@ export function strike(rng: Rng, { attack }: Bonus, { defence }: Bonus): number 
   return roll(rng, 1, 2 + Math.floor(attack / 2));
 }
 
+// Both sides of a monster fight hit this much harder than in /fight, as each of
+// its turns takes a press.
+export const monsterFightDamage = 2;
+
 // Fleeing is Dexterity against the monster's CR. A level's point spent on it
 // more than keeps up with monsters a CR harder, and it is never hopeless.
 export const fleeOdds = (dexterity: number, cr: number): number =>

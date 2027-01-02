@@ -22,6 +22,7 @@ import {
   consumables,
   fleeOdds,
   type Gear,
+  monsterFightDamage,
   monsterReward,
   oddsFor,
   pick,
@@ -308,7 +309,7 @@ function fought(member: Member, battle: Battle, outcome: string, mode = "manual"
 }
 
 function monsterStrikes(rng: Rng, battle: Battle, player: Bonus): string {
-  const damage = Math.min(battle.hp, strike(rng, battle, player));
+  const damage = Math.min(battle.hp, monsterFightDamage * strike(rng, battle, player));
   battle.hp -= damage;
   battle.taken += damage;
   return damage ? `👹 It hits you for ${damage}.` : "👹 It misses.";
@@ -349,7 +350,7 @@ function play(
   const mode = move === "auto" ? "auto" : "manual";
   let lines: string[] = [];
   const attack = () => {
-    const damage = Math.min(battle.health, strike(rng, player, battle));
+    const damage = Math.min(battle.health, monsterFightDamage * strike(rng, player, battle));
     battle.health -= damage;
     lines.push(damage ? `🗡️ You hit for ${damage}.` : "🗡️ You miss.");
     // Dead monsters don't hit back.

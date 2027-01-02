@@ -164,9 +164,9 @@ test("a monster is fought a turn at a time, to a reward", async () => {
   expect(shown?.text).toContain("(CR 1)");
   expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["attack", "flee", "auto"]);
   shown = press(shown?.step, "attack");
-  expect(shown?.text).toContain("You hit for 1.");
-  expect(shown?.text).toContain("It hits you for 1.");
-  expect(shown?.text).toContain("❤️ 99/100");
+  expect(shown?.text).toContain("You hit for 2.");
+  expect(shown?.text).toContain("It hits you for 2.");
+  expect(shown?.text).toContain("❤️ 98/100");
   expect(shown?.buttons.map(({ action }) => action)).toStrictEqual(["attack", "flee"]);
   while (shown?.bag) shown = press(shown.step, "attack", rolls(0, 0.99, 0));
   expect(shown?.text).toContain("You win the fight");
@@ -176,8 +176,8 @@ test("a monster is fought a turn at a time, to a reward", async () => {
 
 test("a monster that gets in first has struck already", async () => {
   const shown = await start(db, ann, now, rolls(0, 0, 0, 0.5, 0));
-  expect(shown?.text).toContain("It hits you for 1.");
-  expect(character(db, ann, time).health).toBe(99);
+  expect(shown?.text).toContain("It hits you for 2.");
+  expect(character(db, ann, time).health).toBe(98);
 });
 
 test("auto battle fights to the end", async () => {
@@ -193,7 +193,7 @@ test("health doesn't come back during a fight", async () => {
   const facing = await atMonster();
   press(facing?.step, "attack");
   time += idleLimit - 1;
-  expect(character(db, ann, time).health).toBe(99);
+  expect(character(db, ann, time).health).toBe(98);
 });
 
 test("getting away pays nothing and keeps the haul", async () => {
@@ -207,7 +207,7 @@ test("failing to get away gives the monster a hit", async () => {
   const facing = await atMonster();
   const held = press(facing?.step, "flee", rolls(0.99, 0, 0));
   expect(held?.text).toContain("can't get away");
-  expect(character(db, ann, time).health).toBe(99);
+  expect(character(db, ann, time).health).toBe(98);
 });
 
 test("dexterity helps to flee, and a higher CR hinders, but never hopelessly", () => {
@@ -222,7 +222,7 @@ test("a potion costs the turn and heals, once for each held", async () => {
   const facing = await atMonster();
   const healed = press(facing?.step, "item", rolls(0), "potion");
   expect(healed?.text).toContain("+50 HP");
-  expect(character(db, ann, time).health).toBe(89);
+  expect(character(db, ann, time).health).toBe(88);
   expect(healed?.bag).toStrictEqual([]);
   // There is no other, so no turn passes.
   expect(press(healed?.step, "item", rolls(0), "potion")?.step).toBe(healed?.step);

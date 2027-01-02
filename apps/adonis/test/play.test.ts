@@ -7,7 +7,7 @@ import { open } from "../src/db/open.ts";
 import { items } from "../src/db/schema.ts";
 import { handle } from "../src/discord/adapter.ts";
 import type { Game } from "../src/game.ts";
-import { addXp, character, give, setHealth } from "../src/rpg/character.ts";
+import { addXp, give, setHealth } from "../src/rpg/character.ts";
 import { xpFor } from "../src/rpg/rules.ts";
 
 const db = open(":memory:");
@@ -152,7 +152,8 @@ test("a fight is played through Discord", async () => {
   // A monster, which the player moves before.
   dice = () => 0;
   const kim = { guildId: "g", userId: "kim" };
-  character(db, kim, Date.now());
+  // Hurt, so that a potion is of use.
+  setHealth(db, kim, 40, Date.now());
   give(db, kim, "potion");
   const [shown] = await send("kim", { commandName: "adventure" });
   const [attack, flee, auto, item] = ids(shown);

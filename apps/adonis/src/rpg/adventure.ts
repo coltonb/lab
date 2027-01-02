@@ -25,6 +25,7 @@ import {
   consumables,
   fleeOdds,
   type Gear,
+  monsterFightDamage,
   monsterReward,
   oddsFor,
   pick,
@@ -315,7 +316,7 @@ function fought(member: Member, battle: Battle, outcome: string, mode = "manual"
 }
 
 function monsterStrikes(rng: Rng, battle: Battle, player: Bonus): string {
-  const damage = Math.min(battle.hp, strike(rng, battle, player));
+  const damage = Math.min(battle.hp, monsterFightDamage * strike(rng, battle, player));
   battle.hp -= damage;
   battle.taken += damage;
   return damage ? `👹 It hits you for ${damage}.` : "👹 It misses.";
@@ -356,7 +357,7 @@ function play(
   const mode = move === "auto" ? "auto" : "manual";
   let lines: string[] = [];
   const attack = () => {
-    const damage = Math.min(battle.health, strike(rng, player, battle));
+    const damage = Math.min(battle.health, monsterFightDamage * strike(rng, player, battle));
     battle.health -= damage;
     lines.push(damage ? `🗡️ You hit for ${damage}.` : "🗡️ You miss.");
     // Dead monsters don't hit back.
@@ -384,9 +385,11 @@ function play(
     }
     lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
   } else {
-    if (!item || !take(db, member, item)) return view(db, member, run, now);
+    if (!item) return view(db, member, run, now);
     const { name, emoji, heal } = consumables[item];
     const healed = Math.min(heal, player.maxHealth - battle.hp);
+    // Wasted at full health, so neither it nor the turn is used up.
+    if (healed <= 0 || !take(db, member, item)) return view(db, member, run, now);
     battle.hp += healed;
     battle.turns++;
     log("item", { ...member, item, where: "fight", healed });

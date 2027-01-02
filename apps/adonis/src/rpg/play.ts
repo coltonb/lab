@@ -17,21 +17,33 @@ import {
   actions,
   adventuring,
   boost,
+  canRest,
   currentRun,
   describe,
   drink,
   moves,
+  rest,
   start,
   turn,
   type View,
   view,
 } from "./adventure.ts";
-import { character, drop, equip, leaders, type Member, respec, spend } from "./character.ts";
+import {
+  character,
+  drop,
+  equip,
+  leaders,
+  type Member,
+  packSize,
+  respec,
+  spend,
+} from "./character.ts";
 import { cannotFight, fight } from "./fight.ts";
 import {
   type Consumable,
   consumableNames,
   consumables,
+  restEvery,
   slots,
   type Stat,
   statName,
@@ -73,7 +85,7 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
   const me = () => memberOf(actor.guildId, actor.userId);
   switch (command.name) {
     case "stats":
-      await screen.show(sheet(db, me(), now()));
+      await screen.show({ ...sheet(db, me(), now()), private: true });
       break;
     case "leaderboard":
       await screen.show(plain(leaderboard(db, me().guildId)));
@@ -83,19 +95,30 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
       break;
     case "adventure": {
       const member = me();
-      // The model takes a while.
-      await screen.wait();
-      try {
-        const shown = await start(game, member);
-        await screen.show(
-          shown ? message(member, shown) : plain("I'm still writing the last one!"),
-        );
-      } catch (error) {
-        failed("adventure", error);
-        await screen.show(plain(broken));
-      }
+      const offer = restFirst(db, member, now());
+      if (offer) await screen.show(offer);
+      else await setOff(game, member, screen);
       break;
     }
+    case "embark": {
+      // Anyone can see the reply, so anyone can press it.
+      if (actor.userId !== command.player) {
+        await screen.show(refusal("Get your own adventure."));
+        break;
+      }
+      const member = me();
+      if (command.rest) rest(db, member, now());
+      await setOff(game, member, screen);
+      break;
+    }
+    case "rest":
+      // Private, so that resting from a button leaves the story above it.
+      await screen.show(
+        command.player && actor.userId !== command.player
+          ? refusal("That isn't your bed. Use /rest.")
+          : refusal(rest(db, me(), now())),
+      );
+      break;
     case "wish": {
       const member = me();
       const why = cannotWish(db, member, now());
@@ -162,6 +185,48 @@ export async function play(game: Game, actor: Actor, command: GameCommand, scree
   }
 }
 
+/** Offered before an adventure, to whoever is hurt and can rest. */
+function restFirst(db: Db, member: Member, now: number): Reply | undefined {
+  if (adventuring(db, member, now)) return undefined;
+  const me = character(db, member);
+  // A full pack stops them setting off whether rested or not.
+  if (!canRest(me, now) || me.pack.length >= packSize) return undefined;
+  const embark = (rested: boolean) => ({
+    name: "embark" as const,
+    player: member.userId,
+    rest: rested,
+  });
+  const buttons: Control[] = [
+    { label: "Rest and set off", tone: "success", command: embark(true) },
+  ];
+  if (me.health > 0) {
+    buttons.push({ label: "Set off hurt", tone: "secondary", command: embark(false) });
+  }
+  return {
+    text: `${mention(member.userId)}\nYou're hurt: ❤️ ${me.health}/${me.maxHealth}.`,
+    controls: [buttons],
+  };
+}
+
+async function setOff(game: Game, member: Member, screen: Screen) {
+  // The model takes a while.
+  await screen.wait();
+  try {
+    const shown = await start(game, member);
+    if (!shown) {
+      await screen.show(plain("I'm still writing the last one!"));
+      return;
+    }
+    const reply = message(game, member, shown);
+    // A refusal to set off has no step.
+    const opening = `${mention(member.userId)} sets off on an adventure.`;
+    await screen.show(shown.step === undefined ? reply : { ...reply, opening });
+  } catch (error) {
+    failed("adventure", error);
+    await screen.show(plain(broken));
+  }
+}
+
 async function openShop(game: Game, member: Member, screen: Screen) {
   const { db, now } = game;
   if (adventuring(db, member, now())) {
@@ -215,7 +280,7 @@ async function trade(
 }
 
 function shop(db: Db, member: Member, stock: Stock, now: number, news?: string): Reply {
-  const { gold } = character(db, member, now);
+  const { gold } = character(db, member);
   const left = stock.offers
     .map((offer, index) => ({ ...offer, index }))
     .filter(({ sold }) => !sold);
@@ -241,7 +306,7 @@ function shop(db: Db, member: Member, stock: Stock, now: number, news?: string):
 }
 
 function counter(db: Db, member: Member, now: number, news?: string): Reply {
-  const { offers, gold, charisma } = forSale(db, member, now);
+  const { offers, gold, charisma } = forSale(db, member);
   const menu: Menu = {
     placeholder: "Sell for good…",
     command: { name: "sold", player: member.userId },
@@ -347,18 +412,19 @@ async function playStep(
     // A turn needs nothing from the model, so it is answered at once.
     const item = consumableNames.find((known) => known === value);
     const shown = turn(db, member, run.step, move, item, now(), rng);
-    await screen.show(shown ? message(member, shown) : over);
+    await screen.show(shown ? message(game, member, shown) : over);
     return;
   }
-  await screen.wait();
+  // A fight's turns change one message, but each choice between them is kept.
+  await screen.wait({ follows: true });
   try {
     const shown = await act(game, member, run.step, action);
-    if (shown) await screen.show(message(member, shown));
+    if (shown) await screen.show(message(game, member, shown));
   } catch (error) {
     failed("step", error);
     // Nothing was saved, so the same choice is there to make again.
-    const again = view(db, member, run, now());
-    await screen.show(message(member, { ...again, text: `${again.text}\n\n${broken}` }));
+    const again = view(db, member, run);
+    await screen.show(message(game, member, { ...again, text: `${again.text}\n\n${broken}` }));
   }
 }
 
@@ -379,20 +445,31 @@ async function changeStats(
     if (command.name === "reset") respec(db, member);
     else {
       const stat = stats.find((known) => known === command.value);
-      if (stat) spend(db, member, stat, now());
+      if (stat) spend(db, member, stat);
     }
   }
   // Out on an adventure, this takes the controls off and says why.
   await screen.show(sheet(db, member, now()));
 }
 
-function message({ userId }: Member, { text, step = 0, buttons, bag }: View): Reply {
-  const command = (action: string) => ({ name: "step" as const, player: userId, step, action });
+function message({ db, now }: Game, member: Member, view: View): Reply {
+  const { text, step, buttons, bag } = view;
+  const { userId } = member;
+  const command = (action: string) => ({
+    name: "step" as const,
+    player: userId,
+    step: step ?? 0,
+    action,
+  });
   const parts = buttons.map(({ action, label }): Control => ({
     label,
     tone: action === "stop" || action === "auto" ? "secondary" : "primary",
     command: command(action),
   }));
+  // With no step, the run is over or never began.
+  if (step === undefined && canRest(character(db, member), now())) {
+    parts.push({ label: "Rest", tone: "success", command: { name: "rest", player: userId } });
+  }
   return {
     text: `${mention(userId)}\n${text}`,
     // A fight's moves sit side by side. An obstacle's options each need the
@@ -439,19 +516,23 @@ const raises: Partial<Record<Stat, string>> = {
   constitution: "Raises max health",
 };
 
+/** How a hurt character can heal, to go after their health. */
+function healing(me: ReturnType<typeof character>, now: number): string {
+  if (me.health >= me.maxHealth) return "";
+  return canRest(me, now) ? " (/rest to heal)" : ` (rest again ${when(me.restedAt + restEvery)})`;
+}
+
 function sheet(db: Db, member: Member, now: number): Reply {
   // First, as it ends a run left too long, which can raise the level.
   const out = adventuring(db, member, now);
-  const me = character(db, member, now);
-  // Not from health, which stops at 0 while more can be lost.
-  const minutes = Math.ceil(Math.max(0, me.fullAt - now) / 60_000);
+  const me = character(db, member);
   const spent = Object.values(me.spent).some((points) => points > 0);
   const lines = [
     mention(member.userId),
     `**Level** ${me.level}`,
     `**XP** ${me.xp} (${xpFor(me.level + 1) - me.xp} to level ${me.level + 1})`,
     `**Gold** ${me.gold}`,
-    `**Health** ${me.health}/${me.maxHealth}${minutes > 0 ? ` (full in ${minutes} min)` : ""}`,
+    `**Health** ${me.health}/${me.maxHealth}${healing(me, now)}`,
     `**Attack** ${me.attack} · **Defence** ${me.defence}`,
     ...stats.map((stat) => `**${statName(stat)}** ${me.abilities[stat]}`),
   ];
@@ -482,7 +563,7 @@ function sheet(db: Db, member: Member, now: number): Reply {
 
 function inventory(db: Db, member: Member, now: number): Reply {
   const out = adventuring(db, member, now);
-  const me = character(db, member, now);
+  const me = character(db, member);
   const line = (item: (typeof me.pack)[number]) =>
     `${item.name} (${item.rarity}, +${item.attack}/+${item.defence}${boost(item)})`;
   const worn = slots.map((slot) => {

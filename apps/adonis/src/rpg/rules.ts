@@ -125,14 +125,8 @@ export function rollGear(rng: Rng, challenge: number, slot: Slot = pick(rng, slo
 export const levelFor = (xp: number): number => Math.floor((1 + Math.sqrt(1 + (4 * xp) / 50)) / 2);
 export const xpFor = (level: number): number => 50 * level * (level - 1);
 
-export const msPerHealth = 30_000;
-
-export const health = (fullAt: number, max: number, now: number): number =>
-  Math.max(0, max - Math.ceil(Math.max(0, fullAt - now) / msPerHealth));
-
-/** When health is full again, after it changes to `to`. */
-export const fullAtFor = (to: number, max: number, now: number): number =>
-  now + (max - Math.max(0, to)) * msPerHealth;
+/** How often a hurt character can rest, which heals them to full. */
+export const restEvery = 60 * 60_000;
 
 export function abilities(equipped: readonly Boost[], spent: Partial<Abilities>): Abilities {
   const scores: Abilities = {

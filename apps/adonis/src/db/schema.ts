@@ -20,9 +20,10 @@ export const players = sqliteTable(
   {
     ...member,
     xp: integer().notNull().default(0),
-    // When health is full again, in ms. Health is worked out from this, so that
-    // regenerating needs no timer and writes nothing.
-    fullAt: integer().notNull().default(0),
+    // Health lost, rather than left, so that changing the maximum doesn't heal.
+    damage: integer().notNull().default(0),
+    // When they last rested, in ms, for its cooldown.
+    restedAt: integer().notNull().default(0),
     // The points put into each ability score. What is left to spend follows
     // from the level.
     spent: text({ mode: "json" }).$type<Partial<Abilities>>().notNull().default({}),

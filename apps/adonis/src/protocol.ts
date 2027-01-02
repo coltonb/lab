@@ -4,6 +4,8 @@
 
 export type Command =
   | { name: "ping" | "stats" | "leaderboard" | "inventory" | "adventure" | "shop" | "sell" }
+  /** From /rest, or a button, which names whose it is. */
+  | { name: "rest"; player?: string }
   | { name: "ask"; question: string }
   | { name: "wish"; wish: string }
   | { name: "fight"; opponent: string; bot: boolean }
@@ -12,6 +14,8 @@ export type Command =
   | { name: "step"; player: string; step: number; action: string; value?: string }
   | { name: "spend"; player: string; value?: string }
   | { name: "reset"; player: string }
+  /** Sets off on an adventure, resting first or not. */
+  | { name: "embark"; player: string; rest: boolean }
   | { name: "equip" | "drop"; value?: string }
   | { name: "drink"; item: string }
   /** The offer to buy, and when its stock was made. */
@@ -46,13 +50,22 @@ export type Reply = {
    * one the control was on.
    */
   private?: boolean;
+  /**
+   * An adventure under way, which a transport can give a place of its own,
+   * announced with this. Written like the text.
+   */
+  opening?: string;
   /** The one person to draw the attention of. Nobody else is. */
   notify?: string;
 };
 
 export type Screen = {
-  /** Said before anything slow, as a transport may not wait for the reply. */
-  wait: () => Promise<void>;
+  /**
+   * Said before anything slow, as a transport may not wait for the reply. With
+   * `follows`, the reply comes after the one the control was on, which a
+   * transport can keep as a record.
+   */
+  wait: (options?: { follows: boolean }) => Promise<void>;
   show: (reply: Reply) => Promise<void>;
 };
 

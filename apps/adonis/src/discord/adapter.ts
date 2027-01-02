@@ -6,14 +6,17 @@ import {
   type ChatInputCommandInteraction,
   type Interaction,
   InteractionContextType,
+  type Message,
   MessageFlags,
   SlashCommandBuilder,
   StringSelectMenuBuilder,
+  ThreadAutoArchiveDuration,
 } from "discord.js";
 
 import { questionLimit } from "../ask.ts";
 import { perform } from "../commands.ts";
 import type { Game } from "../game.ts";
+import { failed } from "../log.ts";
 import { type Button, type Command, type Control, fill, type Reply } from "../protocol.ts";
 import { wishLimit } from "../rpg/wishes.ts";
 import { decode, encode } from "./ids.ts";
@@ -53,6 +56,7 @@ export const commands = [
   inServer("stats", "Your level, XP, health and ability scores"),
   inServer("inventory", "What you have, and equip or drop it"),
   inServer("adventure", "Go looking for trouble"),
+  inServer("rest", "Heal to full, at most hourly"),
   fight,
   wish,
   inServer("shop", "Gear for your level, restocked at most hourly"),
@@ -67,6 +71,7 @@ function slash(interaction: ChatInputCommandInteraction): Command | undefined {
     case "stats":
     case "inventory":
     case "adventure":
+    case "rest":
     case "shop":
     case "sell":
     case "leaderboard":
@@ -112,13 +117,16 @@ function component(control: Control) {
   return control.disabled === undefined ? button : button.setDisabled(control.disabled);
 }
 
-/** A reply as a Discord message, cut to Discord's limits. */
-function message({ text, title, controls, notify }: Reply) {
-  const shown = fill(text, {
+const filled = (text: string): string =>
+  fill(text, {
     mention: (userId) => `<@${userId}>`,
     // Discord shows this as a time from now.
     when: (seconds) => `<t:${seconds}:R>`,
   });
+
+/** A reply as a Discord message, cut to Discord's limits. */
+function message({ text, title, controls, notify }: Reply) {
+  const shown = filled(text);
   // Given when empty too, which takes old controls off an edited message.
   const components = controls.map((row) =>
     new ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>()
@@ -136,6 +144,30 @@ function message({ text, title, controls, notify }: Reply) {
   };
 }
 
+/**
+ * Moves an adventure into a thread under the reply just sent, so that the channel
+ * has one message for it. Without the permissions, it stays where it was.
+ */
+async function openThread(
+  { user }: Interaction,
+  sent: Message,
+  first: ReturnType<typeof message>,
+): Promise<boolean> {
+  try {
+    const thread = await sent.startThread({
+      name: `${user.displayName}'s adventure`.slice(0, 100),
+      autoArchiveDuration: ThreadAutoArchiveDuration.OneHour,
+    });
+    await thread.send(first);
+    // Puts it in their sidebar, which the adventure can do without.
+    await thread.members.add(user.id).catch((error) => failed("thread", error));
+    return true;
+  } catch (error) {
+    failed("thread", error);
+    return false;
+  }
+}
+
 export async function handle(interaction: Interaction, game: Game): Promise<void> {
   const pressed = interaction.isButton() || interaction.isStringSelectMenu();
   if (!pressed && !interaction.isChatInputCommand()) return;
@@ -148,19 +180,39 @@ export async function handle(interaction: Interaction, game: Game): Promise<void
   if (!asked) return;
 
   let waited = false;
-  const { guildId, user } = interaction;
+  let following = false;
+  const { guildId, user, channel } = interaction;
   await perform(game, { guildId, userId: user.id }, asked, {
     // Discord gives up on a reply after 3 seconds.
-    wait: async () => {
+    wait: async (options) => {
       waited = true;
-      // Takes the buttons away meanwhile.
-      if (pressed) await interaction.update({ content: "⏳ Hold on…", components: [] });
-      else await interaction.deferReply();
+      // Only a thread keeps a record: in a channel it would bury the talk.
+      following = pressed && options?.follows === true && channel?.isThread() === true;
+      if (following && pressed) {
+        await interaction.update({ components: [] });
+        // Only for show, so the adventure goes on without it.
+        if (channel?.isThread()) await channel.sendTyping().catch(() => {});
+      } else if (pressed) {
+        // Takes the buttons away meanwhile.
+        await interaction.update({ content: "⏳ Hold on…", components: [] });
+      } else await interaction.deferReply();
     },
     show: async (reply) => {
       const shown = message(reply);
-      if (waited) await interaction.editReply(shown);
-      else if (reply.private) {
+      if (following) await interaction.followUp(shown);
+      else if (waited) {
+        const { opening } = reply;
+        if (opening === undefined || channel?.isThread()) {
+          await interaction.editReply(shown);
+          return;
+        }
+        const header = { content: filled(opening), components: [], allowedMentions: { parse: [] } };
+        const sent = await interaction.editReply(header);
+        // Back to the one message, if there is to be no thread.
+        if (!(await openThread(interaction, sent, shown))) {
+          await interaction.editReply(shown);
+        }
+      } else if (reply.private) {
         await interaction.reply({ ...shown, flags: MessageFlags.Ephemeral });
       } else if (pressed) await interaction.update(shown);
       else await interaction.reply(shown);

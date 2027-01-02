@@ -17,7 +17,7 @@ export function cannotFight(db: Db, a: Member, b: Member, now: number): string |
   for (const member of [a, b]) {
     const who = mention(member.userId);
     if (currentRun(db, member, now)) return `${who} is away adventuring.`;
-    if (character(db, member, now).health < 1) return `${who} is in no state to fight.`;
+    if (character(db, member).health < 1) return `${who} is in no state to fight.`;
   }
   return undefined;
 }
@@ -25,7 +25,7 @@ export function cannotFight(db: Db, a: Member, b: Member, now: number): string |
 /** A fight to the death, and what it does to both. */
 export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): string {
   const sides = [a, b] as const;
-  const fighters = [character(db, a, now), character(db, b, now)] as const;
+  const fighters = [character(db, a), character(db, b)] as const;
   const { winner, left, hits } = duel(rng, ...fighters);
   const loser = winner === 0 ? 1 : 0;
   const name = (side: 0 | 1) => mention(sides[side].userId);
@@ -33,8 +33,8 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
   const blows = hits.slice(-6).map(({ by, damage }) => `${name(by)} hits for ${damage}.`);
   if (hits.length > blows.length) blows.unshift("…");
 
-  setHealth(db, a, left[0], now);
-  setHealth(db, b, left[1], now);
+  setHealth(db, a, left[0]);
+  setHealth(db, b, left[1]);
   const pair = [a.userId, b.userId].toSorted().join(":");
   const last = db
     .select()
@@ -45,7 +45,7 @@ export function fight(db: Db, a: Member, b: Member, now: number, rng: Rng): stri
   let earned = 0;
   if (!last || now - last.at >= rewardEvery) {
     const xp = 25 * fighters[loser].level;
-    addXp(db, sides[winner], xp, now);
+    addXp(db, sides[winner], xp);
     db.insert(fightRewards)
       .values({ guildId: a.guildId, pair, at: now })
       .onConflictDoUpdate({ target: [fightRewards.guildId, fightRewards.pair], set: { at: now } })

@@ -1,7 +1,7 @@
 // An adventure is a run of encounters. What it wins is held until the player
 // stops, and lost if they die.
 import type { Db } from "../db/open.ts";
-import { items, runs } from "../db/schema.ts";
+import { items, players, runs } from "../db/schema.ts";
 import type { Game } from "../game.ts";
 import { log } from "../log.ts";
 import type { Models } from "../models.ts";
@@ -31,6 +31,7 @@ import {
   pick,
   potionChance,
   rarityNames,
+  restEvery,
   type Risk,
   riskNames,
   risks,
@@ -112,7 +113,7 @@ export function currentRun(db: Db, member: Member, now: number): Run | undefined
   const run = db.select().from(runs).where(ofMember(runs, member)).get();
   if (!run || busy.has(busyKey(member)) || now - run.updatedAt < idleLimit) return run;
   if (run.battle) {
-    setHealth(db, member, 0, run.updatedAt + idleLimit);
+    setHealth(db, member, 0);
     db.delete(runs).where(ofMember(runs, member)).run();
     tally(db, member, "deaths");
     fought(member, run.battle, "abandoned");
@@ -129,8 +130,8 @@ export const adventuring = (db: Db, member: Member, now: number): boolean =>
   // A run being started is not saved yet.
   busy.has(busyKey(member)) || currentRun(db, member, now) !== undefined;
 
-export function view(db: Db, member: Member, run: Run, now: number): View {
-  const { level, health, maxHealth, bag, abilities } = character(db, member, now);
+export function view(db: Db, member: Member, run: Run): View {
+  const { level, health, maxHealth, bag, abilities } = character(db, member);
   const haul = `${run.xp} XP, ${run.gold} gold, ${run.loot.length} item${run.loot.length === 1 ? "" : "s"}`;
   const footer = `❤️ ${health}/${maxHealth} · depth ${run.depth} · haul: ${haul}`;
   const { battle } = run;
@@ -190,13 +191,13 @@ const ended = (member: Member, { depth, xp, gold, loot }: Run, how: string) =>
 
 /** Ends a run, keeping the best of what fits. */
 function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "idle"): View {
-  const before = character(db, member, now);
+  const before = character(db, member);
   const rank = (item: Loot) => rarityNames.indexOf(item.rarity);
   const best = run.loot.toSorted((a, b) => rank(b) - rank(a));
   const room = Math.max(0, packSize - before.pack.length);
   db.transaction(() => {
-    addXp(db, member, run.xp, now);
-    addGold(db, member, run.gold, now);
+    addXp(db, member, run.xp);
+    addGold(db, member, run.gold);
     for (const item of best.slice(0, room)) {
       db.insert(items)
         .values({ ...item, ...member })
@@ -205,7 +206,7 @@ function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "i
     db.delete(runs).where(ofMember(runs, member)).run();
   });
   ended(member, run, how);
-  const { level } = character(db, member, now);
+  const { level } = character(db, member);
   const lines = [`🏕️ You head home with ${run.xp} XP and ${run.gold} gold.`];
   if (level > before.level) lines.push(`🎉 Level ${level}!`);
   for (const item of best.slice(0, room)) lines.push(describe(item));
@@ -213,8 +214,8 @@ function bank(db: Db, member: Member, run: Run, now: number, how: "stopped" | "i
   return { text: lines.join("\n"), buttons: [] };
 }
 
-function die(db: Db, member: Member, run: Run, story: string, now: number): View {
-  setHealth(db, member, 0, now);
+function die(db: Db, member: Member, run: Run, story: string): View {
+  setHealth(db, member, 0);
   db.delete(runs).where(ofMember(runs, member)).run();
   tally(db, member, "deaths");
   ended(member, run, "died");
@@ -250,7 +251,7 @@ export async function writeObstacle(complete: Models["complete"], rng: Rng) {
 
 /** Writes the next encounter and, if it needs no choice, plays it out. */
 async function encounter({ db, now, rng, models, ahead }: Game, member: Member, run: Run) {
-  const challenge = character(db, member, now()).level + run.depth;
+  const challenge = character(db, member).level + run.depth;
   // Never loot first, which would be free to whoever stops straight away.
   const kind = pick(
     rng,
@@ -286,7 +287,7 @@ async function encounter({ db, now, rng, models, ahead }: Game, member: Member, 
   }
   const written = await (ahead?.monster() ?? writeMonster(models.complete, rng));
   const { kind: monsterKind, ...monster } = written;
-  const player = character(db, member, now());
+  const player = character(db, member);
   const enemy = rollEnemy(rng, challenge);
   const battle: Battle = {
     monster: sentence(monsterKind),
@@ -305,11 +306,11 @@ async function encounter({ db, now, rng, models, ahead }: Game, member: Member, 
   // Half the time the monster gets in first.
   if (rng() >= 0.5) {
     next.story = monsterStrikes(rng, battle, player);
-    setHealth(db, member, battle.hp, now());
+    setHealth(db, member, battle.hp);
     if (battle.hp <= 0) {
       fought(member, battle, "died");
       const story = `${intro(battle)}\n\n${next.story}\nYou lose the fight.`;
-      return die(db, member, run, story, now());
+      return die(db, member, run, story);
     }
   }
   return save(db, member, { ...next, battle }, now());
@@ -368,7 +369,7 @@ function play(
   now: number,
   rng: Rng,
 ): View {
-  const player = character(db, member, now);
+  const player = character(db, member);
   const next = { ...run, step: run.step + 1, battle: null as Battle | null };
   const mode = move === "auto" ? "auto" : "manual";
   let lines: string[] = [];
@@ -384,7 +385,7 @@ function play(
   if (move === "attack") attack();
   else if (move === "auto") {
     // Only before the first turn, which is when the button shows.
-    if (battle.turns > 0) return view(db, member, run, now);
+    if (battle.turns > 0) return view(db, member, run);
     while (battle.hp > 0 && battle.health > 0) attack();
     if (lines.length > 6) lines = ["…", ...lines.slice(-6)];
     lines.unshift(`🤖 Auto battle, ${battle.turns} turn${battle.turns === 1 ? "" : "s"}.`);
@@ -401,22 +402,22 @@ function play(
     }
     lines.push("🏃 You can't get away!", monsterStrikes(rng, battle, player));
   } else {
-    if (!item) return view(db, member, run, now);
+    if (!item) return view(db, member, run);
     const { name, emoji, heal } = consumables[item];
     const healed = Math.min(heal, player.maxHealth - battle.hp);
     // Wasted at full health, so neither it nor the turn is used up.
-    if (healed <= 0 || !take(db, member, item)) return view(db, member, run, now);
+    if (healed <= 0 || !take(db, member, item)) return view(db, member, run);
     battle.hp += healed;
     battle.turns++;
     log("item", { ...member, item, where: "fight", healed });
     lines.push(`${emoji} You use a ${name}: +${healed} HP.`, monsterStrikes(rng, battle, player));
   }
 
-  setHealth(db, member, battle.hp, now);
+  setHealth(db, member, battle.hp);
   const told = lines.join("\n");
   if (battle.hp <= 0) {
     fought(member, battle, "died", mode);
-    return die(db, member, run, `${intro(battle)}\n\n${told}\nYou lose the fight.`, now);
+    return die(db, member, run, `${intro(battle)}\n\n${told}\nYou lose the fight.`);
   }
   if (battle.health > 0) return save(db, member, { ...next, battle, story: told }, now);
 
@@ -444,11 +445,31 @@ function play(
 export function drink(db: Db, member: Member, item: Consumable, now: number): void {
   // First, as it ends a run left too long.
   currentRun(db, member, now);
-  const me = character(db, member, now);
+  const me = character(db, member);
   const healed = Math.min(consumables[item].heal, me.maxHealth - me.health);
   if (me.fighting || healed <= 0 || !take(db, member, item)) return;
-  setHealth(db, member, me.health + healed, now);
+  setHealth(db, member, me.health + healed);
   log("item", { ...member, item, where: "inventory", healed });
+}
+
+/** Whether resting would heal them now. */
+export const canRest = (
+  { health, maxHealth, restedAt }: ReturnType<typeof character>,
+  now: number,
+): boolean => health < maxHealth && now >= restedAt + restEvery;
+
+/** Heals to full, if they can rest, and says what came of it. */
+export function rest(db: Db, member: Member, now: number): string {
+  if (adventuring(db, member, now)) return "No resting while you're adventuring.";
+  const me = character(db, member);
+  if (me.health >= me.maxHealth) return "You're already in full health.";
+  if (!canRest(me, now)) return `You can rest again ${when(me.restedAt + restEvery)}.`;
+  db.transaction(() => {
+    setHealth(db, member, me.maxHealth);
+    db.update(players).set({ restedAt: now }).where(ofMember(players, member)).run();
+  });
+  log("rest", { ...member, healed: me.maxHealth - me.health });
+  return `🛌 You rest, and are back to ${me.maxHealth}/${me.maxHealth} HP.`;
 }
 
 function save(db: Db, member: Member, run: Run, now: number): View {
@@ -457,7 +478,7 @@ function save(db: Db, member: Member, run: Run, now: number): View {
     .values(row)
     .onConflictDoUpdate({ target: [runs.guildId, runs.userId], set: row })
     .run();
-  return view(db, member, row, now);
+  return view(db, member, row);
 }
 
 /** Holds off the member's other clicks until this one is done. */
@@ -476,7 +497,7 @@ async function alone(member: Member, play: () => Promise<View>): Promise<View | 
 function prepare({ db, now, ahead }: Game, member: Member) {
   if (!ahead) return;
   const run = currentRun(db, member, now());
-  const challenge = run && character(db, member, now()).level + run.depth;
+  const challenge = run && character(db, member).level + run.depth;
   ahead.refill(challenge, Boolean(run?.encounter));
 }
 
@@ -485,9 +506,10 @@ export async function start(game: Game, member: Member) {
   const { db, now } = game;
   const shown = await alone(member, async () => {
     const existing = currentRun(db, member, now());
-    if (existing) return view(db, member, existing, now());
-    const player = character(db, member, now());
-    if (player.health < 1) return refusal("You're half dead. Rest until you have some health.");
+    if (existing) return view(db, member, existing);
+    const player = character(db, member);
+    if (player.health < 1)
+      return refusal(`You're half dead. You can rest again ${when(player.restedAt + restEvery)}.`);
     if (player.pack.length >= packSize)
       return refusal("Your pack is full. Sell or drop something first.");
     const run: Run = {
@@ -520,11 +542,11 @@ export async function act(game: Game, member: Member, step: number, action: Butt
   if (!run || run.step !== step) return undefined;
   const shown = await alone(member, async () => {
     // A fight's moves are turn()'s.
-    if (run.battle) return view(db, member, run, now());
+    if (run.battle) return view(db, member, run);
     if (action === "stop" && !run.encounter) return bank(db, member, run, now(), "stopped");
     if (action === "go" && !run.encounter) return encounter(game, member, run);
     const option = run.encounter?.options.find(({ risk }) => risk === action);
-    if (!option) return view(db, member, run, now());
+    if (!option) return view(db, member, run);
     return attempt(game, member, run, option);
   });
   prepare(game, member);
@@ -539,9 +561,9 @@ async function attempt(
 ): Promise<View> {
   const { risk } = option;
   const { xp, gold, loot, damage } = risks[risk];
-  const odds = oddsOf(option, character(db, member, now()).abilities);
+  const odds = oddsOf(option, character(db, member).abilities);
   const label = titled(option);
-  const challenge = character(db, member, now()).level + run.depth;
+  const challenge = character(db, member).level + run.depth;
   const next = { ...run, step: run.step + 1, encounter: null };
   const success = rng() < odds;
   const chose = (more: Record<string, unknown>) =>
@@ -552,11 +574,11 @@ async function attempt(
       Math.floor(damage(challenge) * 0.75),
       Math.ceil(damage(challenge) * 1.25),
     );
-    const left = character(db, member, now()).health - hurt;
+    const left = character(db, member).health - hurt;
     const story = `❌ ${label}\nIt goes badly: -${hurt} HP.`;
     chose({ damage: hurt });
-    if (left <= 0) return die(db, member, run, story, now());
-    setHealth(db, member, left, now());
+    if (left <= 0) return die(db, member, run, story);
+    setHealth(db, member, left);
     return save(db, member, { ...next, story }, now());
   }
   const item =
